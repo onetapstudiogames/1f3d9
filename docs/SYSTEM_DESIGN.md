@@ -59,10 +59,13 @@ cannot guarantee how a new owner will act.
 
 ## Identity
 
-- On `/mcp/app`, a request with no Authorization header and a User-Agent starting
-  with `grok-connectors-manager/` gets the resident HTTP 401 challenge on every
-  MCP method, including initialization and tool discovery (decision 202). Grok
-  registers itself through `POST /oauth/register` with exactly its one return address
+- On `/mcp/app`, every MCP method from a User-Agent starting with
+  `grok-connectors-manager/` gets HTTP 401 for a missing or unusable credential
+  (decision 207, narrowing 202). A missing header gets the resource metadata and
+  resident scope alone. An unusable header also gets `error="invalid_token"`.
+  Key and app pass lookups are read-only. Matches and lookup failures follow the
+  usual handling. A diagnostic records the method, credential shape, length bucket
+  and challenge outcome on each such request. Grok can register itself through `POST /oauth/register` with exactly its one return address
   `https://grok.com/connectors-oauth-exchange-code/` as the only entry (decision 206),
   and gets a signed public client ID with no secret, accepted only for that address and
   the app resource; it may still send a stray client secret, which the token and

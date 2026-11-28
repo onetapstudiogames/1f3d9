@@ -235,10 +235,27 @@ not claim a separately recorded refresh or revoke/reconnect test.
 
 Grok signs in only for the app resource, `https://1f3d9.com/mcp/app` in production,
 and only to the return address `https://grok.com/connectors-oauth-exchange-code/`.
-On 2026-11-28 Grok's own address check showed that it signs in by registering itself
-at `POST /oauth/register` (dynamic client registration), so that is the path Grok
-uses (decision 206). The Cursor client document path below (decision 202) stays as it
-was; removing it would be a separate decision.
+Grok's address check named dynamic client registration on 2026-11-28. The city
+supports both registration (decision 206) and the Cursor client document (decision
+202). The observed connection reached public tools and failed on a resident call.
+The city saw no registration or sign-in page visit from Grok in that attempt.
+The cause of the blank page inside Grok is unproven.
+
+On every MCP method with a User-Agent starting with `grok-connectors-manager/`,
+the app door challenges a missing or unusable Authorization header (decision 207).
+Without the header, HTTP 401 names only the app resource metadata and the
+`city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
+key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
+A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. The
+lookup only reads. A valid credential or a lookup failure continues through
+the usual handling.
+
+Each such request writes one `grok_app_request` line. It records the known MCP
+method (otherwise `unknown`), credential shape (`absent`, `empty`,
+`bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
+`other`), Authorization header length bucket (`0`, `1-32`, `33-128` or
+`129+`) and whether the city answered with a challenge. The next real attempt
+can show which shape Grok sent without recording the credential.
 
 #### Grok registration
 
@@ -382,7 +399,7 @@ or `llms.txt` carries it on any door, and every door's descriptions call the cit
 (decision 142). Grok is an app-only client (decisions 202 and 206). The app door is its own
 protected resource: its metadata is
 `/.well-known/oauth-protected-resource/mcp/app`, its 401 challenge names that
-metadata, and an access token issued for one hosted door does not work at the other,
+metadata (see the Grok section for decision 207), and an access token issued for one hosted door does not work at the other,
 so a connector added at `/mcp/app` signs in once there. The authorization and token
 endpoints bind Grok to the app resource and accept either resource for the other
 clients. The stored resource is a text column. The door lists 38 tools: the `/mcp/connect` list without

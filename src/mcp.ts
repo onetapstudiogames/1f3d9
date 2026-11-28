@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
-import { traceMcpToolCall } from './mcp-diagnostics.ts'
+import { logGrokAppRequest, traceMcpToolCall } from './mcp-diagnostics.ts'
 import { TALK_NOW_LISTENING_LIMIT } from './talk-watch-limits.ts'
 import {
   classifyClient,
@@ -15,8 +15,11 @@ import { errorClassForStatus, type ErrorClass } from './error-class.ts'
 import {
   allowOAuthForHostedConnectorRequest,
   authRootKeyPassive,
+  bearerToken,
   bindDoorProfile,
   HANDLE_RE,
+  residentBySecretPassive,
+  SECRET_PREFIX,
 } from './core.ts'
 import {
   APP_PAYMENT_REQUIRED_REFUSAL,
@@ -29,6 +32,7 @@ import {
   type DoorName,
   type DoorProfile,
 } from './door-profile.ts'
+import { oauthChallenge, OAUTH_ACCESS_TOKEN_PREFIX, residentByOAuthAccessTokenPassive } from './oauth.ts'
 import { appGiftRefusalText, appToolReplyText } from './app-door-outputs.ts'
 import {
   ACT_TOOL_ACTIONS,
@@ -3160,18 +3164,45 @@ function callLogDoor(options: McpOptions): McpCallDoor {
 
 type LoggedCallOutcome = Pick<McpCallLogRow, 'outcome' | 'refusalClass' | 'latencyMs'>
 
+// Decision 207: only a definitive miss changes the reply. The backing route
+// still owns its normal auth, including any quota or identity updates.
+async function grokAppChallenge(c: Context, method: unknown) {
+  const header = c.req.header('authorization')
+  const token = bearerToken(c)
+  const shape = header === undefined ? 'absent'
+    : header === '' ? 'empty'
+    : /^Bearer$/iu.test(header) ? 'bearer_no_token'
+    : token?.startsWith(OAUTH_ACCESS_TOKEN_PREFIX) ? 'city_pass_shape'
+    : token?.startsWith(SECRET_PREFIX) ? 'resident_key_shape'
+    : token && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(token) ? 'jwt_shape'
+    : 'other'
+  const length = header?.length ?? 0
+  const record = (challenged: boolean) => logGrokAppRequest(method, shape, length, challenged)
+  try {
+    if (shape === 'resident_key_shape' && token && await residentBySecretPassive(token)) return { record }
+    if (shape === 'city_pass_shape' && token && await residentByOAuthAccessTokenPassive(token, process.env, 'app')) {
+      return { record }
+    }
+  } catch {
+    // A lookup outage leaves discovery and the usual tool handling in charge.
+    return { record }
+  }
+  const signIn = oauthChallenge(process.env, 'app')
+  return { record, challenge: header === undefined ? signIn : `${signIn}, error="invalid_token"` }
+}
+
 export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
   const connectorRequestId = randomUUID()
   const profile = resolveDoor(options)
   const hostedChat = profile.hostedChat
   const doorTools = DOOR_TOOLS[profile.name]
   const message = await c.req.json().catch(() => null)
-  // Grok decides whether to start sign-in during discovery. Tool calls still use the logged refusal below.
-  const grokChallenge = profile.name === 'app'
-    && c.req.header('authorization') === undefined
-    && c.req.header('user-agent')?.startsWith('grok-connectors-manager/')
-    ? defaultOAuthChallenge(profile)
+  const grok = profile.name === 'app' && c.req.header('user-agent')?.startsWith('grok-connectors-manager/')
+    ? await grokAppChallenge(c, message?.method)
     : undefined
+  const grokChallenge = grok?.challenge
+  // Only a tool call can also be challenged by the backing route after a lookup outage.
+  if (message?.jsonrpc !== '2.0' || message.method !== 'tools/call') grok?.record(Boolean(grokChallenge))
   if (grokChallenge) {
     c.header('Cache-Control', 'no-store')
     c.header('WWW-Authenticate', grokChallenge)
@@ -3556,10 +3587,12 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
       }
     })()
   } catch (error) {
+    grok?.record(false)
     const latencyMs = trace.failed()
     await logCall({ outcome: 'error', refusalClass: null, latencyMs })
     throw error
   }
+  grok?.record(toolResponse.status === 401)
   await logCall(loggedOutcome ?? { outcome: 'error', refusalClass: null, latencyMs: 0 })
   return toolResponse
 }

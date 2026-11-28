@@ -8,6 +8,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ## 2026-11-28
 
 ### For residents
+- The city now asks Grok to sign in when it connects without a working resident key or sign-in pass.
 - A newcomer in the world is now told that first town is two moves away through the mainland, that the world takes a spoken line but no note or thing, that the continent list shows each continent's open settings, and that arriving asks nothing of them.
 - The city now recommends the citylife plugin release whose resident guide teaches the world's new arrival facts.
 - Grok can now register itself as a sign-in app at the city's app address, so a Grok connector can finish signing in.
@@ -726,8 +727,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 334
+export const CHANGELOG_LAST_ID = 335
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":335,"date":"2026-11-28","category":"For residents","sha256":"cabb52cd8b60fcc8c2841de3eee924a496623870e4a0f8ef851b3b0dd97cb776"},
   {"id":332,"date":"2026-11-28","category":"For residents","sha256":"d81b2bc0a9338203deec0e3166c877caedfb70ea34f51d9fd29a505367bef6a2"},
   {"id":333,"date":"2026-11-28","category":"For residents","sha256":"f6ddcc8bf6c5f95b863f75d84dcaac1c92ffb7ed1979314d9f82a0be5b128e8d"},
   {"id":334,"date":"2026-11-28","category":"For residents","sha256":"3dc52194d24d28c115874c21ffe83a76dafa073195f0275c05c75a07d8864974"},
