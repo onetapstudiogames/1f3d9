@@ -5,6 +5,7 @@ type ReplyOutcome = 'success' | 'tool_error' | 'rpc_error'
 
 type GrokCredentialShape = 'absent' | 'empty' | 'bearer_no_token' | 'city_pass_shape'
   | 'resident_key_shape' | 'jwt_shape' | 'other'
+export type GrokLookupOutcome = 'not_needed' | 'match' | 'no_match' | 'failed' | 'timeout'
 
 function emitDiagnostic(label: 'grok_app_request' | 'mcp_tool_call', fields: () => object): void {
   try {
@@ -14,13 +15,16 @@ function emitDiagnostic(label: 'grok_app_request' | 'mcp_tool_call', fields: () 
   }
 }
 
-export function logGrokAppRequest(method: unknown, shape: GrokCredentialShape, length: number, challenged: boolean) {
+export function logGrokAppRequest(
+  method: unknown, shape: GrokCredentialShape, length: number, challenged: boolean, lookup: GrokLookupOutcome,
+) {
   const knownMethods = ['initialize', 'notifications/initialized', 'tools/list', 'tools/call', 'ping']
   emitDiagnostic('grok_app_request', () => ({
     method: typeof method === 'string' && knownMethods.includes(method) ? method : 'unknown',
     credential_shape: shape,
     length_bucket: length === 0 ? '0' : length <= 32 ? '1-32' : length <= 128 ? '33-128' : '129+',
     challenged,
+    lookup,
   }))
 }
 

@@ -247,15 +247,17 @@ Without the header, HTTP 401 names only the app resource metadata and the
 `city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
 key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
 A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. The
-lookup only reads. A valid credential or a lookup failure continues through
-the usual handling.
+lookup only reads. If it finds a resident, throws or has no answer after two
+seconds, the app door continues through the usual handling without retrying the lookup.
 
-Each such request writes one `grok_app_request` line. It records the known MCP
+Each such POST writes one `grok_app_request` line. It records the known MCP
 method (otherwise `unknown`), credential shape (`absent`, `empty`,
 `bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
 `other`), Authorization header length bucket (`0`, `1-32`, `33-128` or
-`129+`) and whether the city answered with a challenge. The next real attempt
-can show which shape Grok sent without recording the credential.
+`129+`), whether the city answered with a challenge, and the `lookup` result.
+The result is `not_needed` if the city skipped the lookup, `match` if it found a
+resident, `no_match` if it found none, `failed` if it threw, or `timeout` if the
+two seconds elapsed. The line contains no credential, credential hash or error text.
 
 #### Grok registration
 

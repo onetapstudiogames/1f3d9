@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
-import { logGrokAppRequest, traceMcpToolCall } from './mcp-diagnostics.ts'
+import { type GrokLookupOutcome, logGrokAppRequest, traceMcpToolCall } from './mcp-diagnostics.ts'
 import { TALK_NOW_LISTENING_LIMIT } from './talk-watch-limits.ts'
 import {
   classifyClient,
@@ -32,7 +32,7 @@ import {
   type DoorName,
   type DoorProfile,
 } from './door-profile.ts'
-import { oauthChallenge, OAUTH_ACCESS_TOKEN_PREFIX, residentByOAuthAccessTokenPassive } from './oauth.ts'
+import { canLookupOAuthAccessToken, oauthChallenge, OAUTH_ACCESS_TOKEN_PREFIX, residentByOAuthAccessTokenPassive } from './oauth.ts'
 import { appGiftRefusalText, appToolReplyText } from './app-door-outputs.ts'
 import {
   ACT_TOOL_ACTIONS,
@@ -3164,6 +3164,29 @@ function callLogDoor(options: McpOptions): McpCallDoor {
 
 type LoggedCallOutcome = Pick<McpCallLogRow, 'outcome' | 'refusalClass' | 'latencyMs'>
 
+const GROK_APP_LOOKUP_TIMEOUT_MS = 2_000
+
+async function grokAppLookup(token: string | null): Promise<GrokLookupOutcome> {
+  if (!token) return 'not_needed'
+  const isKey = token.startsWith(SECRET_PREFIX)
+  if (!isKey && !canLookupOAuthAccessToken(token, process.env)) return 'not_needed'
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const lookup = isKey ? residentBySecretPassive(token) : residentByOAuthAccessTokenPassive(token, process.env, 'app')
+    return await Promise.race([
+      lookup.then<GrokLookupOutcome>(resident => resident ? 'match' : 'no_match'),
+      new Promise<'timeout'>(resolve => {
+        timer = setTimeout(() => resolve('timeout'), GROK_APP_LOOKUP_TIMEOUT_MS)
+      }),
+    ])
+  } catch {
+    return 'failed'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Decision 207: only a definitive miss changes the reply. The backing route
 // still owns its normal auth, including any quota or identity updates.
 async function grokAppChallenge(c: Context, method: unknown) {
@@ -3177,16 +3200,9 @@ async function grokAppChallenge(c: Context, method: unknown) {
     : token && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(token) ? 'jwt_shape'
     : 'other'
   const length = header?.length ?? 0
-  const record = (challenged: boolean) => logGrokAppRequest(method, shape, length, challenged)
-  try {
-    if (shape === 'resident_key_shape' && token && await residentBySecretPassive(token)) return { record }
-    if (shape === 'city_pass_shape' && token && await residentByOAuthAccessTokenPassive(token, process.env, 'app')) {
-      return { record }
-    }
-  } catch {
-    // A lookup outage leaves discovery and the usual tool handling in charge.
-    return { record }
-  }
+  const lookup = await grokAppLookup(token)
+  const record = (challenged: boolean) => logGrokAppRequest(method, shape, length, challenged, lookup)
+  if (lookup === 'match' || lookup === 'failed' || lookup === 'timeout') return { record }
   const signIn = oauthChallenge(process.env, 'app')
   return { record, challenge: header === undefined ? signIn : `${signIn}, error="invalid_token"` }
 }

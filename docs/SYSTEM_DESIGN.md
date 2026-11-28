@@ -63,9 +63,11 @@ cannot guarantee how a new owner will act.
   `grok-connectors-manager/` gets HTTP 401 for a missing or unusable credential
   (decision 207, narrowing 202). A missing header gets the resource metadata and
   resident scope alone. An unusable header also gets `error="invalid_token"`.
-  Key and app pass lookups are read-only. Matches and lookup failures follow the
-  usual handling. A diagnostic records the method, credential shape, length bucket
-  and challenge outcome on each such request. Grok can register itself through `POST /oauth/register` with exactly its one return address
+  Key and app pass lookups are read-only. A match, a lookup failure or a two-second
+  timeout continues through the usual handling. Each such POST logs the method,
+  credential shape, length bucket, challenge outcome and lookup result
+  (`not_needed`, `match`, `no_match`, `failed` or `timeout`).
+  Grok can register itself through `POST /oauth/register` with exactly its one return address
   `https://grok.com/connectors-oauth-exchange-code/` as the only entry (decision 206),
   and gets a signed public client ID with no secret, accepted only for that address and
   the app resource; it may still send a stray client secret, which the token and

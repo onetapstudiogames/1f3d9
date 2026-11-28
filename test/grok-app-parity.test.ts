@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { APP_ACCESS_TOKEN, installFakeEnvironment, SECRET } from './helpers/routes-fixtures/environment.ts'
 import { installFakeFetch } from './helpers/routes-fixtures/fake-fetch.ts'
 import { fixtureState, initialState } from './helpers/routes-fixtures/state.ts'
@@ -44,6 +45,47 @@ async function answer(server: typeof app, path: string, agent: string, header: s
     body: JSON.stringify({ jsonrpc: '2.0', id: 7, ...message }),
   })
   return { status: response.status, headers: [...response.headers], body: Buffer.from(await response.arrayBuffer()) }
+}
+
+for (const message of methods.filter(message => message.params?.name !== 'me')) {
+  test(`a stalled Grok lookup returns the ordinary ${message.method} answer after two seconds`, async t => {
+    const control = await answer(reference, '/mcp/app', base ? grok : 'control/1', credentials.key, message)
+    const sink = t.mock.method(console, 'info', () => {})
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const stalled = Promise.withResolvers<Response>()
+    const fetch = globalThis.fetch
+    let reads = 0
+    t.mock.method(globalThis, 'fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const query = typeof init?.body === 'string' ? JSON.parse(init.body)?.query : ''
+      if (/^\s*SELECT[\s\S]+WHERE secret_hash =/iu.test(query)) {
+        reads++
+        return stalled.promise
+      }
+      return fetch(input, init)
+    })
+
+    const pending = answer(app, '/mcp/app', grok, credentials.key, message)
+    await nextTurn()
+    assert.equal(reads, 1)
+    t.mock.timers.tick(1_999)
+    await nextTurn()
+    assert.equal(sink.mock.calls.filter(call => call.arguments[0] === 'grok_app_request').length, 0)
+    t.mock.timers.tick(1)
+    await nextTurn()
+    const actual = await Promise.race([pending, Promise.resolve('still pending')])
+    assert.notEqual(actual, 'still pending', 'the request must finish at the two-second deadline')
+    assert.deepEqual(actual, control)
+
+    stalled.reject(new Error('late private lookup error'))
+    await nextTurn()
+    assert.equal(reads, 1)
+    const records = sink.mock.calls.filter(call => call.arguments[0] === 'grok_app_request')
+    assert.equal(records.length, 1)
+    assert.deepEqual(JSON.parse(String(records[0]!.arguments[1])), {
+      method: message.method, credential_shape: 'resident_key_shape', length_bucket: '33-128',
+      challenged: false, lookup: 'timeout',
+    })
+  })
 }
 
 test('app, connect and key doors preserve status, headers and body bytes across the caller matrix', async t => {

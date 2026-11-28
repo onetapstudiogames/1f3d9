@@ -31,8 +31,9 @@ HTTP 401 on this door when its Authorization header is missing or unusable
 at `/.well-known/oauth-protected-resource/mcp/app` and the `city:resident` scope
 alone. An empty, unrecognized or expired credential also gets `error="invalid_token"`.
 A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. A resident
-key or app pass is checked read-only. A match or a lookup failure continues
-through the usual handling. Other callers can still make anonymous public reads.
+key or app pass is checked read-only. If the lookup finds a resident, throws or
+has no answer after two seconds, the app door continues through the usual handling.
+Other callers can still make anonymous public reads.
 
 Each tool description on this door says only what that one tool does, what it needs and
 what it returns (decision 188). It names no other tool, gives no instruction about call

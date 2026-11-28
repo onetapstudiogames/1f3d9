@@ -1751,14 +1751,17 @@ export function mountOAuthRoutes(app: Hono, options: OAuthRouteOptions = {}): vo
   })
 }
 
+export function canLookupOAuthAccessToken(accessToken: string, environment: OAuthEnvironment): boolean {
+  return oauthEnabled(environment) && /^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)
+}
+
 export async function residentByOAuthAccessToken(
   accessToken: string,
   environment: OAuthEnvironment = process.env,
   store: OAuthStore = postgresOAuthStore,
   door: HostedDoorName = 'connect',
 ): Promise<Resident | null> {
-  if (!oauthEnabled(environment)) return null
-  if (!/^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)) return null
+  if (!canLookupOAuthAccessToken(accessToken, environment)) return null
   return store.resolveOAuthAccessToken({
     accessTokenHash: sha256(accessToken),
     resource: oauthResourceFor(door, environment),
@@ -1771,8 +1774,7 @@ export async function residentByOAuthAccessTokenPassive(
   environment: OAuthEnvironment = process.env,
   door: HostedDoorName = 'connect',
 ): Promise<Resident | null> {
-  if (!oauthEnabled(environment)) return null
-  if (!/^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)) return null
+  if (!canLookupOAuthAccessToken(accessToken, environment)) return null
   return resolveOAuthAccessTokenPassive({
     accessTokenHash: sha256(accessToken),
     resource: oauthResourceFor(door, environment),
