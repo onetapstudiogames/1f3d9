@@ -28,6 +28,7 @@ import { publicText } from './input.ts'
 import {
   GROK_CALLBACK,
   GROK_CLIENT_ID,
+  GROK_OFFICIAL_CLIENT_ID,
   OAUTH_ACCESS_TOKEN_PREFIX,
   OAUTH_AUTHORIZATION_CODE_PREFIX,
   OAUTH_REFRESH_TOKEN_PREFIX,
@@ -911,7 +912,11 @@ export function mountOAuthRoutes(app: Hono, options: OAuthRouteOptions = {}): vo
     let client
     let refusal: OAuthClientRefusal | undefined
     const selfRegistered = selfRegisteredClient(clientId, oauth.environment)
-    if (selfRegistered) {
+    if (clientId === GROK_OFFICIAL_CLIENT_ID && (
+      query.redirect_uri !== GROK_CALLBACK || !connectorResource(query.resource, [oauthResourceFor('app', oauth.environment)])
+    )) {
+      refusal = new OAuthClientRefusal('client_unknown')
+    } else if (selfRegistered) {
       client = selfRegistered.client
       if (!client) refusal = new OAuthClientRefusal(selfRegistered.check)
     } else {

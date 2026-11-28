@@ -14,6 +14,13 @@ const CLIENT_ID = `${CURSOR}/oauth/mcp-client.json`
 const RETURN = 'https://grok.com/connectors-oauth-exchange-code/'
 const APP = `${ORIGIN}/mcp/app`
 const grokRequest = { client_id: CLIENT_ID, redirect_uri: RETURN, resource: APP }
+const OFFICIAL_ID = 'https://grok.com/oauth/mcp-client.json'
+const CONSOLE_RETURN = 'https://console.x.ai/connectors-oauth-exchange-code/'
+const officialRequest = { ...grokRequest, client_id: OFFICIAL_ID }
+const officialDocument = {
+  client_id: OFFICIAL_ID, client_name: 'Grok', redirect_uris: [RETURN, CONSOLE_RETURN],
+  grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none',
+}
 
 // Fields used by the city from the public document fetched on 2026-11-18.
 const cursorDocument = {
@@ -40,6 +47,93 @@ function gateway(
   mountOAuthRoutes(app, { environment: config, store: memory.api, fetcher, diagnostics: record => records.push(record) })
   return { app, memory, records, config }
 }
+
+test('the official Grok document grants and renews one public app connection after one read', async t => {
+  const fetcher = t.mock.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(input, OFFICIAL_ID)
+    assert.equal(init?.method, 'GET')
+    assert.equal(init.redirect, 'manual')
+    assert.ok(init.signal instanceof AbortSignal)
+    return Response.json(officialDocument)
+  })
+  const { app, config, memory, records } = gateway(fetcher)
+  const location = authorizationUrl(officialRequest)
+  const start = await app.request(location)
+  assert.equal(start.status, 200)
+  const html = await start.text()
+  assert.match(html, /<strong>Grok<\/strong> wants to act as your resident/u)
+  const cookie = start.headers.get('set-cookie')!.split(';')[0]!
+  const csrf = html.match(/name="csrf" value="([^"]+)"/u)![1]!
+  assert.equal(fetcher.mock.callCount(), 1)
+  const consent = await browserPost(app, { html, cookie, csrf, location, rawSession: '' }, {
+    action: 'link', csrf, resident_key: EXISTING_KEY,
+  })
+  assert.equal(consent.status, 303)
+  const callback = new URL(consent.headers.get('location')!)
+  assert.equal(callback.origin + callback.pathname, RETURN)
+  assert.equal(callback.searchParams.get('state'), STATE)
+  const code = callback.searchParams.get('code')!
+  for (const patch of [
+    { client_id: CLIENT_ID }, { resource: RESOURCE }, { redirect_uri: CONSOLE_RETURN },
+    { code_verifier: 'x'.repeat(43) }, { client_secret: 'unused' },
+  ] as Record<string, string>[]) {
+    assert.equal((await exchangeCode(app, code, { ...officialRequest, ...patch })).status, 400)
+  }
+  assert.ok(records.some(record => record.client_family === 'grok' && record.client_origin === 'https://grok.com'))
+  const pair = await readTokenPair(await exchangeCode(app, code, officialRequest))
+  const renew = (client_id: string, resource: string) => app.request('/oauth/token', {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', client_id, resource, refresh_token: pair.refresh_token }),
+  })
+  assert.equal((await renew(CLIENT_ID, APP)).status, 400)
+  assert.equal((await renew(OFFICIAL_ID, RESOURCE)).status, 400)
+  const renewed = await readTokenPair(await renew(OFFICIAL_ID, APP))
+  assert.ok(await residentByOAuthAccessToken(renewed.access_token, config, memory.api, 'app'))
+  assert.equal(await residentByOAuthAccessToken(renewed.access_token, config, memory.api, 'connect'), null)
+  assert.equal(fetcher.mock.callCount(), 1)
+})
+
+test('other Grok document addresses, callbacks and doors get the unknown-client refusal', async t => {
+  const fetcher = t.mock.fn(async (input: RequestInfo | URL) => Response.json({ ...officialDocument, client_id: String(input) }))
+  for (const origins of [[CURSOR], [CURSOR, 'https://grok.com']]) {
+    const { app, records } = gateway(fetcher, { HOSTED_CHAT_CIMD_ORIGINS: JSON.stringify(origins) })
+    for (const patch of [
+      { client_id: OFFICIAL_ID + '?v=1' }, { client_id: OFFICIAL_ID + '#' },
+      { client_id: OFFICIAL_ID.replace('grok.com', 'grok.com:443') },
+      { client_id: OFFICIAL_ID.replace('/oauth/', '/other/') },
+      { client_id: OFFICIAL_ID.replace('grok.com', 'GROK.COM') },
+      { redirect_uri: CONSOLE_RETURN }, { redirect_uri: RETURN.slice(0, -1) },
+      { redirect_uri: RETURN.replace('grok.com', 'grok.com:443') },
+      { resource: RESOURCE }, { resource: RESOURCE + '?2' }, { resource: ORIGIN + '/mcp' },
+    ] as Record<string, string>[]) {
+      const response = await app.request(authorizationUrl({ ...officialRequest, ...patch }))
+      assert.equal(response.status, 400, JSON.stringify(patch))
+      assert.equal(response.headers.get('x-1f3d9-reason'), 'client_not_approved')
+      assert.match(await response.text(), /Sign-in stopped/u)
+      assert.equal(response.headers.get('location'), null)
+      assert.equal(response.headers.get('set-cookie'), null)
+      assert.equal(records.at(-1)?.failed_check, 'client_unknown')
+    }
+  }
+  assert.equal(fetcher.mock.callCount(), 0)
+})
+
+test('the official Grok document uses the same metadata checks and temporary refusal as Cursor', async () => {
+  for (const [fetcher, status, check] of [
+    [async () => new Response(null, { status: 504 }), 503, 'metadata_error_status'],
+    [async () => Response.json(cursorDocument), 400, 'metadata_identity_mismatch'],
+    [async () => Response.json({ ...officialDocument, redirect_uris: [CONSOLE_RETURN] }), 400, 'grok_callback_missing'],
+    [async () => Response.json({ ...officialDocument, token_endpoint_auth_method: 'client_secret_basic' }), 400, 'auth_method_unsupported'],
+  ] as const) {
+    const { app, records } = gateway(fetcher, { HOSTED_CHAT_OAUTH_CLIENTS: JSON.stringify([
+      { client_id: OFFICIAL_ID, client_name: 'Grok', redirect_uris: [RETURN] },
+    ]) })
+    const response = await app.request(authorizationUrl(officialRequest))
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('retry-after'), status === 503 ? '60' : null)
+    assert.equal(records.at(-1)?.failed_check, check)
+    assert.equal(records.at(-1)?.client_family, 'grok')
+  }
+})
 
 test('Grok consent names Grok and returns a code for an app-door resident call', async t => {
   const fetcher = t.mock.fn(async () => Response.json(cursorDocument))

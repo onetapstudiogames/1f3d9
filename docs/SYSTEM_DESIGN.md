@@ -70,7 +70,9 @@ cannot guarantee how a new owner will act.
   and gets a signed public client ID with no secret, accepted only for that address and
   the app resource; it may still send a stray client secret, which the token and
   revocation endpoints ignore for that client alone. Cursor's exact client document with
-  the same listed return address stays accepted (decision 202). The
+  the same listed return address stays accepted (decision 202). Grok's own pinned
+  `https://grok.com/oauth/mcp-client.json` uses the same first-page document check,
+  callback and app resource without an origin setting (decision 208). The
   [hosted sign-in contract](features/HOSTED_CHAT_SIGNIN.md#grok) gives the exact
   addresses and the public client requirements.
 
@@ -3285,7 +3287,7 @@ refusal in `src/world-support.ts` shape the app door's answer through
 every app-door tool answer passes through `appToolReplyText`, which renames the fee-credit
 keys `spent_usdc`, `balance_usdc`, and `returned_usdc` to `spent`, `balance`, and
 `returned` and points the recorded-conflict line at `city_fee_credit.balance`. The two hosted
-doors share one sign-in. Grok is approved only for the app door (decisions 202 and 206).
+doors share one sign-in. Grok is approved only for the app door (decisions 202, 206 and 208).
 The doors are separate protected resources, so a token issued for one does not work at the other. At sign-in, a door
 address followed by a short query suffix, such as `/mcp/connect?2`, means that plain
 door address, and only the plain address is stored and bound (decision 190).

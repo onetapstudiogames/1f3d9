@@ -14,13 +14,15 @@ const MAX_CLIENT_NAME = 240
 const MAX_REDIRECT_URI = 4_096
 const CHATGPT_CIMD_ORIGIN = 'https://chatgpt.com'
 const CURSOR_CIMD_ORIGIN = 'https://cursor.com'
+const GROK_CIMD_ORIGIN = 'https://grok.com'
+export const GROK_OFFICIAL_CLIENT_ID = `${GROK_CIMD_ORIGIN}/oauth/mcp-client.json`
 export const GROK_CLIENT_ID = `${CURSOR_CIMD_ORIGIN}/oauth/mcp-client.json`
 export const GROK_CALLBACK = 'https://grok.com/connectors-oauth-exchange-code/'
 /** Decision 206: the client ID prefix of a Grok self-registration (see oauth-gemini.ts). */
 export const GROK_REGISTERED_CLIENT_PREFIX = 'grok.v1.'
 // A newline cannot occur in a public client ID. This private key records that
 // the grant is bound to the exact Grok callback.
-const CHECKED_GROK_CLIENT = `${GROK_CLIENT_ID}\n${GROK_CALLBACK}`
+const checkedGrokClients = new Map([GROK_CLIENT_ID, GROK_OFFICIAL_CLIENT_ID].map(id => [storedOAuthClientId(id), id]))
 const CLAUDE_CODE_CLIENT_ID = 'https://claude.ai/oauth/claude-code-client-metadata'
 const CLAUDE_CODE_CALLBACKS = ['http://localhost/callback', 'http://127.0.0.1/callback']
 const LOOPBACK_CALLBACK_PATH = '/callback'
@@ -292,16 +294,20 @@ export function oauthResources(environment: OAuthEnvironment = process.env): rea
   return Object.freeze([oauthResourceFor('connect', environment), oauthResourceFor('app', environment)])
 }
 
+export function isPinnedGrokDocument(clientId: string): boolean {
+  return clientId === GROK_CLIENT_ID || clientId === GROK_OFFICIAL_CLIENT_ID
+}
+
 /**
- * Grok's pinned Cursor client (decision 202) or a Grok self-registration (decision 206).
+ * Grok's pinned documents (decisions 202 and 208) or a Grok self-registration (decision 206).
  * The prefix alone only narrows a grant; the signature is checked where the client is resolved.
  */
 export function isGrokClient(clientId: unknown): boolean {
   return typeof clientId === 'string' &&
-    (publicOAuthClientId(clientId) === GROK_CLIENT_ID || clientId.startsWith(GROK_REGISTERED_CLIENT_PREFIX))
+    (isPinnedGrokDocument(publicOAuthClientId(clientId)) || clientId.startsWith(GROK_REGISTERED_CLIENT_PREFIX))
 }
 
-/** Apply decisions 202 and 206 to a grant after decision 190 has resolved its resource. */
+/** Check the Grok binding after decision 190 has resolved the resource. */
 export function allowsClientGrant(
   clientId: string, redirectUri: string, resource: string, environment: OAuthEnvironment,
 ): boolean {
@@ -310,11 +316,11 @@ export function allowsClientGrant(
 }
 
 export function storedOAuthClientId(clientId: string): string {
-  return clientId === GROK_CLIENT_ID ? CHECKED_GROK_CLIENT : clientId
+  return isPinnedGrokDocument(clientId) ? `${clientId}\n${GROK_CALLBACK}` : clientId
 }
 
 export function publicOAuthClientId(storedId: string): string {
-  return storedId === CHECKED_GROK_CLIENT ? GROK_CLIENT_ID : storedId
+  return checkedGrokClients.get(storedId) ?? storedId
 }
 
 /** Decision 190: the query a chat app may add after a connector address, as in `/mcp/connect?2`. */
@@ -379,27 +385,25 @@ export async function resolveOAuthClient(
 ): Promise<OAuthClient> {
   if (tokenLooksSensitive(clientId)) throw new OAuthClientRefusal('client_unknown')
   const configured = staticClients.find(client => client.clientId === clientId)
-  if (configured && clientId !== GROK_CLIENT_ID) return configured
   if (clientId.length > MAX_CLIENT_ID) throw new OAuthClientRefusal('client_unknown')
-
-  let metadataUrl: URL
-  try {
-    metadataUrl = new URL(clientId)
-  } catch {
+  const metadataUrl = URL.parse(clientId)
+  if (metadataUrl?.origin === GROK_CIMD_ORIGIN && clientId !== GROK_OFFICIAL_CLIENT_ID) {
     throw new OAuthClientRefusal('client_unknown')
   }
+  const pinnedGrok = isPinnedGrokDocument(clientId)
+  if (configured && !pinnedGrok) return configured
   if (
-    metadataUrl.protocol !== HTTPS ||
+    !metadataUrl || metadataUrl.protocol !== HTTPS ||
     metadataUrl.username ||
     metadataUrl.password ||
     metadataUrl.pathname === '/' ||
-    !cimdOrigins.includes(metadataUrl.origin) ||
+    (clientId !== GROK_OFFICIAL_CLIENT_ID && !cimdOrigins.includes(metadataUrl.origin)) ||
     (metadataUrl.origin === CURSOR_CIMD_ORIGIN && clientId !== GROK_CLIENT_ID)
   ) {
     throw new OAuthClientRefusal('client_unknown')
   }
   if (metadataUrl.search || metadataUrl.hash) throw new OAuthClientRefusal('client_address_query_or_fragment')
-  // Outside Cursor, any client-metadata document on an allowlisted origin is read and held to
+  // Outside the pinned Grok documents, clients on an allowlisted origin are held to
   // exact https callbacks. Hosted Claude (claude.ai web, desktop, mobile, Cowork)
   // presents its own claude.ai document with an https callback and passes that
   // rule; only CLAUDE_CODE_CLIENT_ID is granted the loopback allowance below.
@@ -483,15 +487,15 @@ export async function resolveOAuthClient(
   let callbacks: string[]
   try {
     callbacks = stringArray(decoded.redirect_uris, 'redirect_uris')
-    if (clientId === GROK_CLIENT_ID) {
+    if (pinnedGrok) {
       // Check every absolute URL, keeping the original strings for the exact callback match.
       for (const callback of callbacks) new URL(text(callback, 'redirect URI', MAX_REDIRECT_URI))
     }
   } catch {
     throw new OAuthClientRefusal('callback_invalid', answered)
   }
-  if (clientId === GROK_CLIENT_ID) {
-    // Decision 202: this shared document also lists Cursor and local clients.
+  if (pinnedGrok) {
+    // Both documents list additional callbacks for other clients.
     if (!callbacks.includes(GROK_CALLBACK)) throw new OAuthClientRefusal('grok_callback_missing', answered)
     return { clientId, clientName: 'Grok', redirectUris: [GROK_CALLBACK] }
   }
