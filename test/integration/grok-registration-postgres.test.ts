@@ -3,7 +3,7 @@
 // store. Grok's own registration body is sent server to server and is not known, so the
 // body asks for a secret-based method, and two exchanges still send a stray secret.
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import test from 'node:test'
 import { FOUNDER, type CityApp } from '../helpers/abilities-fixtures.ts'
 import { connectedDatabase, resetCity, standIn, startNoteSuiteDatabase } from '../helpers/note-suite-fixtures/postgres.ts'
@@ -175,6 +175,31 @@ test('Grok registers, signs in and uses the app door against real PostgreSQL', {
         'SELECT DISTINCT client_display_name, redirect_uri FROM oauth_authorization_requests',
       )).rows
       assert.deepEqual(requests, [{ client_display_name: 'Grok', redirect_uri: RETURN }])
+    })
+
+    await t.test('an issued pass for another door, an expired pass and a revoked pass challenge every method', async () => {
+      const hash = createHash('sha256').update(passes.access_token).digest('hex')
+      const { family_id } = (await db.query('SELECT family_id FROM oauth_tokens WHERE token_hash = $1', [hash])).rows[0]
+      async function expectChallenge(reason: string) {
+        for (const [method, name] of [
+          ['initialize'], ['notifications/initialized'], ['tools/list'], ['tools/call', 'help'], ['tools/call', 'me'],
+        ]) {
+          const response = await app.request(url('/mcp/app'), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'user-agent': GROK_AGENT, authorization: `Bearer ${passes.access_token}` },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(name ? { params: { name } } : {}) }),
+          })
+          assert.equal(response.status, 401, `${reason} on ${name ?? method}`)
+          assert.match(response.headers.get('www-authenticate') ?? '', /error="invalid_token"/u)
+        }
+      }
+      await db.query('UPDATE oauth_token_families SET resource = $1 WHERE id = $2', [CONNECT, family_id])
+      await expectChallenge('connect pass')
+      await db.query('UPDATE oauth_token_families SET resource = $1 WHERE id = $2', [APP, family_id])
+      await db.query("UPDATE oauth_tokens SET created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute' WHERE token_hash = $1", [hash])
+      await expectChallenge('expired pass')
+      await db.query("UPDATE oauth_tokens SET expires_at = now() + interval '1 minute', revoked_at = now() WHERE token_hash = $1", [hash])
+      await expectChallenge('revoked pass')
     })
   } finally {
     await postgres.stop()

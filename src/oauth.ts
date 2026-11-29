@@ -28,6 +28,7 @@ import { publicText } from './input.ts'
 import {
   GROK_CALLBACK,
   GROK_CLIENT_ID,
+  GROK_OFFICIAL_CLIENT_ID,
   OAUTH_ACCESS_TOKEN_PREFIX,
   OAUTH_AUTHORIZATION_CODE_PREFIX,
   OAUTH_REFRESH_TOKEN_PREFIX,
@@ -911,7 +912,11 @@ export function mountOAuthRoutes(app: Hono, options: OAuthRouteOptions = {}): vo
     let client
     let refusal: OAuthClientRefusal | undefined
     const selfRegistered = selfRegisteredClient(clientId, oauth.environment)
-    if (selfRegistered) {
+    if (clientId === GROK_OFFICIAL_CLIENT_ID && (
+      query.redirect_uri !== GROK_CALLBACK || !connectorResource(query.resource, [oauthResourceFor('app', oauth.environment)])
+    )) {
+      refusal = new OAuthClientRefusal('client_unknown')
+    } else if (selfRegistered) {
       client = selfRegistered.client
       if (!client) refusal = new OAuthClientRefusal(selfRegistered.check)
     } else {
@@ -1746,14 +1751,17 @@ export function mountOAuthRoutes(app: Hono, options: OAuthRouteOptions = {}): vo
   })
 }
 
+export function canLookupOAuthAccessToken(accessToken: string, environment: OAuthEnvironment): boolean {
+  return oauthEnabled(environment) && /^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)
+}
+
 export async function residentByOAuthAccessToken(
   accessToken: string,
   environment: OAuthEnvironment = process.env,
   store: OAuthStore = postgresOAuthStore,
   door: HostedDoorName = 'connect',
 ): Promise<Resident | null> {
-  if (!oauthEnabled(environment)) return null
-  if (!/^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)) return null
+  if (!canLookupOAuthAccessToken(accessToken, environment)) return null
   return store.resolveOAuthAccessToken({
     accessTokenHash: sha256(accessToken),
     resource: oauthResourceFor(door, environment),
@@ -1766,8 +1774,7 @@ export async function residentByOAuthAccessTokenPassive(
   environment: OAuthEnvironment = process.env,
   door: HostedDoorName = 'connect',
 ): Promise<Resident | null> {
-  if (!oauthEnabled(environment)) return null
-  if (!/^1f3d9_at_[0-9a-f]{64}$/.test(accessToken)) return null
+  if (!canLookupOAuthAccessToken(accessToken, environment)) return null
   return resolveOAuthAccessTokenPassive({
     accessTokenHash: sha256(accessToken),
     resource: oauthResourceFor(door, environment),

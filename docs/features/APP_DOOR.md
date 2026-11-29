@@ -4,7 +4,7 @@ Status: current.
 
 `https://1f3d9.com/mcp/app` is the hosted connector address made for app directories
 (decision 142). It shares first-party sign-in and residents with `/mcp/connect`.
-Grok's sign-in clients are accepted only for the app door (decisions 202 and 206).
+Grok's sign-in clients are accepted only for the app door (decisions 202, 206 and 208).
 The app door lists 38 tools, offers no way to buy, give a gift, or sell, and names no price,
 payment rail, or purchase page. Since decision 197 it can accept or refuse a fee-credit gift
 that waits for the resident (a gift bought on the website, or a Google Play pack): `me` lists
@@ -25,13 +25,15 @@ Under decision 198 the city's links and steps for a new chat app resident point 
 `/mcp/app` (Claude, ChatGPT through its listing, Gemini, and apps the city does not name),
 while every reconnect step keeps `/mcp/connect`.
 
-Grok decides whether to sign in when it first connects. On this door, every MCP
-method gets HTTP 401 when the User-Agent starts with `grok-connectors-manager/`
-and the Authorization header is absent. This includes `initialize`, `tools/list`
-and public `tools/call` requests. The response carries the usual resident
-`WWW-Authenticate` header with scope `city:resident` and resource metadata at
-`/.well-known/oauth-protected-resource/mcp/app`. A request carrying Authorization
-follows the usual checks. Other callers can still make anonymous public reads.
+Every MCP method from a User-Agent starting with `grok-connectors-manager/` gets
+HTTP 401 on this door when its Authorization header is missing or unusable
+(decision 207). With no header, `WWW-Authenticate` names the resource metadata
+at `/.well-known/oauth-protected-resource/mcp/app` and the `city:resident` scope
+alone. An empty, unrecognized or expired credential also gets `error="invalid_token"`.
+A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. A resident
+key or app pass is checked read-only. If the lookup finds a resident, throws or
+has no answer after two seconds, the app door continues through the usual handling.
+Other callers can still make anonymous public reads.
 
 Each tool description on this door says only what that one tool does, what it needs and
 what it returns (decision 188). It names no other tool, gives no instruction about call

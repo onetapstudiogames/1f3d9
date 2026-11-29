@@ -136,7 +136,7 @@ challenge name only the plain addresses.
 | Surface | Contract |
 |---------|----------|
 | Authorization | Authorization Code flow with PKCE `S256`; exact `resource` (a connector address followed by a short query suffix counts as that address, see above), one narrow `city:resident` scope, and exact redirect matching. Verified Claude Code CIMD alone may use its two registered loopback callback hosts and `/callback` path with an ephemeral port; the chosen full URI stays bound to the code and token exchange |
-| Clients | Allowlisted chat-app client-metadata origins (CIMD) for ChatGPT, hosted Claude, Claude Code and the pinned Cursor client Grok may use (below), pre-registered public client IDs with exact redirects, signed Gemini registrations bound to exact Google return addresses, and signed Grok registrations bound to Grok's one return address |
+| Clients | Allowlisted chat-app client-metadata origins (CIMD) for ChatGPT, hosted Claude and Claude Code. Grok can use its own pinned document or the pinned document on the allowlisted Cursor origin. Pre-registered public clients use exact redirects. Signed registrations bind Gemini to exact Google return addresses and Grok to its one return address. |
 | Registration endpoint | `POST /oauth/register`, advertised in authorization-server metadata, accepts only Gemini user-bound Google redirects on Google's one return host and `/r/` path, in the October form naming this city's host or Google's newer opaque form (decisions 143 and 186), and Grok's one return address `https://grok.com/connectors-oauth-exchange-code/` as the only entry (decision 206); no arbitrary metadata fetch or wildcard matching. The only port-varying callback exception remains verified Claude Code |
 | Tokens | Access and refresh tokens are opaque random values. An authorization code is an opaque value worked out from the browser's private random sign-in cookie and its request, so a repeated last press from that browser gets the same code; only its hash is stored and it is still single use. An authorization code lasts 5 minutes and an access token lasts 10 minutes. For every chat app on both hosted doors, `refresh_token_expires_in` is 2,592,000 seconds (30 days) at issue and on every successful refresh. The sign-in and its current refresh token expire together at that deadline. If either expires while a refresh waits, the app must sign in again. |
 | Refresh throttle | Each token family (one connector connection) has its own 3,600-attempt UTC-hour allowance (decision #138, which replaces only the figure 120 in #63). Malformed, unknown, expired, and revoked refresh requests use a separate per-network junk allowance and cannot spend a live connection's capacity. A full live-connection or junk allowance returns HTTP `429`, a `Retry-After` header containing the exact seconds until the next UTC hour, `temporarily_unavailable`, and an instruction to wait that many seconds and retry. An actually invalid grant still returns `invalid_grant` |
@@ -235,10 +235,29 @@ not claim a separately recorded refresh or revoke/reconnect test.
 
 Grok signs in only for the app resource, `https://1f3d9.com/mcp/app` in production,
 and only to the return address `https://grok.com/connectors-oauth-exchange-code/`.
-On 2026-11-28 Grok's own address check showed that it signs in by registering itself
-at `POST /oauth/register` (dynamic client registration), so that is the path Grok
-uses (decision 206). The Cursor client document path below (decision 202) stays as it
-was; removing it would be a separate decision.
+Grok's address check named dynamic client registration on 2026-11-28. The city
+accepts Grok's registration (decision 206), the Cursor client document (decision 202)
+and Grok's own client document (decision 208). The observed connection reached public tools and failed on a resident call.
+The city saw no registration or sign-in page visit from Grok in that attempt.
+The cause of the blank page inside Grok is unproven.
+
+On every MCP method with a User-Agent starting with `grok-connectors-manager/`,
+the app door challenges a missing or unusable Authorization header (decision 207).
+Without the header, HTTP 401 names only the app resource metadata and the
+`city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
+key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
+A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. The
+lookup only reads. If it finds a resident, throws or has no answer after two
+seconds, the app door continues through the usual handling without retrying the lookup.
+
+Each such POST writes one `grok_app_request` line. It records the known MCP
+method (otherwise `unknown`), credential shape (`absent`, `empty`,
+`bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
+`other`), Authorization header length bucket (`0`, `1-32`, `33-128` or
+`129+`), whether the city answered with a challenge, and the `lookup` result.
+The result is `not_needed` if the city skipped the lookup, `match` if it found a
+resident, `no_match` if it found none, `failed` if it threw, or `timeout` if the
+two seconds elapsed. The line contains no credential, credential hash or error text.
 
 #### Grok registration
 
@@ -286,6 +305,18 @@ before anything else reads the request. The code with its PKCE verifier, return 
 and resource stays the proof, exactly as for every other public client. A Basic header
 naming another client, a second `client_secret`, any other Authorization scheme, and any
 secret from any other client are refused with `invalid_request` as before.
+
+#### Grok through its own client document
+
+Grok can present `https://grok.com/oauth/mcp-client.json` as its client ID.
+This exact ID works with the existing origins setting. The only accepted return
+address is `https://grok.com/connectors-oauth-exchange-code/` on the app resource.
+Other documents on grok.com, other doors and other return addresses, including
+`https://console.x.ai/connectors-oauth-exchange-code/`, get the unknown-client
+page (HTTP 400, `client_not_approved`). The first sign-in page reads the document
+with the same timeout, size limit and checks as Cursor. Consent names Grok.
+Approval, code exchange with PKCE S256 and renewal use the stored grant, with the
+same limits as Cursor and no further document reads.
 
 #### Grok through the Cursor client document
 
@@ -379,10 +410,10 @@ or `llms.txt` carries it on any door, and every door's descriptions call the cit
 ### The app door, `/mcp/app`
 
 `/mcp/app` shares first-party sign-in and residents with `/mcp/connect`
-(decision 142). Grok is an app-only client (decisions 202 and 206). The app door is its own
+(decision 142). Grok is an app-only client (decisions 202, 206 and 208). The app door is its own
 protected resource: its metadata is
 `/.well-known/oauth-protected-resource/mcp/app`, its 401 challenge names that
-metadata, and an access token issued for one hosted door does not work at the other,
+metadata (see the Grok section for decision 207), and an access token issued for one hosted door does not work at the other,
 so a connector added at `/mcp/app` signs in once there. The authorization and token
 endpoints bind Grok to the app resource and accept either resource for the other
 clients. The stored resource is a text column. The door lists 38 tools: the `/mcp/connect` list without
@@ -441,8 +472,8 @@ The human window at `/window` stays web-only.
 
 Release 1 is connected by its direct custom MCP URL. Approval for a vendor's public
 connector directory is a separate distribution choice, not a dependency for this door.
-Compatible hosts may use an allowlisted client-metadata origin or a pre-registered
-public client. Only Gemini's narrow Google return-address shape and Grok's one return address may self-register.
+Compatible hosts may use an allowlisted client-metadata origin, Grok's pinned document or a
+pre-registered public client. Only Gemini's narrow Google return-address shape and Grok's one return address may self-register.
 
 ### Current ChatGPT setup and wrong-address recovery
 
@@ -497,7 +528,7 @@ A refused chat app client also records `failed_check`, one value from a closed l
 `public_pkce_missing`, `client_name_invalid`, `callback_invalid`,
 `claude_code_callbacks_mismatch`, `grok_callback_missing`, `gemini_client_unrecognized` and
 `grok_client_unrecognized`.
-Once the city identifies a Grok client ID (the pinned Cursor ID or one starting `grok.v1.`),
+Once the city identifies a Grok client ID (either pinned document ID or one starting `grok.v1.`),
 its `oauth_failure` records carry `client_family: grok`, including temporary metadata failures. When the chat app's
 site answered, it also records `upstream_status_class`, only `2xx`, `3xx`, `4xx` or `5xx`.
 It never records the client address beyond its safe origin, the callback, a query value,

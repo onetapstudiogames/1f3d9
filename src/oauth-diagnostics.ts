@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'hono'
-import { GROK_CLIENT_ID, isGrokClient } from './oauth-config.ts'
+import { isGrokClient, isPinnedGrokDocument } from './oauth-config.ts'
 
 export type OAuthFailureStage =
   | 'authorization_request'
@@ -168,7 +168,7 @@ function safeClientOrigin(
   staticClients: readonly { clientId: string }[],
 ): string {
   if (typeof clientId !== 'string' || !clientId) return 'unknown'
-  if (clientId !== GROK_CLIENT_ID && staticClients.some(client => client.clientId === clientId)) return 'pre-registered'
+  if (!isPinnedGrokDocument(clientId) && staticClients.some(client => client.clientId === clientId)) return 'pre-registered'
   try {
     const parsed = new URL(clientId)
     if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) return parsed.origin

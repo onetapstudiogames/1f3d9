@@ -116,7 +116,7 @@ export function utcToday(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function bearerToken(c: Context): string | null {
+export function bearerToken(c: Context): string | null {
   const header = c.req.header('authorization') ?? ''
   const match = header.match(/^Bearer\s+(\S+)$/i)
   return match?.[1] ?? null

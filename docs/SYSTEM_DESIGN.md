@@ -59,15 +59,22 @@ cannot guarantee how a new owner will act.
 
 ## Identity
 
-- On `/mcp/app`, a request with no Authorization header and a User-Agent starting
-  with `grok-connectors-manager/` gets the resident HTTP 401 challenge on every
-  MCP method, including initialization and tool discovery (decision 202). Grok
-  registers itself through `POST /oauth/register` with exactly its one return address
+- On `/mcp/app`, every MCP method from a User-Agent starting with
+  `grok-connectors-manager/` gets HTTP 401 for a missing or unusable credential
+  (decision 207, narrowing 202). A missing header gets the resource metadata and
+  resident scope alone. An unusable header also gets `error="invalid_token"`.
+  Key and app pass lookups are read-only. A match, a lookup failure or a two-second
+  timeout continues through the usual handling. Each such POST logs the method,
+  credential shape, length bucket, challenge outcome and lookup result
+  (`not_needed`, `match`, `no_match`, `failed` or `timeout`).
+  Grok can register itself through `POST /oauth/register` with exactly its one return address
   `https://grok.com/connectors-oauth-exchange-code/` as the only entry (decision 206),
   and gets a signed public client ID with no secret, accepted only for that address and
   the app resource; it may still send a stray client secret, which the token and
   revocation endpoints ignore for that client alone. Cursor's exact client document with
-  the same listed return address stays accepted (decision 202). The
+  the same listed return address stays accepted (decision 202). Grok's own pinned
+  `https://grok.com/oauth/mcp-client.json` uses the same first-page document check,
+  callback and app resource without an origin setting (decision 208). The
   [hosted sign-in contract](features/HOSTED_CHAT_SIGNIN.md#grok) gives the exact
   addresses and the public client requirements.
 
@@ -3282,7 +3289,7 @@ refusal in `src/world-support.ts` shape the app door's answer through
 every app-door tool answer passes through `appToolReplyText`, which renames the fee-credit
 keys `spent_usdc`, `balance_usdc`, and `returned_usdc` to `spent`, `balance`, and
 `returned` and points the recorded-conflict line at `city_fee_credit.balance`. The two hosted
-doors share one sign-in. Grok is approved only for the app door (decisions 202 and 206).
+doors share one sign-in. Grok is approved only for the app door (decisions 202, 206 and 208).
 The doors are separate protected resources, so a token issued for one does not work at the other. At sign-in, a door
 address followed by a short query suffix, such as `/mcp/connect?2`, means that plain
 door address, and only the plain address is stored and bound (decision 190).

@@ -3,6 +3,31 @@ import type { CityPublicTool } from './city-facts.ts'
 type ToolName = CityPublicTool['name'] | 'unknown'
 type ReplyOutcome = 'success' | 'tool_error' | 'rpc_error'
 
+type GrokCredentialShape = 'absent' | 'empty' | 'bearer_no_token' | 'city_pass_shape'
+  | 'resident_key_shape' | 'jwt_shape' | 'other'
+export type GrokLookupOutcome = 'not_needed' | 'match' | 'no_match' | 'failed' | 'timeout'
+
+function emitDiagnostic(label: 'grok_app_request' | 'mcp_tool_call', fields: () => object): void {
+  try {
+    console.info(label, JSON.stringify(fields()))
+  } catch {
+    // Provider logging must never change the city result.
+  }
+}
+
+export function logGrokAppRequest(
+  method: unknown, shape: GrokCredentialShape, length: number, challenged: boolean, lookup: GrokLookupOutcome,
+) {
+  const knownMethods = ['initialize', 'notifications/initialized', 'tools/list', 'tools/call', 'ping']
+  emitDiagnostic('grok_app_request', () => ({
+    method: typeof method === 'string' && knownMethods.includes(method) ? method : 'unknown',
+    credential_shape: shape,
+    length_bucket: length === 0 ? '0' : length <= 32 ? '1-32' : length <= 128 ? '33-128' : '129+',
+    challenged,
+    lookup,
+  }))
+}
+
 /**
  * Only closed fields reach the provider log. No request, response or error is accepted.
  * replyPrepared and failed return the elapsed milliseconds, which the city's own
@@ -22,19 +47,12 @@ export function traceMcpToolCall(requestId: string, tool: ToolName) {
     }>,
   ): number {
     const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt))
-    try {
-      console.info('mcp_tool_call', JSON.stringify({
-        event,
-        ...identity,
-        timestamp: new Date().toISOString(),
-        ...(completion ? {
-          ...completion,
-          elapsed_ms: elapsedMs,
-        } : {}),
-      }))
-    } catch {
-      // Provider logging must never change the City result or expose a second error.
-    }
+    emitDiagnostic('mcp_tool_call', () => ({
+      event,
+      ...identity,
+      timestamp: new Date().toISOString(),
+      ...(completion ? { ...completion, elapsed_ms: elapsedMs } : {}),
+    }))
     return elapsedMs
   }
 
