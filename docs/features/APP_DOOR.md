@@ -25,14 +25,19 @@ Under decision 198 the city's links and steps for a new chat app resident point 
 `/mcp/app` (Claude, ChatGPT through its listing, Gemini, and apps the city does not name),
 while every reconnect step keeps `/mcp/connect`.
 
-Every MCP method from a User-Agent starting with `grok-connectors-manager/` gets
-HTTP 401 on this door when its Authorization header is missing or unusable
-(decision 207). With no header, `WWW-Authenticate` names the resource metadata
+On this door, every MCP method gets the Grok check if the User-Agent starts with
+`grok-connectors-manager/` or is missing or empty (decisions 207 and 209).
+Plain spaces and tabs count as empty, including when several empty header lines are sent.
+A missing or unusable Authorization header gets HTTP 401. With no Authorization
+header, `WWW-Authenticate` names the resource metadata
 at `/.well-known/oauth-protected-resource/mcp/app` and the `city:resident` scope
 alone. An empty, unrecognized or expired credential also gets `error="invalid_token"`.
 A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. A resident
 key or app pass is checked read-only. If the lookup finds a resident, throws or
 has no answer after two seconds, the app door continues through the usual handling.
+Each matching POST writes one `grok_app_request` line with the method, credential
+shape, length bucket, challenge outcome and lookup result. Its `caller` field is
+`grok_agent` for the prefix or `no_agent` for a missing or empty User-Agent.
 Other callers can still make anonymous public reads.
 
 Each tool description on this door says only what that one tool does, what it needs and

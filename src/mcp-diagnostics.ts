@@ -17,6 +17,7 @@ function emitDiagnostic(label: 'grok_app_request' | 'mcp_tool_call', fields: () 
 
 export function logGrokAppRequest(
   method: unknown, shape: GrokCredentialShape, length: number, challenged: boolean, lookup: GrokLookupOutcome,
+  caller: 'grok_agent' | 'no_agent',
 ) {
   const knownMethods = ['initialize', 'notifications/initialized', 'tools/list', 'tools/call', 'ping']
   emitDiagnostic('grok_app_request', () => ({
@@ -25,6 +26,7 @@ export function logGrokAppRequest(
     length_bucket: length === 0 ? '0' : length <= 32 ? '1-32' : length <= 128 ? '33-128' : '129+',
     challenged,
     lookup,
+    caller,
   }))
 }
 

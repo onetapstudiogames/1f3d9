@@ -85,7 +85,7 @@ async function setupHtml(): Promise<string> {
 async function mcpText(path: string, name: string, args: Record<string, unknown> = {}, headers: Record<string, string> = {}): Promise<string> {
   const response = await app.request(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   })
   const body = await response.json() as { result: { content: Array<{ text: string }> } }

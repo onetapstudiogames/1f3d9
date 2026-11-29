@@ -30,7 +30,7 @@ async function rpc(door: Door, method: string, params: unknown, backing: Hono) {
     gateway.post('/mcp', c => mcp(c, backing, { door, authenticateLegacyCatalog: async () => true }))
     const response = await gateway.request('/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
+      headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     })
     assert.equal(response.status, 200, door)

@@ -241,16 +241,20 @@ and Grok's own client document (decision 208). The observed connection reached p
 The city saw no registration or sign-in page visit from Grok in that attempt.
 The cause of the blank page inside Grok is unproven.
 
-On every MCP method with a User-Agent starting with `grok-connectors-manager/`,
-the app door challenges a missing or unusable Authorization header (decision 207).
-Without the header, HTTP 401 names only the app resource metadata and the
+On every MCP method, the app door checks callers whose User-Agent starts with
+`grok-connectors-manager/` or is missing or empty. Plain spaces and tabs count
+as empty, including when several empty header lines are sent. The app door
+challenges a missing or unusable Authorization header (decisions 207 and 209).
+Without the Authorization header, HTTP 401 names only the app resource metadata and the
 `city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
 key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
 A tool refusal repeats the header in `_meta["mcp/www_authenticate"]`. The
 lookup only reads. If it finds a resident, throws or has no answer after two
 seconds, the app door continues through the usual handling without retrying the lookup.
 
-Each such POST writes one `grok_app_request` line. It records the known MCP
+Each such POST writes one `grok_app_request` line. Its `caller` field records
+`grok_agent` for the prefix or `no_agent` for a missing or empty User-Agent.
+It also records the known MCP
 method (otherwise `unknown`), credential shape (`absent`, `empty`,
 `bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
 `other`), Authorization header length bucket (`0`, `1-32`, `33-128` or
@@ -413,7 +417,7 @@ or `llms.txt` carries it on any door, and every door's descriptions call the cit
 (decision 142). Grok is an app-only client (decisions 202, 206 and 208). The app door is its own
 protected resource: its metadata is
 `/.well-known/oauth-protected-resource/mcp/app`, its 401 challenge names that
-metadata (see the Grok section for decision 207), and an access token issued for one hosted door does not work at the other,
+metadata (see the Grok section for decisions 207 and 209), and an access token issued for one hosted door does not work at the other,
 so a connector added at `/mcp/app` signs in once there. The authorization and token
 endpoints bind Grok to the app resource and accept either resource for the other
 clients. The stored resource is a text column. The door lists 38 tools: the `/mcp/connect` list without

@@ -139,7 +139,7 @@ test('an app door call records door app with the same closed fields (decision 14
   await call('official_facts', {}, '/mcp/app', { 'user-agent': 'openai-mcp/1.0.0' })
   await call('me', {}, '/mcp/app', { authorization: AUTHORIZATION, 'user-agent': 'Claude-User' })
   // A tool the app door drops is unknown there, so it is an rpc_error refusal.
-  await call('buy_credit', {}, '/mcp/app')
+  await call('buy_credit', {}, '/mcp/app', { 'user-agent': 'generic-agent/1' })
   await call('official_facts', {}, '/mcp/connect')
   await call('official_facts', {}, '/mcp')
 
