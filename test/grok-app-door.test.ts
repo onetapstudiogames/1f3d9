@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import { APP_ACCESS_TOKEN, installFakeEnvironment, SECRET } from './helpers/routes-fixtures/environment.ts'
 import { installFakeFetch } from './helpers/routes-fixtures/fake-fetch.ts'
@@ -16,6 +19,7 @@ const grokHeaders = { 'User-Agent': GROK }
 const ordinaryHeaders = { 'User-Agent': 'generic-agent/1' }
 const noAgentCases: [string, Record<string, string>][] = [
   ['missing', {}], ['empty', { 'User-Agent': '' }], ['spaces', { 'User-Agent': '   ' }],
+  ['tabs', { 'User-Agent': '\t\t' }],
 ]
 const cleanChallenge = 'Bearer resource_metadata="https://1f3d9.com/.well-known/oauth-protected-resource/mcp/app", scope="city:resident"'
 const initialize = { method: 'initialize' }
@@ -103,7 +107,7 @@ const badHeaders = [
   'Bearer 1f3d9_at_' + 'ef'.repeat(32), 'Bearer 1f3d9_sk_' + 'ef'.repeat(24),
 ]
 
-test('a missing, empty or whitespace User-Agent gets the Grok app challenge on every method', async t => {
+test('a missing or empty User-Agent gets the Grok app challenge on every method', async t => {
   t.mock.method(console, 'info', () => {})
   const original = fixtureState.current
   fixtureState.current = { ...original, authValid: false }
@@ -120,6 +124,36 @@ test('a missing, empty or whitespace User-Agent gets the Grok app challenge on e
         }
       }
     }
+  }
+})
+
+test('two empty User-Agent lines get one no_agent challenge through the deployed listener', async t => {
+  const { default: listener } = await import('../api/index.ts')
+  const sink = t.mock.method(console, 'info', () => {})
+  const server = createServer(listener)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { port } = server.address() as AddressInfo
+    const req = request({
+      hostname: '127.0.0.1', port, path: APP, method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': ['', ''] },
+    })
+    const response = once(req, 'response')
+    req.end(JSON.stringify({ jsonrpc: '2.0', id: 7, ...initialize }))
+    const [reply] = await response
+    reply.resume()
+    assert.equal(reply.statusCode, 401)
+    assert.equal(reply.headers['www-authenticate'], cleanChallenge)
+    const records = sink.mock.calls.filter(call => call.arguments[0] === 'grok_app_request')
+    assert.equal(records.length, 1)
+    assert.deepEqual(JSON.parse(String(records[0]!.arguments[1])), {
+      method: 'initialize', credential_shape: 'absent', length_bucket: '0',
+      challenged: true, lookup: 'not_needed', caller: 'no_agent',
+    })
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
   }
 })
 

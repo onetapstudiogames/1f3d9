@@ -32,7 +32,7 @@ const credentials = {
 }
 const callers = [
   'openai-mcp/1.0.0', 'openai-mcp/1.0.0 (Codex)', 'Claude-User', 'Python-urllib/3.12',
-  'codex-mcp-client/0.0.0', 'OpenAuth', 'generic-agent/1', ...checkedAgents,
+  'codex-mcp-client/0.0.0', 'OpenAuth', 'generic-agent/1', '\u00a0', ',', ...checkedAgents,
 ]
 
 async function answer(server: typeof app, path: string, agent: string | undefined, header: string | undefined, message: typeof methods[number]) {
@@ -115,7 +115,7 @@ test('app, connect and key doors preserve status, headers and body bytes across 
   })
   let comparisons = 0
   async function compare(path: string, agent: string | undefined, kind: keyof typeof credentials) {
-    const checked = path === '/mcp/app' && (agent === grok || !agent?.trim())
+    const checked = path === '/mcp/app' && checkedAgents.some(checkedAgent => checkedAgent === agent)
     const controlAgent = checked ? grok : base ? agent : 'control/1'
     const records = () => sink.mock.calls.filter(call => call.arguments[0] === 'grok_app_request')
       .map(call => JSON.parse(String(call.arguments[1])))
@@ -147,7 +147,7 @@ test('app, connect and key doors preserve status, headers and body bytes across 
       }
     }
   }
-  assert.equal(comparisons, 660)
+  assert.equal(comparisons, 780)
 
   // Fail only the added passive SELECT. The existing resident route can still authenticate.
   const fetch = globalThis.fetch
@@ -164,5 +164,5 @@ test('app, connect and key doors preserve status, headers and body bytes across 
     for (const kind of ['key', 'pass'] as const) await compare('/mcp/app', agent, kind)
   }
   assert.equal(failures, 80)
-  assert.equal(comparisons, 700)
+  assert.equal(comparisons, 820)
 })

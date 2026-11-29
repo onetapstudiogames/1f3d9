@@ -60,14 +60,15 @@ cannot guarantee how a new owner will act.
 ## Identity
 
 - On `/mcp/app`, every MCP method gets the Grok check when the User-Agent starts
-  with `grok-connectors-manager/` or is missing, empty or all whitespace
-  (decisions 207 and 209). A missing or unusable Authorization header gets
+  with `grok-connectors-manager/` or is missing or empty (decisions 207 and 209).
+  Plain spaces and tabs count as empty, including when several empty header lines
+  are sent. A missing or unusable Authorization header gets
   HTTP 401. A missing Authorization header gets the resource metadata and
   resident scope alone. An unusable header also gets `error="invalid_token"`.
   Key and app pass lookups are read-only. A match, a lookup failure or a two-second
   timeout continues through the usual handling. Each matching POST writes one
   `grok_app_request` line with `caller` set to `grok_agent` for the prefix or
-  `no_agent` for a missing or blank User-Agent. It also records the method,
+  `no_agent` for a missing or empty User-Agent. It also records the method,
   credential shape, length bucket, challenge outcome and lookup result
   (`not_needed`, `match`, `no_match`, `failed` or `timeout`).
   Grok can register itself through `POST /oauth/register` with exactly its one return address

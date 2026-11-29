@@ -3191,8 +3191,9 @@ async function grokAppLookup(token: string | null): Promise<GrokLookupOutcome> {
 // still owns its normal auth, including any quota or identity updates.
 async function grokAppChallenge(c: Context, method: unknown) {
   const agent = c.req.header('user-agent')
+  // Headers strips spaces and tabs from each line, then joins repeated lines with ", ".
   const caller = agent?.startsWith('grok-connectors-manager/') ? 'grok_agent'
-    : !agent?.trim() ? 'no_agent' : undefined
+    : !agent || /^(?:, )+$/u.test(agent) ? 'no_agent' : undefined
   if (!caller) return
   const header = c.req.header('authorization')
   const token = bearerToken(c)

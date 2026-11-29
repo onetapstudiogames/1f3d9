@@ -214,7 +214,7 @@ test('feed rooms against real PostgreSQL', { timeout: 600_000 }, async t => {
         gateway.post('/mcp', c => serveMcp(c, new Hono(), { door, authenticateLegacyCatalog: async () => true }))
         const response = await gateway.request('/mcp', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only', 'User-Agent': 'generic-agent/1' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
         })
         assert.equal(response.status, 200, door)

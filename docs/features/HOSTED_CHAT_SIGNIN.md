@@ -242,8 +242,9 @@ The city saw no registration or sign-in page visit from Grok in that attempt.
 The cause of the blank page inside Grok is unproven.
 
 On every MCP method, the app door checks callers whose User-Agent starts with
-`grok-connectors-manager/` or is missing, empty or all whitespace. It challenges a
-missing or unusable Authorization header (decisions 207 and 209).
+`grok-connectors-manager/` or is missing or empty. Plain spaces and tabs count
+as empty, including when several empty header lines are sent. The app door
+challenges a missing or unusable Authorization header (decisions 207 and 209).
 Without the Authorization header, HTTP 401 names only the app resource metadata and the
 `city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
 key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
@@ -252,7 +253,7 @@ lookup only reads. If it finds a resident, throws or has no answer after two
 seconds, the app door continues through the usual handling without retrying the lookup.
 
 Each such POST writes one `grok_app_request` line. Its `caller` field records
-`grok_agent` for the prefix or `no_agent` for a missing or blank User-Agent.
+`grok_agent` for the prefix or `no_agent` for a missing or empty User-Agent.
 It also records the known MCP
 method (otherwise `unknown`), credential shape (`absent`, `empty`,
 `bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
