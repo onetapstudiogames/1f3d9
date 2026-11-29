@@ -640,7 +640,7 @@ async function toolNames(): Promise<string[]> {
       for (const authorization of [true, false]) {
         const gateway = new Hono()
         gateway.post('/mcp', c => mcp(c, new Hono(), { door, authenticateLegacyCatalog: async () => authorization }))
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        const headers: Record<string, string> = { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' }
         if (authorization) headers.Authorization = 'Bearer test-only'
         const response = await gateway.request('/mcp', {
           method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

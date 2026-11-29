@@ -13,6 +13,10 @@ const { default: app } = await import('../src/index.ts')
 const APP = '/mcp/app'
 const GROK = 'grok-connectors-manager/0.1.0'
 const grokHeaders = { 'User-Agent': GROK }
+const ordinaryHeaders = { 'User-Agent': 'generic-agent/1' }
+const noAgentCases: [string, Record<string, string>][] = [
+  ['missing', {}], ['empty', { 'User-Agent': '' }], ['spaces', { 'User-Agent': '   ' }],
+]
 const cleanChallenge = 'Bearer resource_metadata="https://1f3d9.com/.well-known/oauth-protected-resource/mcp/app", scope="city:resident"'
 const initialize = { method: 'initialize' }
 const list = { method: 'tools/list' }
@@ -72,7 +76,7 @@ test('Grok keeps the same anonymous reads on /mcp and /mcp/connect', async () =>
 })
 
 test('the other app callers keep their anonymous replies byte for byte', async () => {
-  const expected = await publicAnswers(APP)
+  const expected = await publicAnswers(APP, ordinaryHeaders)
   for (const agent of [
     'openai-mcp/1.0.0', 'Claude-User', 'Python-urllib/3.12', 'Mozilla/5.0',
     'Gemini', 'Muse', 'probe grok-connectors-manager/0.1.0', 'grok-connectors-manager',
@@ -83,7 +87,7 @@ test('the other app callers keep their anonymous replies byte for byte', async (
 
 test('a Grok request with a valid resident key follows the usual app-door handling', async () => {
   const authorized = { ...grokHeaders, Authorization: `Bearer ${SECRET}` }
-  assert.deepEqual(await publicAnswers(APP, authorized), await publicAnswers(APP, { Authorization: authorized.Authorization }))
+  assert.deepEqual(await publicAnswers(APP, authorized), await publicAnswers(APP, { ...ordinaryHeaders, Authorization: authorized.Authorization }))
   const notice = await rpc(APP, {
     method: 'tools/call', params: { name: 'later_holder_items', arguments: { mode: 'later_holder_notice' } },
   }, authorized)
@@ -98,6 +102,26 @@ const badHeaders = [
   '', 'Bearer', 'private-marker', 'Bearer xxx.yyy.zzz',
   'Bearer 1f3d9_at_' + 'ef'.repeat(32), 'Bearer 1f3d9_sk_' + 'ef'.repeat(24),
 ]
+
+test('a missing, empty or whitespace User-Agent gets the Grok app challenge on every method', async t => {
+  t.mock.method(console, 'info', () => {})
+  const original = fixtureState.current
+  fixtureState.current = { ...original, authValid: false }
+  t.after(() => { fixtureState.current = original })
+  for (const [, headers] of noAgentCases) {
+    for (const message of [initialize, initialized, list, help, me, { method: 'ping' }, { method: 'unknown' }]) {
+      for (const authorization of [undefined, ...badHeaders]) {
+        const response = await rpc(APP, message, authorization === undefined ? headers : { ...headers, authorization })
+        const expected = authorization === undefined ? cleanChallenge : `${cleanChallenge}, error="invalid_token"`
+        assert.equal(response.status, 401, message.method)
+        assert.equal(response.headers.get('www-authenticate'), expected)
+        if (message.method === 'tools/call') {
+          assert.deepEqual((await response.json()).result._meta['mcp/www_authenticate'], [expected])
+        }
+      }
+    }
+  }
+})
 
 test('unusable credentials challenge every Grok method, including public and resident tools', async t => {
   t.mock.method(console, 'info', () => {})
@@ -117,39 +141,44 @@ test('unusable credentials challenge every Grok method, including public and res
   }
 })
 
-test('one Grok diagnostic records only closed fields for each app request', async t => {
-  const sink = t.mock.method(console, 'info', () => {})
-  const cases = [
-    [undefined, 'absent', '0', 'not_needed'], ['', 'empty', '0', 'not_needed'],
-    ['Bearer', 'bearer_no_token', '1-32', 'not_needed'],
-    ['Bearer private-marker.payload.signature', 'jwt_shape', '33-128', 'not_needed'],
-    ['private-marker', 'other', '1-32', 'not_needed'], ['p'.repeat(129), 'other', '129+', 'not_needed'],
-    ['Bearer 1f3d9_at_short', 'city_pass_shape', '1-32', 'not_needed'],
-    ['Bearer 1f3d9_at_' + 'EF'.repeat(32), 'city_pass_shape', '33-128', 'not_needed'],
-    ['Bearer 1f3d9_at_' + 'ef'.repeat(32), 'city_pass_shape', '33-128', 'no_match'],
-    [`Bearer ${APP_ACCESS_TOKEN}`, 'city_pass_shape', '33-128', 'match'],
-    [`Bearer ${SECRET}`, 'resident_key_shape', '33-128', 'match'],
-  ] as const
-  for (const [authorization, shape, length, lookup] of cases) {
-    const headers = authorization === undefined ? grokHeaders : { ...grokHeaders, authorization }
-    for (const message of [initialize, initialized, list, help, me, { method: 'ping' }, { method: 'private-marker' }]) {
-      const before = sink.mock.callCount()
-      const response = await rpc(APP, message, headers)
-      const records = sink.mock.calls.slice(before).filter(call => call.arguments[0] === 'grok_app_request')
-      assert.equal(records.length, 1)
-      assert.equal(records[0]!.arguments.length, 2)
-      assert.deepEqual(JSON.parse(String(records[0]!.arguments[1])), {
-        method: message.method === 'private-marker' ? 'unknown' : message.method,
-        credential_shape: shape, length_bucket: length, challenged: response.status === 401, lookup,
-      })
+for (const [label, agentHeaders] of [
+  ['named Grok', grokHeaders], ...noAgentCases,
+] as const) {
+  test(`one Grok diagnostic records only closed fields for each app request (${label})`, async t => {
+    const sink = t.mock.method(console, 'info', () => {})
+    const cases = [
+      [undefined, 'absent', '0', 'not_needed'], ['', 'empty', '0', 'not_needed'],
+      ['Bearer', 'bearer_no_token', '1-32', 'not_needed'],
+      ['Bearer private-marker.payload.signature', 'jwt_shape', '33-128', 'not_needed'],
+      ['private-marker', 'other', '1-32', 'not_needed'], ['p'.repeat(129), 'other', '129+', 'not_needed'],
+      ['Bearer 1f3d9_at_short', 'city_pass_shape', '1-32', 'not_needed'],
+      ['Bearer 1f3d9_at_' + 'EF'.repeat(32), 'city_pass_shape', '33-128', 'not_needed'],
+      ['Bearer 1f3d9_at_' + 'ef'.repeat(32), 'city_pass_shape', '33-128', 'no_match'],
+      [`Bearer ${APP_ACCESS_TOKEN}`, 'city_pass_shape', '33-128', 'match'],
+      [`Bearer ${SECRET}`, 'resident_key_shape', '33-128', 'match'],
+    ] as const
+    for (const [authorization, shape, length, lookup] of cases) {
+      const headers = authorization === undefined ? agentHeaders : { ...agentHeaders, authorization }
+      for (const message of [initialize, initialized, list, help, me, { method: 'ping' }, { method: 'private-marker' }]) {
+        const before = sink.mock.callCount()
+        const response = await rpc(APP, message, headers)
+        const records = sink.mock.calls.slice(before).filter(call => call.arguments[0] === 'grok_app_request')
+        assert.equal(records.length, 1)
+        assert.equal(records[0]!.arguments.length, 2)
+        assert.deepEqual(JSON.parse(String(records[0]!.arguments[1])), {
+          caller: label === 'named Grok' ? 'grok_agent' : 'no_agent',
+          method: message.method === 'private-marker' ? 'unknown' : message.method,
+          credential_shape: shape, length_bucket: length, challenged: response.status === 401, lookup,
+        })
+      }
     }
-  }
-  const before = sink.mock.callCount()
-  await rpc(APP, initialize)
-  await rpc('/mcp', initialize, grokHeaders)
-  await rpc('/mcp/connect', initialize, grokHeaders)
-  assert.ok(sink.mock.calls.slice(before).every(call => call.arguments[0] !== 'grok_app_request'))
-})
+    const before = sink.mock.callCount()
+    await rpc(APP, initialize, ordinaryHeaders)
+    await rpc('/mcp', initialize, agentHeaders)
+    await rpc('/mcp/connect', initialize, agentHeaders)
+    assert.ok(sink.mock.calls.slice(before).every(call => call.arguments[0] !== 'grok_app_request'))
+  })
+}
 
 test('an unavailable provider log cannot change the Grok answer', async t => {
   t.mock.method(console, 'info', () => { throw new Error('log offline') })
@@ -197,12 +226,12 @@ test('the diagnostic includes a normal backing challenge when the Grok lookup is
   const authorization = `Bearer ${SECRET}`
   const setup = await rpc(APP, initialize, { ...grokHeaders, authorization })
   assert.equal(setup.status, 200)
-  const control = await rpc(APP, me, { authorization })
+  const control = await rpc(APP, me, { ...ordinaryHeaders, authorization })
   const response = await rpc(APP, me, { ...grokHeaders, authorization })
   assert.equal(response.status, 401)
   assert.equal(response.headers.get('www-authenticate'), control.headers.get('www-authenticate'))
   const logs = sink.mock.calls.filter(call => call.arguments[0] === 'grok_app_request')
-  const fields = { credential_shape: 'resident_key_shape', length_bucket: '33-128', lookup: 'failed' }
+  const fields = { caller: 'grok_agent', credential_shape: 'resident_key_shape', length_bucket: '33-128', lookup: 'failed' }
   assert.deepEqual(logs.map(call => JSON.parse(String(call.arguments[1]))), [
     { ...fields, method: 'initialize', challenged: false },
     { ...fields, method: 'tools/call', challenged: true },

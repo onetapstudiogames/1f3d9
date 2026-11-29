@@ -88,7 +88,7 @@ async function rpc(door: Door, method: string, params?: unknown, backing: Hono =
   gateway.post('/mcp', c => mcp(c, backing, { door, authenticateLegacyCatalog: async () => true }))
   const response = await gateway.request('/mcp', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only', ...headers },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', Authorization: 'Bearer test-only', ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params === undefined ? {} : { params }) }),
   })
   return { status: response.status, body: await response.json() as Record<string, any> }
@@ -108,7 +108,7 @@ async function instructionsOn(door: Door): Promise<string> {
 async function appCall(name: string, args: Record<string, unknown> = {}) {
   const response = await app.request('/mcp/app', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   })
   return { status: response.status, headers: response.headers, body: await response.json() as Record<string, any> }
@@ -126,7 +126,7 @@ for (const name of ['invent_kind', 'revise_kind']) {
   test(`/mcp/app ${name} states the law_place refusal before any fee`, async () => {
     const response = await app.request('/mcp/app', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     })
     assert.equal(response.status, 200)
@@ -150,7 +150,7 @@ test('the app door lists exactly the 38 tools the owner kept (decisions #197 and
   ])
   const viaRoute = await app.request('/mcp/app', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   })
   const routeTools = (await viaRoute.json() as { result: { tools: Tool[] } }).result.tools
@@ -465,7 +465,7 @@ test('the app door records no looking cue and never forwards a payment proof', a
 test('an unsigned app call names the app door and its own protected resource', async () => {
   const response = await app.request('/mcp/app', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'me', arguments: {} } }),
   })
   assert.equal(response.status, 401)

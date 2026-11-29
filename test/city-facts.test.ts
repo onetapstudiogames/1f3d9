@@ -480,7 +480,7 @@ test('served fact doors and all three MCP catalogs agree with the facts module',
     const response = await gateway.request(path, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json',
         ...(authorization ? { Authorization: authorization } : {}),
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

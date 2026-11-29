@@ -312,7 +312,7 @@ test('the app door lists the new arguments and keeps look a read-only hint', asy
   gateway.post('/mcp', c => mcp(c, new Hono(), { door: 'app' }))
   const response = await gateway.request('/mcp', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   })
   const tools = (await response.json() as { result: { tools: Array<{ name: string; inputSchema: { properties: Record<string, unknown> }; annotations: Record<string, unknown> }> } }).result.tools

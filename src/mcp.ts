@@ -3190,6 +3190,10 @@ async function grokAppLookup(token: string | null): Promise<GrokLookupOutcome> {
 // Decision 207: only a definitive miss changes the reply. The backing route
 // still owns its normal auth, including any quota or identity updates.
 async function grokAppChallenge(c: Context, method: unknown) {
+  const agent = c.req.header('user-agent')
+  const caller = agent?.startsWith('grok-connectors-manager/') ? 'grok_agent'
+    : !agent?.trim() ? 'no_agent' : undefined
+  if (!caller) return
   const header = c.req.header('authorization')
   const token = bearerToken(c)
   const shape = header === undefined ? 'absent'
@@ -3201,7 +3205,7 @@ async function grokAppChallenge(c: Context, method: unknown) {
     : 'other'
   const length = header?.length ?? 0
   const lookup = await grokAppLookup(token)
-  const record = (challenged: boolean) => logGrokAppRequest(method, shape, length, challenged, lookup)
+  const record = (challenged: boolean) => logGrokAppRequest(method, shape, length, challenged, lookup, caller)
   if (lookup === 'match' || lookup === 'failed' || lookup === 'timeout') return { record }
   const signIn = oauthChallenge(process.env, 'app')
   return { record, challenge: header === undefined ? signIn : `${signIn}, error="invalid_token"` }
@@ -3213,7 +3217,7 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
   const hostedChat = profile.hostedChat
   const doorTools = DOOR_TOOLS[profile.name]
   const message = await c.req.json().catch(() => null)
-  const grok = profile.name === 'app' && c.req.header('user-agent')?.startsWith('grok-connectors-manager/')
+  const grok = profile.name === 'app'
     ? await grokAppChallenge(c, message?.method)
     : undefined
   const grokChallenge = grok?.challenge

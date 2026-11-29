@@ -30,7 +30,7 @@ async function waitDescription(door: Door): Promise<string> {
     }))
     const response = await gateway.request('/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
+      headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     })
     assert.equal(response.status, 200, door.label)

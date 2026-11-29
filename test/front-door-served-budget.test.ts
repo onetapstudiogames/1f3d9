@@ -63,7 +63,7 @@ test('the app door front door with five longest activity rows also stays under 1
     gateway.post('/mcp', c => mcp(c, app, { door }))
     const response = await gateway.request('/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'front_door', arguments: {} } }),
     })
     const body = (await response.json() as { result: { content: Array<{ text: string }> } }).result.content[0]!.text

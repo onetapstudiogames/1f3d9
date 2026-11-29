@@ -35,7 +35,7 @@ async function rpcText(door: Door, method: string, signedIn = true): Promise<str
   gateway.post('/mcp', c => mcp(c, new Hono(), { door, authenticateLegacyCatalog: async () => signedIn }))
   const response = await gateway.request('/mcp', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
+    headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method }),
   })
   return response.text()

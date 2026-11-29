@@ -36,7 +36,7 @@ async function toolsList(door: Door) {
       door: door.door,
       authenticateLegacyCatalog: async () => door.authorization,
     }))
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    const headers: Record<string, string> = { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json' }
     if (door.authorization) headers.Authorization = 'Bearer test-only'
     const response = await gateway.request('/mcp', {
       method: 'POST',

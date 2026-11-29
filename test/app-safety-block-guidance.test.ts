@@ -20,7 +20,7 @@ async function rpc(door: 'key' | 'connect' | 'app', method: 'initialize' | 'tool
     gateway.post('/mcp', c => mcp(c, new Hono(), { door, authenticateLegacyCatalog: async () => true }))
     const response = await gateway.request('/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
+      headers: { 'User-Agent': 'generic-agent/1', 'Content-Type': 'application/json', Authorization: 'Bearer test-only' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method }),
     })
     assert.equal(response.status, 200)
