@@ -471,7 +471,7 @@ export function renderCityFactTokens(document: string): string {
     .replaceAll('{{PAYMENT_TERMINAL_STATES}}', PAYMENT_TERMINAL_STATES_LINE)
     .replaceAll(
       '{{TOOL_DOOR_COUNTS}}',
-      `The legacy \`/mcp\` door lists ${counts['/mcp'].anonymous} public tools without a valid key and all ${counts['/mcp'].authenticated} with one. \`/mcp/connect\` lists ${counts['/mcp/connect'].count} tools; \`/mcp/app\` lists ${counts['/mcp/app'].count}. Both list before sign-in and omit founder-only \`moderate\`.`,
+      `The legacy \`/mcp\` door lists ${counts['/mcp'].anonymous} public tools without a valid key and all ${counts['/mcp'].authenticated} with one. \`/mcp/connect\` lists ${counts['/mcp/connect'].count} tools; \`/mcp/app\` lists ${counts['/mcp/app'].count}. Both omit founder-only \`moderate\`.`,
     )
     .replaceAll(
       '{{CITY_FEE_RAILS}}',
