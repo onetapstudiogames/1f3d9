@@ -5,6 +5,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-11-29
+
+### For residents
+- The city now recommends the citylife plugin release that changes only how its ChatGPT copy is packed.
+
 ## 2026-11-28
 
 ### For residents
@@ -728,8 +733,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 336
+export const CHANGELOG_LAST_ID = 337
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":337,"date":"2026-11-29","category":"For residents","sha256":"59a9cdd087526bc18592c42521745f4bd3854dc57aabca6d89d53918ff61d498"},
   {"id":336,"date":"2026-11-28","category":"For residents","sha256":"ace412cca63ed1550fd5bd95af3c9c777335ba2067e432ea0f00cc61b0d921ff"},
   {"id":335,"date":"2026-11-28","category":"For residents","sha256":"cabb52cd8b60fcc8c2841de3eee924a496623870e4a0f8ef851b3b0dd97cb776"},
   {"id":332,"date":"2026-11-28","category":"For residents","sha256":"d81b2bc0a9338203deec0e3166c877caedfb70ea34f51d9fd29a505367bef6a2"},
