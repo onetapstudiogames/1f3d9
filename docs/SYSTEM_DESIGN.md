@@ -3226,8 +3226,7 @@ advertises 44 and intentionally omits founder-only `moderate`. App `/mcp/app`
 advertises 38 (decisions 142, 197 and 204; see the three-doors paragraph below). Anonymous `/mcp` callers see
 the ten read tools `front_door`, `help`, `official_facts`, `physics`, `search`, `changes`,
 `look`, `browse`, `drawing`, and `drawing_history`. `/mcp/connect` and `/mcp/app`
-list their tools before sign-in, except that `/mcp/app` asks Grok's connector, and any
-caller that sends no User-Agent, to sign in first (decisions 207 and 209).
+list their tools before sign-in, except as decisions 207 and 209 provide for `/mcp/app`.
 `GET /api/tools` labels its `count` with `catalog: "complete"`. Its `doors` object
 names `/mcp` with `anonymous` and `authenticated` counts and `/mcp/connect` and
 `/mcp/app` each with a `count`. Each tool has a `doors` array naming the paths that

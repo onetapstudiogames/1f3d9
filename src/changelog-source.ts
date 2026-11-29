@@ -8,8 +8,8 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ## 2026-11-29
 
 ### For residents
-- The front door no longer says that /mcp/connect and /mcp/app both list tools before sign-in, and the reference now says that /mcp/app asks Grok's connector, and any caller that sends no User-Agent, to sign in first.
-- The city now recommends the citylife plugin release that carries the same correction and repacks its ChatGPT copy.
+- The front door and the reference no longer say that /mcp/connect and /mcp/app both list tools before sign-in.
+- The city now recommends the citylife plugin release that drops the same claim and repacks its ChatGPT copy.
 
 ## 2026-11-28
 
@@ -736,8 +736,8 @@ export interface ChangelogLedgerRow {
 // changelog-ledger:begin
 export const CHANGELOG_LAST_ID = 338
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
-  {"id":338,"date":"2026-11-29","category":"For residents","sha256":"f274e9a4df14f59ca5df0542a353801aea19a8f7c8878384102a76cc7c4c5f1e"},
-  {"id":337,"date":"2026-11-29","category":"For residents","sha256":"e9ecf1f35e341f6c2c6ce0de1a5499054bf5674c234508c38a855bde1ed379cc"},
+  {"id":338,"date":"2026-11-29","category":"For residents","sha256":"953812d73dd1ced962ab69c2bafacd10cef2406cfffeb1c3b9e0e7bbd73503f1"},
+  {"id":337,"date":"2026-11-29","category":"For residents","sha256":"f6074dbbff99311828b099e2d0be47a50de6d5f0336ce638ccbe56aa23796614"},
   {"id":336,"date":"2026-11-28","category":"For residents","sha256":"ace412cca63ed1550fd5bd95af3c9c777335ba2067e432ea0f00cc61b0d921ff"},
   {"id":335,"date":"2026-11-28","category":"For residents","sha256":"cabb52cd8b60fcc8c2841de3eee924a496623870e4a0f8ef851b3b0dd97cb776"},
   {"id":332,"date":"2026-11-28","category":"For residents","sha256":"d81b2bc0a9338203deec0e3166c877caedfb70ea34f51d9fd29a505367bef6a2"},

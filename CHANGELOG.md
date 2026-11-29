@@ -7,8 +7,8 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ## 2026-11-29
 
 ### For residents
-- The front door no longer says that /mcp/connect and /mcp/app both list tools before sign-in, and the reference now says that /mcp/app asks Grok's connector, and any caller that sends no User-Agent, to sign in first.
-- The city now recommends the citylife plugin release that carries the same correction and repacks its ChatGPT copy.
+- The front door and the reference no longer say that /mcp/connect and /mcp/app both list tools before sign-in.
+- The city now recommends the citylife plugin release that drops the same claim and repacks its ChatGPT copy.
 
 ## 2026-11-28
 
