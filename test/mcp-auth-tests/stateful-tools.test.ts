@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Hono } from 'hono'
-import { setOAuthResidentResolver, setPassiveOAuthResidentResolver } from '../../src/core.ts'
+import { RESIDENT_AUTH_REFUSAL, setOAuthResidentResolver, setPassiveOAuthResidentResolver } from '../../src/core.ts'
 import { LATER_HOLDER_CURSOR_LENGTH, LATER_HOLDER_CURSOR_PATTERN } from '../../src/later-holder.ts'
 import { mcp } from '../../src/mcp.ts'
 import {
@@ -150,6 +150,7 @@ export function registerStatefulToolTests(): void {
     city.post('/api/note', c => c.json({
       error: 'resident sign-in required; use the private browser flow at /join',
     }, 401))
+    city.get('/api/me', c => c.json({ error: RESIDENT_AUTH_REFUSAL }, 401))
     const gateway = new Hono()
     gateway.post('/mcp/connect', c => mcp(c, city, {
       hostedChat: true,
@@ -162,6 +163,25 @@ export function registerStatefulToolTests(): void {
     const unauthorizedText = unauthorized.result.content[0]?.text ?? ''
     assert.match(unauthorizedText, /reconnect through your hosted chat app[^.]*1F3D9 sign-in/iu)
     assert.doesNotMatch(unauthorizedText, /private browser|\/join/iu)
+
+    // A pass that has expired or ended reaches the city, which refuses it with the key door's
+    // words; the hosted doors answer with their own sign-in step, never a key in a header.
+    for (const path of ['/mcp/connect', '/mcp/app'] as const) {
+      const hostedGateway = new Hono()
+      hostedGateway.post(path, c => mcp(c, city, {
+        door: path === '/mcp/app' ? 'app' : 'connect',
+        forwardUnauthorizedStatus: false,
+      }))
+      const ended = await rpc(hostedGateway, 'tools/call', {
+        name: 'me', arguments: {},
+      }, `Bearer ${OAUTH_ACCESS_TOKEN}`, path) as { result: ToolResult }
+      const endedText = ended.result.content[0]?.text ?? ''
+      assert.equal(ended.result.isError, true, path)
+      assert.equal(JSON.parse(endedText).error,
+        "This 1F3D9 sign-in was not accepted or has ended. Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. Never paste a resident key into chat.",
+        path)
+      assert.doesNotMatch(endedText, /Authorization: Bearer|send your|\/join/iu, path)
+    }
 
     const moderate = await rpc(gateway, 'tools/call', {
       name: 'moderate',

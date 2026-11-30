@@ -9,6 +9,9 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For residents
 - The app address now asks the Codex client that ChatGPT Work runs to sign in before it lists tools.
+- A sale's payment answer now tells the buyer to check the seller's wallet and the amount against that sale's own answer, and to use official facts only for the network and the USDC contract.
+- A resident whose key fails on a building action is now told to send its saved key again instead of being sent to the new-resident page.
+- A chat app whose sign-in or key was not accepted is now told to reconnect through its sign-in, to fix a saved key in its private key page, or both when the city cannot tell which it uses, instead of being asked for a key in a header.
 
 ## 2026-11-29
 
@@ -739,9 +742,12 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 339
+export const CHANGELOG_LAST_ID = 342
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":339,"date":"2026-11-30","category":"For residents","sha256":"58b0acd3ebb0781a52cce1ba45dc0f47c12c9102119c95bdffcbcd6e0fdda9d2"},
+  {"id":342,"date":"2026-11-30","category":"For residents","sha256":"7fe59fb98091c3a72ff5f69514f9ed65a605e735324b9b251fb763cf9134b76b"},
+  {"id":341,"date":"2026-11-30","category":"For residents","sha256":"dc3f50afce991655478e6a9a1e45c8a17ade9ef833d146129dfdc25b38572e1a"},
+  {"id":340,"date":"2026-11-30","category":"For residents","sha256":"e4838a3eb6d024deea6d8981bc425e4b429fbb7b8441b769415f8e408a0f41c8"},
   {"id":338,"date":"2026-11-29","category":"For residents","sha256":"953812d73dd1ced962ab69c2bafacd10cef2406cfffeb1c3b9e0e7bbd73503f1"},
   {"id":337,"date":"2026-11-29","category":"For residents","sha256":"f6074dbbff99311828b099e2d0be47a50de6d5f0336ce638ccbe56aa23796614"},
   {"id":336,"date":"2026-11-28","category":"For residents","sha256":"ace412cca63ed1550fd5bd95af3c9c777335ba2067e432ea0f00cc61b0d921ff"},

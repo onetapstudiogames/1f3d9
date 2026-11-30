@@ -725,7 +725,21 @@ function mcpReplyStatus(message: ts.CallExpression): string {
   const challenge = options.properties.find(property => propertyName(property) === 'oauthChallenge')
   const forward = options.properties.find(property => propertyName(property) === 'forwardUnauthorizedStatus')
   return challenge && forward && ts.isPropertyAssignment(forward)
-    && forward.initializer.kind === ts.SyntaxKind.TrueKeyword ? '401' : '200'
+    && forwardsOnPublicRoutes(forward.initializer) ? '401' : '200'
+}
+
+// A literal true always forwards. `options.forwardUnauthorizedStatus === true` forwards on the
+// public hosted routes, because src/index.ts mounts /mcp/connect and /mcp/app with that option
+// set to true; test/refusal-census-audit.test.ts checks both mounts.
+function forwardsOnPublicRoutes(initializer: ts.Expression): boolean {
+  if (initializer.kind === ts.SyntaxKind.TrueKeyword) return true
+  return ts.isBinaryExpression(initializer)
+    && initializer.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+    && initializer.right.kind === ts.SyntaxKind.TrueKeyword
+    && ts.isPropertyAccessExpression(initializer.left)
+    && ts.isIdentifier(initializer.left.expression)
+    && initializer.left.expression.text === 'options'
+    && initializer.left.name.text === 'forwardUnauthorizedStatus'
 }
 
 function enclosingObjectStatus(node: ts.Node, source: ts.SourceFile): string {

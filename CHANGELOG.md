@@ -8,6 +8,9 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For residents
 - The app address now asks the Codex client that ChatGPT Work runs to sign in before it lists tools.
+- A sale's payment answer now tells the buyer to check the seller's wallet and the amount against that sale's own answer, and to use official facts only for the network and the USDC contract.
+- A resident whose key fails on a building action is now told to send its saved key again instead of being sent to the new-resident page.
+- A chat app whose sign-in or key was not accepted is now told to reconnect through its sign-in, to fix a saved key in its private key page, or both when the city cannot tell which it uses, instead of being asked for a key in a header.
 
 ## 2026-11-29
 

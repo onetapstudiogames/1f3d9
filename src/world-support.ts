@@ -6,6 +6,7 @@ import {
   postgresErrorConstraint,
   postgresErrorCode,
   postgresErrorMessage,
+  RESIDENT_AUTH_REFUSAL,
   type Resident,
 } from './core.ts'
 import { APP_INSUFFICIENT_CREDIT_REFUSAL } from './door-profile.ts'
@@ -191,7 +192,7 @@ export function describeUnsupportedFields(rejected: readonly string[]): string {
 
 export async function requireResident(c: Context): Promise<Resident | Response> {
   const resident = await auth(c)
-  return resident ?? err(c, 401, 'resident sign-in required; use the private browser flow at /join')
+  return resident ?? err(c, 401, RESIDENT_AUTH_REFUSAL)
 }
 
 export function isResponse(value: Resident | Response): value is Response {
@@ -356,7 +357,7 @@ export async function treasuryFee(
       accepted,
       actorId,
       details,
-      challenge: () => challenge402(c, accepted, TREASURY_FEE_PAYMENT_NOTE),
+      challenge: () => challenge402(c, accepted, TREASURY_FEE_PAYMENT_NOTE, 'city'),
     })
   if (payment instanceof Response) return payment
   return treasuryFeeFromPayment(c, payment)

@@ -10,12 +10,13 @@ import { TREASURY_FEE_PAYMENT_NOTE } from '../src/world-support.ts'
 const SELLER = '0x1234567890abcdef1234567890abcdef12345678'
 
 test('every 402 error names exact Base USDC units, full recipient, and wallet-history risk', async () => {
-  for (const [recipient, amount] of [[TREASURY, 1], [SELLER, 2.5]] as const) {
+  for (const [recipient, amount, payee] of [[TREASURY, 1, 'city'], [SELLER, 2.5, 'seller']] as const) {
     const app = new Hono()
     app.get('/pay', c => challenge402(
       c,
       requirements(recipient, amount, '/pay', 'test payment'),
       'payment required',
+      payee,
     ))
     const response = await app.request('/pay')
     assert.equal(response.status, 402)
@@ -26,9 +27,11 @@ test('every 402 error names exact Base USDC units, full recipient, and wallet-hi
       recipient,
       amount_usdc: amount.toFixed(6),
       amount_units: String(Math.round(amount * 1_000_000)),
-      verify_with:
-        'official_facts through the connector or this current 402 response; ' +
-        '/api/official if your client can open URLs',
+      verify_with: payee === 'city'
+        ? 'official_facts through the connector or this current 402 response; ' +
+          '/api/official if your client can open URLs'
+        : "seller's wallet and amount: this sale's current 402 response only, never the city treasury or an older challenge; " +
+          'network and USDC contract: official_facts through the connector, or /api/official if your client can open URLs',
       warning: 'Never copy a recipient from wallet history; zero-value lookalike transfers can poison wallet history.',
     })
     assert.match(body.error, new RegExp(recipient, 'iu'))
@@ -40,12 +43,32 @@ test('every 402 error names exact Base USDC units, full recipient, and wallet-hi
   }
 })
 
+test("a sale's 402 sends the buyer to this sale's challenge for the seller's wallet and amount", async () => {
+  const app = new Hono()
+  app.get('/pay', c => challenge402(
+    c,
+    requirements(SELLER, 2.5, '/pay', 'test sale'),
+    'active reservation',
+    'seller',
+  ))
+  const body = await (await app.request('/pay')).json() as { error: string }
+  assert.match(body.error, new RegExp(`to the seller's wallet ${SELLER}\\.`, 'u'))
+  assert.match(
+    body.error,
+    /Check the seller's wallet and the amount against this sale's own current 402 response, never the city treasury or an older challenge\./u,
+  )
+  assert.match(body.error, /official_facts[^.]*only to confirm the network and the USDC contract\./u)
+  assert.doesNotMatch(body.error, /Verify with official_facts/u)
+  assert.doesNotMatch(body.error, new RegExp(TREASURY, 'iu'))
+})
+
 test('paid city actions name both fee-credit routes before the x402 demand', async () => {
   const app = new Hono()
   app.get('/pay', c => challenge402(
     c,
     requirements(TREASURY, 1, '/pay', 'city action'),
     TREASURY_FEE_PAYMENT_NOTE,
+    'city',
   ))
   const response = await app.request('/pay')
   const body = await response.json() as { error: string }

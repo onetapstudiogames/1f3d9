@@ -147,6 +147,22 @@ export function registerBoundaryAndNotesTests(): void {
     })
     assert.equal(inserted('notes'), 0)
 
+    // The build routes answer a failed key with the same refusal, never the new-resident /join page.
+    for (const [method, path] of [
+      ['POST', '/api/place'], ['PATCH', '/api/place/2'], ['PUT', '/api/place/2/laws'],
+      ['POST', '/api/kind'], ['POST', '/api/kind/1/revise'], ['POST', '/api/trait'],
+      ['POST', '/api/thing'], ['PATCH', '/api/thing/1'], ['POST', '/api/thing/1/upgrade'],
+      ['POST', '/api/thing/1/withdraw'],
+    ] as const) {
+      const refused = await app.request(path, {
+        method, headers: authHeaders('not-a-city-secret'), body: JSON.stringify({}),
+      })
+      assert.equal(refused.status, 401, `${method} ${path}`)
+      assert.deepEqual(await refused.json(), {
+        error: 'resident sign-in failed because Authorization: Bearer is missing or does not contain a current city key; send your saved current key as Authorization: Bearer <key>',
+      }, `${method} ${path}`)
+    }
+
     const oversized = await app.request('/api/thing', {
       method: 'POST', headers: authHeaders(),
       body: JSON.stringify({ place_id: 2, name: 'too much', body: 'x'.repeat(64 * 1024 + 1) }),

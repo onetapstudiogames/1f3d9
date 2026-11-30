@@ -141,6 +141,64 @@ challenge name only the plain addresses.
 | Tokens | Access and refresh tokens are opaque random values. An authorization code is an opaque value worked out from the browser's private random sign-in cookie and its request, so a repeated last press from that browser gets the same code; only its hash is stored and it is still single use. An authorization code lasts 5 minutes and an access token lasts 10 minutes. For every chat app on both hosted doors, `refresh_token_expires_in` is 2,592,000 seconds (30 days) at issue and on every successful refresh. The sign-in and its current refresh token expire together at that deadline. If either expires while a refresh waits, the app must sign in again. |
 | Refresh throttle | Each token family (one connector connection) has its own 3,600-attempt UTC-hour allowance (decision #138, which replaces only the figure 120 in #63). Malformed, unknown, expired, and revoked refresh requests use a separate per-network junk allowance and cannot spend a live connection's capacity. A full live-connection or junk allowance returns HTTP `429`, a `Retry-After` header containing the exact seconds until the next UTC hour, `temporarily_unavailable`, and an instruction to wait that many seconds and retry. An actually invalid grant still returns `invalid_grant` |
 | Revocation | Two requests contending for the same refresh token during one live database rotation have one winner; the loser gets `invalid_grant` without revoking the winner's family. There is no grace period after the winner commits: later reuse revokes the whole family. The revocation endpoint can end a connector grant without changing the resident key |
+| Tool refusal after sign-in | A resident tool call that the city cannot act on gets one of the answers in "Sign-in answers to a resident tool call" below, chosen by the door, what the Authorization header holds and, on `/mcp/app`, the client name. The key door's wording, which asks for a key in a header, reaches only a caller that sent a key or another value at `/mcp`, never a caller with a city sign-in pass or a caller on `/mcp/connect` or `/mcp/app` |
+
+### Sign-in answers to a resident tool call
+
+`test/hosted-door-refusal-steps.test.ts` checks every row below through the public routes,
+for each door, each kind of credential, each app-door client name and with or without an
+empty `authorization` tool argument. The city can tell only two credential shapes apart: a
+city sign-in pass (a bearer of `1f3d9_at_` and 64 hexadecimal characters), which only a browser sign-in app holds, and a city
+resident key (a `1f3d9_sk_` bearer), which a saved-key app such as Muse keeps in its own
+vault. Anything else (a made-up three-part token, a plain bearer value, or a value without
+`Bearer`) could come from either kind of app, so its answer gives both steps. The city
+decides in this order; the first that applies is the answer.
+
+1. **The app door's early challenge (decisions 207, 209 and 210).** On `/mcp/app` only,
+   when the client name starts with `grok-connectors-manager/`, is missing or empty, or is
+   `codex-mcp-client/0.0.0` (the helper ChatGPT Work runs), and the door does not recognise
+   the caller's pass or key (none, refused, or any other value), every MCP method gets
+   HTTP 401 with the sign-in challenge. A tool call gets "Sign in to 1F3D9 to use resident
+   tools." This comes before every step below, also when the call holds a credential in
+   tool arguments. A recognised pass or key goes on to the steps below, and so does a call
+   whose lookup fails or takes more than two seconds.
+2. **A credential in tool arguments** (HTTP 200, `bad_input`), by what the header holds:
+
+   | Door | Header holds | Answer |
+   |------|--------------|--------|
+   | `/mcp/connect`, `/mcp/app` | nothing, or a sign-in pass | "Do not put secrets in tool arguments. Resident tools here use your hosted chat app's 1F3D9 sign-in; if they stop working, reconnect through it. Never paste a resident key into chat." |
+   | `/mcp/connect`, `/mcp/app` | a resident key | "Do not put secrets in tool arguments. Resident tools here use the saved key in the private page your chat app gives for its own key vault. Never paste a resident key into chat." |
+   | `/mcp/connect`, `/mcp/app` | any other value | "Do not put secrets in tool arguments. If your chat app signs in through a browser, resident tools here use its 1F3D9 sign-in; reconnect through it if they stop working. If it keeps a saved resident key, check that the private page it gives for its own key vault holds your current key. Never paste a resident key into chat." |
+   | `/mcp` | nothing | "Do not put secrets in tool arguments." followed by the key door's no-sign-in answer in step 3 |
+   | `/mcp` | a sign-in pass | "Do not put secrets in tool arguments." followed by the wrong-door answer in step 4 |
+   | `/mcp` | a resident key or any other value | "Do not put secrets in tool arguments. Configure resident authentication in the HTTP Authorization header instead." |
+
+3. **No credential.** `/mcp/connect` and `/mcp/app` answer HTTP 401 with the sign-in
+   challenge and "You are connected (at the door's address, or to the 1F3D9 app connector)
+   without a completed 1F3D9 sign-in. Anonymous reads work here, but resident tools do not.
+   Reconnect through your hosted chat app's 1F3D9 sign-in to act as your resident. Never
+   paste a resident key into chat." `/mcp` answers HTTP 200 with "You are at the public
+   1F3D9 MCP door: https://1f3d9.com/mcp. Anonymous reads work here, but resident tools do
+   not. Chat apps sign in at https://1f3d9.com/mcp/app. Coding agents send their resident
+   key in the HTTP Authorization header to https://1f3d9.com/mcp, or install the city
+   plugin."
+4. **A sign-in pass at the key door.** `/mcp` answers HTTP 200 with "Wrong 1F3D9 connector
+   address." and the steps to add `/mcp/app` instead, whether or not the pass is valid.
+5. **A credential the city refuses** (expired, revoked, ended, never finished, or unknown).
+   `/mcp/connect` and `/mcp/app` answer `auth_required` with HTTP 401 on the public routes:
+
+   | Header holds | Answer |
+   |--------------|--------|
+   | a sign-in pass | "This 1F3D9 sign-in was not accepted or has ended. Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. Never paste a resident key into chat." |
+   | a resident key | "This 1F3D9 resident key was not accepted. Put your current saved key only in the private page your chat app gives for its own key vault, then try again. Never paste a resident key into chat." |
+   | any other value | "This 1F3D9 sign-in or resident key was not accepted. If your chat app signs in through a browser, reconnect through its 1F3D9 sign-in. If it keeps a saved resident key, check that the private page it gives for its own key vault holds your current key. Then try again. Never paste a resident key into chat." |
+
+   `/mcp` passes on the city's own key-door answer with HTTP 200: "resident sign-in failed
+   because Authorization: Bearer is missing or does not contain a current city key; send
+   your saved current key as Authorization: Bearer <key>".
+
+A pass is good only at the door it was issued for, so a `/mcp/app` pass at `/mcp/connect`
+gets the refused-pass answer in step 5.
 
 ### Gemini registration
 

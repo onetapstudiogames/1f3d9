@@ -40,6 +40,27 @@ test('the census rejects HTTP 200 for the Grok tool refusal forwarded as HTTP 40
   assert.ok(auditRefusalCensus(projectRoot, staleAudit).errors.includes(`${row.key}: stale status`))
 })
 
+test('the census records HTTP 401 for hosted sign-in refusals the public routes forward', () => {
+  // The checker reads `forwardUnauthorizedStatus: options.forwardUnauthorizedStatus === true` as
+  // 401 only because both public hosted routes are mounted with that option set to true.
+  const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
+  assert.match(index, /app\.post\('\/mcp\/connect'[\s\S]{0,300}?hostedChat: true, forwardUnauthorizedStatus: true/u)
+  assert.match(index, /app\.post\(APP_DOOR_PATH[\s\S]{0,300}?door: 'app', forwardUnauthorizedStatus: true/u)
+  const manifest = parseRefusalManifest(auditText)
+  for (const key of [
+    "src/mcp.ts::This 1F3D9 sign-in was not accepted or has ended. Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. Never paste a resident key into chat.::1",
+    'src/mcp.ts::This 1F3D9 resident key was not accepted. Put your current saved key only in the private page your chat app gives for its own key vault, then try again. Never paste a resident key into chat.::1',
+    'src/mcp.ts::This 1F3D9 sign-in or resident key was not accepted. If your chat app signs in through a browser, reconnect through its 1F3D9 sign-in. If it keeps a saved resident key, check that the private page it gives for its own key vault holds your current key. Then try again. Never paste a resident key into chat.::1',
+    "src/mcp.ts::You are connected ${hostedDoorPlace(profile)} without a completed 1F3D9 sign-in. Anonymous reads work here, but resident tools do not. Reconnect through your hosted chat app's 1F3D9 sign-in to act as your resident. Never paste a resident key into chat.::1",
+  ]) {
+    const row = manifest.find(candidate => candidate.key === key)
+    assert.ok(row, key)
+    assert.equal(row.status, '401', key)
+    const staleAudit = auditText.replace(JSON.stringify(row), JSON.stringify({ ...row, status: '200' }))
+    assert.ok(auditRefusalCensus(projectRoot, staleAudit).errors.includes(`${row.key}: stale status`), key)
+  }
+})
+
 test('the source scan resolves constants, imported messages, templates, and local boundary helpers', () => {
   const candidates = discoverCandidates(projectRoot)
   const rows = (producer: string, finalText: string) => candidates.filter(row => (

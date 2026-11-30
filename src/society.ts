@@ -1225,6 +1225,7 @@ export function mountSocietyRoutes(app: Hono): void {
         c,
         accepted,
         `reservation opened for five minutes; pay from ${requestedWallet} and retry with X-PAYMENT`,
+        'seller',
       )
     }
 
@@ -1240,6 +1241,7 @@ export function mountSocietyRoutes(app: Hono): void {
         c,
         accepted,
         `active reservation: pay $${offer.price_usdc} USDC from ${buyerWallet}, then retry with X-PAYMENT`,
+        'seller',
       )
 
     const payment = paymentHeader

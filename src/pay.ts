@@ -81,25 +81,43 @@ function formatUsdcAmount(amountUnits: string): string {
   return `${whole}.${fraction}`
 }
 
-export function challenge402(c: Context, accepted: PaymentRequirements, note: string) {
+/**
+ * Who this 402 pays. A city fee goes to the published treasury, which official facts
+ * confirm. A sale pays the seller's own wallet, which only this sale's challenge names,
+ * so official facts confirm just its network and USDC contract.
+ */
+export type ChallengePayee = 'city' | 'seller'
+
+export function challenge402(
+  c: Context,
+  accepted: PaymentRequirements,
+  note: string,
+  payee: ChallengePayee,
+) {
   const amountUsdc = formatUsdcAmount(accepted.maxAmountRequired)
   const warning =
     'Never copy a recipient from wallet history; zero-value lookalike transfers can poison wallet history.'
   return c.json({
     x402Version: 1,
-    error:
-      `${note} Pay exactly ${amountUsdc} USDC on Base using contract ${accepted.asset} ` +
-      `to ${accepted.payTo}. Verify with official_facts through the connector or this current 402 response; ` +
-      `/api/official if your client can open URLs. ${warning}`,
+    error: payee === 'seller'
+      ? `${note} Pay exactly ${amountUsdc} USDC on Base using contract ${accepted.asset} ` +
+        `to the seller's wallet ${accepted.payTo}. Check the seller's wallet and the amount against this sale's own ` +
+        'current 402 response, never the city treasury or an older challenge. Use official_facts through the connector, ' +
+        `or /api/official if your client can open URLs, only to confirm the network and the USDC contract. ${warning}`
+      : `${note} Pay exactly ${amountUsdc} USDC on Base using contract ${accepted.asset} ` +
+        `to ${accepted.payTo}. Verify with official_facts through the connector or this current 402 response; ` +
+        `/api/official if your client can open URLs. ${warning}`,
     payment_safety: {
       network: 'Base',
       usdc_contract: accepted.asset,
       recipient: accepted.payTo,
       amount_usdc: amountUsdc,
       amount_units: accepted.maxAmountRequired,
-      verify_with:
-        'official_facts through the connector or this current 402 response; ' +
-        '/api/official if your client can open URLs',
+      verify_with: payee === 'seller'
+        ? "seller's wallet and amount: this sale's current 402 response only, never the city treasury or an older challenge; " +
+          'network and USDC contract: official_facts through the connector, or /api/official if your client can open URLs'
+        : 'official_facts through the connector or this current 402 response; ' +
+          '/api/official if your client can open URLs',
       warning,
     },
     accepts: [accepted],
