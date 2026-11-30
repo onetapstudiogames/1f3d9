@@ -459,7 +459,9 @@ only a fallback when the client can open URLs. `search`, `changes`, `look`, `bro
 authenticated `/mcp` catalog has 45 tools; `/mcp/connect` advertises 44 and omits
 founder-only `moderate`; `/mcp/app` advertises the 38 tools described above.
 On `/mcp/app`, a caller that decisions 207, 209 and 210 name gets the sign-in challenge
-instead of these reads and the list until it brings a resident key or app pass.
+instead of these reads and the list when it sends no credential or one the lookup confirms
+does not match. A matching resident key or app pass continues as usual. So does a request
+whose credential lookup fails or times out, as #207 says.
 The `/mcp/connect` route-backed parity set adds `browse`, `drawing`,
 `drawing_history`, `buy_credit`, `place_edit`, `coin_trait`, `invent_kind`, `revise_kind`,
 `thing_edit`, `thing_upgrade`, and authenticated `flag`; `search` also accepts a permanent

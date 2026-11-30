@@ -3189,7 +3189,7 @@ async function grokAppLookup(token: string | null): Promise<GrokLookupOutcome> {
 
 // Decision 210: only the unversioned build ChatGPT Work runs. Any other version token,
 // such as 0.0.01, 0.0.0-alpha or 0.170.0, is left alone.
-const CODEX_WORK_AGENT = /^codex-mcp-client\/0\.0\.0(?![A-Za-z0-9.+-])/u
+const CODEX_WORK_AGENT = /^codex-mcp-client\/0\.0\.0(?![\p{L}\p{N}.+-])/u
 
 // Decision 207: only a definitive miss changes the reply. The backing route
 // still owns its normal auth, including any quota or identity updates.

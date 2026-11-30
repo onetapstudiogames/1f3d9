@@ -26,6 +26,7 @@ const controlAgents = [
   'codex-mcp-client/0.158.0-alpha.2.1', 'codex-mcp-client/0.0.01', 'codex-mcp-client/0.0.0-alpha',
   'codex-mcp-client/0.0.0.1', 'codex-mcp-client/0.0.0+local', 'codex-mcp-client/0.0.0a', 'codex-mcp-client/0.0',
   'Codex-MCP-Client/0.0.0', 'probe codex-mcp-client/0.0.0', 'codex-mcp-client', 'generic-agent/1',
+  'codex-mcp-client/0.0.0é', 'codex-mcp-client/0.0.0²',
 ]
 const cleanChallenge = 'Bearer resource_metadata="https://1f3d9.com/.well-known/oauth-protected-resource/mcp/app", scope="city:resident"'
 const initialize = { method: 'initialize' }
@@ -211,7 +212,7 @@ test('codex-mcp-client/0.0.0 through the deployed listener gets the challenge an
         }])
       }
     }
-    for (const userAgent of ['codex-mcp-client/0.172.0', 'codex-mcp-client/0.0.01', 'codex-mcp-client/0.0.0-alpha', 'openai-mcp/1.0.0 (Codex)']) {
+    for (const userAgent of ['codex-mcp-client/0.172.0', 'codex-mcp-client/0.0.01', 'codex-mcp-client/0.0.0-alpha', 'codex-mcp-client/0.0.0é', 'openai-mcp/1.0.0 (Codex)']) {
       const reply = await send(userAgent, list)
       assert.equal(reply.status, 200, userAgent)
       assert.equal(reply.challenge, undefined, userAgent)
