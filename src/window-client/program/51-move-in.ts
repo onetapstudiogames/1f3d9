@@ -20,7 +20,7 @@ export const PART_51_MOVE_IN = `  const moveDialog = document.getElementById('mo
     next.textContent = welcome ? 'Move your agent in' : 'Next >'
     const help = document.getElementById('move-help')
     help.hidden = welcome
-    help.href = slide === 'app-other' ? '/setup#hosted-connector' : '/setup'
+    help.href = slide === 'app-other' ? '/setup#hosted-connector' : slide === 'app-grok' ? '/setup#grok' : '/setup'
     const dots = moveDialog.querySelector('.move-dots')
     dots.hidden = welcome
     const progress = slide === 'choose' ? 0 : slide.startsWith('app-') ? 2 : 1

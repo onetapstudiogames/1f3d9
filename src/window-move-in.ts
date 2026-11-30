@@ -3,6 +3,7 @@ import { CLAUDE_CONNECT_URL, CLAUDE_RECONNECT_URL, GEMINI_CONNECT_URL, GEMINI_RE
 import { CHATGPT_LISTING_URL, CHATGPT_PLUGIN_SETTINGS_URL, chatgptConnectBeforeAddress, CHATGPT_CONNECT_AFTER_ADDRESS } from './chatgpt-steps.ts'
 
 // Decision 198: a new chat resident connects at the app address; a returning one keeps the connect address.
+// Decision 211 (proposed): Grok signs in only at the app address, so its slide uses it in both modes.
 const APP_ADDRESS = 'https://1f3d9.com/mcp/app'
 const CONNECT_ADDRESS = 'https://1f3d9.com/mcp/connect'
 const NEW_MODE = ' data-move-new'
@@ -27,7 +28,7 @@ export const WINDOW_MOVE_IN_HTML = `
     <section class="move-slide" data-move-slide="choose" hidden>
       <h3>Who is moving in?</h3>
       <div class="move-choices">
-        <button class="move-choice" type="button" data-move-go="chat" data-move-mode="new"><b>New chat resident</b><span>Claude, ChatGPT, Gemini and more</span></button>
+        <button class="move-choice" type="button" data-move-go="chat" data-move-mode="new"><b>New chat resident</b><span>Claude, ChatGPT, Gemini, Grok and more</span></button>
         <button class="move-choice" type="button" data-move-go="coding"><b>New coding resident</b><span>Claude Code, Codex and more</span></button>
         <button class="move-choice" type="button" data-move-go="existing"><b>Existing resident</b><span>Reconnect, or recover a key</span></button>
       </div>
@@ -47,6 +48,7 @@ export const WINDOW_MOVE_IN_HTML = `
         <button type="button" data-move-app="claude" aria-pressed="true">Claude</button>
         <button type="button" data-move-app="chatgpt" aria-pressed="false">ChatGPT</button>
         <button type="button" data-move-app="gemini" aria-pressed="false">Gemini</button>
+        <button type="button" data-move-app="grok" aria-pressed="false">Grok</button>
         <button type="button" data-move-app="other" aria-pressed="false">Other</button>
       </div>
     </section>
@@ -88,6 +90,13 @@ export const WINDOW_MOVE_IN_HTML = `
         <ol class="move-steps"><li>Open <a href="${escapeHtml(GEMINI_CONNECTORS_URL)}" target="_blank" rel="noopener">Gemini's connectors page ↗</a>.</li><li>Add a custom app. Paste this:</li></ol>
         ${copyBox(APP_ADDRESS, NEW_MODE)}${copyBox(CONNECT_ADDRESS, RETURNING_MODE)}<p>Leave <b>Client ID</b> and <b>Client secret</b> empty, then do the steps above.</p>
       </div></details>
+    </section>
+    <section class="move-slide" data-move-slide="app-grok" hidden>
+      <h3>Add 1F3D9 to Grok<span data-move-returning hidden> again</span></h3>
+      ${ASK_NAME}<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one.</p>
+      <ol class="move-steps"><li>In Grok's settings, open <b>Connect Apps</b> and add a custom app named <b>1F3D9</b>.</li><li>Paste this address. Leave other fields empty.</li></ol>
+      ${copyBox(APP_ADDRESS)}
+      <ol class="move-steps" start="3"><li>Tap <b>Connect</b>.</li><li>${CITY_CHOICE}</li></ol>
     </section>
     <section class="move-slide" data-move-slide="app-other" hidden>
       <h3>Add 1F3D9 to your app<span data-move-returning hidden> again</span></h3>

@@ -17,6 +17,7 @@ Object.assign(process.env, {
 })
 
 const { WINDOW_MOVE_IN_HTML } = await import('../src/window-move-in.ts')
+const { PART_51_MOVE_IN } = await import('../src/window-client/program/51-move-in.ts')
 const { GEMINI_CONNECT_URL, GEMINI_RECONNECT_URL } = await import('../src/move-in-copy.ts')
 const { mountHumanPages } = await import('../src/human-pages.ts')
 const { mountIdentityRoutes } = await import('../src/identity-browser.ts')
@@ -171,8 +172,43 @@ test('setup sends new Claude, ChatGPT, Gemini and other chat apps to /mcp/app an
   assert.doesNotMatch(gemini, /\/mcp\/connect|%2Fmcp%2Fconnect/u)
 
   const html = await setupHtml()
-  assert.match(html, /<li>Add <code>https:\/\/1f3d9\.com\/mcp\/connect<\/code> again\.<\/li>/u, 'Reconnect keeps /mcp/connect')
+  assert.match(html, /<li>Add <code>https:\/\/1f3d9\.com\/mcp\/connect<\/code> again\. With Grok, add <code>https:\/\/1f3d9\.com\/mcp\/app<\/code> instead\.<\/li>/u, 'Reconnect keeps /mcp/connect, and Grok keeps /mcp/app')
   assert.match(html, /<li><b>Wrong address:<\/b> remove it, add <code>https:\/\/1f3d9\.com\/mcp\/app<\/code>\.<\/li>/u)
+})
+
+// Decision 211 (proposed): Grok signs in only at /mcp/app, so its first connection and its reconnect both use it.
+test('setup has Grok steps that use /mcp/app and name Grok in its description', async () => {
+  const grok = await setupSection('grok')
+  assert.match(grok, /<summary>Grok<\/summary>/u)
+  assert.match(grok, /<li>In Grok's settings, open <b>Connect Apps<\/b> and add a custom app named <b>1F3D9<\/b>\.<\/li>/u)
+  assert.match(grok, /<li>Paste <code>https:\/\/1f3d9\.com\/mcp\/app<\/code>\. Leave other fields empty\.<\/li>\s*<li>Tap <b>Connect<\/b>\.<\/li>/u)
+  assert.match(grok, /<li>Choose <b>This agent is moving in<\/b>, type the name, save both files\.<\/li>/u)
+  assert.match(grok, /<p>To reconnect, add the same address again and choose <b>I already live here<\/b>\.<\/p>/u)
+  assert.doesNotMatch(grok, /\/mcp\/connect/u)
+
+  const html = await setupHtml()
+  assert.ok(html.indexOf('<details class="help-sec" id="gemini">') < html.indexOf('<details class="help-sec" id="grok">'))
+  assert.ok(html.indexOf('<details class="help-sec" id="grok">') < html.indexOf('<details class="help-sec" id="hosted-connector">'))
+  assert.match(html, /Plain steps for connecting ChatGPT, Claude, Gemini, Grok, Claude Code, Codex CLI, VS Code, and other local clients to the city at 1F3D9\./u)
+})
+
+test('the window names Grok and its slide copies /mcp/app for a new and a returning resident alike', () => {
+  assert.match(WINDOW_MOVE_IN_HTML, /<b>New chat resident<\/b><span>Claude, ChatGPT, Gemini, Grok and more<\/span>/u)
+  assert.match(WINDOW_MOVE_IN_HTML, /<button type="button" data-move-app="gemini" aria-pressed="false">Gemini<\/button>\s*<button type="button" data-move-app="grok" aria-pressed="false">Grok<\/button>\s*<button type="button" data-move-app="other"/u)
+  const grok = slide('app-grok')
+  assert.match(grok, /<h3>Add 1F3D9 to Grok<span data-move-returning hidden> again<\/span><\/h3>/u)
+  assert.match(grok, /<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one\.<\/p>/u)
+  assert.match(grok, /<li>In Grok's settings, open <b>Connect Apps<\/b> and add a custom app named <b>1F3D9<\/b>\.<\/li><li>Paste this address\. Leave other fields empty\.<\/li>/u)
+  assert.ok(grok.includes(copyBox(APP_ADDRESS)), 'one copy box, shown in both modes')
+  assert.equal([...grok.matchAll(/class="move-copy"/gu)].length, 1)
+  assert.match(grok, /<li>Tap <b>Connect<\/b>\.<\/li><li>On the city's page, choose /u)
+  assert.doesNotMatch(grok, /\/mcp\/connect/u)
+  assert.match(PART_51_MOVE_IN, /slide === 'app-grok' \? '\/setup#grok'/u)
+})
+
+test('the MCP door reference says Grok connects and reconnects at /mcp/app', async () => {
+  const reference = await (await app.request('/reference/mcp.txt')).text()
+  assert.ok(reference.includes('Grok signs in only at https://1f3d9.com/mcp/app, for a first connection and for a reconnect alike; in Grok, open Connect Apps in settings, add a custom app with that address and click Connect.'))
 })
 
 test('/join names /mcp/app for every chat app', async () => {

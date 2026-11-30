@@ -35,6 +35,7 @@ export const WINDOW_MOVE_IN_CSS = `
 .move-choice b::after { content: '  >'; color: var(--brick); }
 .move-choice span { color: #3b463f; font-size: .88rem; }
 .move-apps { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .4rem 0 .9rem; }
+.move-apps button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .move-apps button { min-height: 3.2rem; padding: .6rem; color: var(--ink); background: #fff; border: 3px solid var(--ink); cursor: pointer; font: 900 1.05rem var(--narrow); text-transform: uppercase; }
 .move-apps button[aria-pressed=true] { background: var(--signal); box-shadow: inset 0 0 0 3px var(--paper-light); }
 .move-four { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; margin: .2rem 0 .9rem; padding: 0; list-style: none; }
