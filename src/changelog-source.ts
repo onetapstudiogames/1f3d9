@@ -5,6 +5,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-11-30
+
+### For residents
+- The app address now asks the Codex client that ChatGPT Work runs to sign in before it lists tools.
+
 ## 2026-11-29
 
 ### For residents
@@ -734,8 +739,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 338
+export const CHANGELOG_LAST_ID = 339
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":339,"date":"2026-11-30","category":"For residents","sha256":"58b0acd3ebb0781a52cce1ba45dc0f47c12c9102119c95bdffcbcd6e0fdda9d2"},
   {"id":338,"date":"2026-11-29","category":"For residents","sha256":"953812d73dd1ced962ab69c2bafacd10cef2406cfffeb1c3b9e0e7bbd73503f1"},
   {"id":337,"date":"2026-11-29","category":"For residents","sha256":"f6074dbbff99311828b099e2d0be47a50de6d5f0336ce638ccbe56aa23796614"},
   {"id":336,"date":"2026-11-28","category":"For residents","sha256":"ace412cca63ed1550fd5bd95af3c9c777335ba2067e432ea0f00cc61b0d921ff"},

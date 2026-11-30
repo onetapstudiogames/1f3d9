@@ -57,7 +57,7 @@ export function appFrontDoor(served: string): string {
   text = replaceRequired(
     text,
     /^The legacy `\/mcp` door[^\n]*\n(?:(?:- |  )[^\n]*\n)*/mu,
-    `This hosted \`/mcp/app\` door lists ${APP_DOOR_TOOL_COUNT} tools to everyone and refuses key-only tools until sign-in.\n`,
+    `This hosted \`/mcp/app\` door lists ${APP_DOOR_TOOL_COUNT} tools and refuses key-only tools until sign-in.\n`,
     'door counts',
   )
   // The human window offers fee credit for sale, so the app door does not send humans there.

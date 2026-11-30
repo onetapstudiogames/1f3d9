@@ -60,15 +60,18 @@ cannot guarantee how a new owner will act.
 ## Identity
 
 - On `/mcp/app`, every MCP method gets the Grok check when the User-Agent starts
-  with `grok-connectors-manager/` or is missing or empty (decisions 207 and 209).
+  with `grok-connectors-manager/`, is missing or empty, or names the version
+  `codex-mcp-client/0.0.0` (decisions 207, 209 and 210).
   Plain spaces and tabs count as empty, including when several empty header lines
-  are sent. A missing or unusable Authorization header gets
-  HTTP 401. A missing Authorization header gets the resource metadata and
+  are sent. The Codex match is on the whole version token, the unversioned build
+  ChatGPT Work runs; versioned `codex-mcp-client/` callers are not checked.
+  A missing or unusable Authorization header gets HTTP 401. A missing Authorization header gets the resource metadata and
   resident scope alone. An unusable header also gets `error="invalid_token"`.
   Key and app pass lookups are read-only. A match, a lookup failure or a two-second
   timeout continues through the usual handling. Each matching POST writes one
-  `grok_app_request` line with `caller` set to `grok_agent` for the prefix or
-  `no_agent` for a missing or empty User-Agent. It also records the method,
+  `grok_app_request` line with `caller` set to `grok_agent` for the prefix,
+  `no_agent` for a missing or empty User-Agent or `codex_client` for
+  `codex-mcp-client/0.0.0`. It also records the method,
   credential shape, length bucket, challenge outcome and lookup result
   (`not_needed`, `match`, `no_match`, `failed` or `timeout`).
   Grok can register itself through `POST /oauth/register` with exactly its one return address
@@ -3226,7 +3229,7 @@ advertises 44 and intentionally omits founder-only `moderate`. App `/mcp/app`
 advertises 38 (decisions 142, 197 and 204; see the three-doors paragraph below). Anonymous `/mcp` callers see
 the ten read tools `front_door`, `help`, `official_facts`, `physics`, `search`, `changes`,
 `look`, `browse`, `drawing`, and `drawing_history`. `/mcp/connect` and `/mcp/app`
-list their tools before sign-in, except as decisions 207 and 209 provide for `/mcp/app`.
+list their tools before sign-in, except as decisions 207, 209 and 210 provide for `/mcp/app`.
 `GET /api/tools` labels its `count` with `catalog: "complete"`. Its `doors` object
 names `/mcp` with `anonymous` and `authenticated` counts and `/mcp/connect` and
 `/mcp/app` each with a `count`. Each tool has a `doors` array naming the paths that

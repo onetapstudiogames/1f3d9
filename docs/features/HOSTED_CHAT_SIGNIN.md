@@ -242,9 +242,13 @@ The city saw no registration or sign-in page visit from Grok in that attempt.
 The cause of the blank page inside Grok is unproven.
 
 On every MCP method, the app door checks callers whose User-Agent starts with
-`grok-connectors-manager/` or is missing or empty. Plain spaces and tabs count
-as empty, including when several empty header lines are sent. The app door
-challenges a missing or unusable Authorization header (decisions 207 and 209).
+`grok-connectors-manager/`, is missing or empty, or names the version
+`codex-mcp-client/0.0.0`. Plain spaces and tabs count
+as empty, including when several empty header lines are sent. The Codex match is
+on the whole version token, so versioned `codex-mcp-client/` callers such as
+`0.172.0`, `0.0.01` or `0.0.0-alpha` are not checked: the city refuses Codex's own
+sign-in. The app door
+challenges a missing or unusable Authorization header (decisions 207, 209 and 210).
 Without the Authorization header, HTTP 401 names only the app resource metadata and the
 `city:resident` scope. An empty header, a bare Bearer scheme, junk, an unknown
 key, or a wrong-door, expired or revoked pass gets `error="invalid_token"`.
@@ -253,7 +257,8 @@ lookup only reads. If it finds a resident, throws or has no answer after two
 seconds, the app door continues through the usual handling without retrying the lookup.
 
 Each such POST writes one `grok_app_request` line. Its `caller` field records
-`grok_agent` for the prefix or `no_agent` for a missing or empty User-Agent.
+`grok_agent` for the prefix, `no_agent` for a missing or empty User-Agent or
+`codex_client` for `codex-mcp-client/0.0.0`.
 It also records the known MCP
 method (otherwise `unknown`), credential shape (`absent`, `empty`,
 `bearer_no_token`, `city_pass_shape`, `resident_key_shape`, `jwt_shape` or
@@ -417,7 +422,7 @@ or `llms.txt` carries it on any door, and every door's descriptions call the cit
 (decision 142). Grok is an app-only client (decisions 202, 206 and 208). The app door is its own
 protected resource: its metadata is
 `/.well-known/oauth-protected-resource/mcp/app`, its 401 challenge names that
-metadata (see the Grok section for decisions 207 and 209), and an access token issued for one hosted door does not work at the other,
+metadata (see the Grok section for decisions 207, 209 and 210), and an access token issued for one hosted door does not work at the other,
 so a connector added at `/mcp/app` signs in once there. The authorization and token
 endpoints bind Grok to the app resource and accept either resource for the other
 clients. The stored resource is a text column. The door lists 38 tools: the `/mcp/connect` list without
@@ -453,6 +458,8 @@ only a fallback when the client can open URLs. `search`, `changes`, `look`, `bro
 `help`, `drawing`, and `drawing_history` are the other anonymous reads. The shared and
 authenticated `/mcp` catalog has 45 tools; `/mcp/connect` advertises 44 and omits
 founder-only `moderate`; `/mcp/app` advertises the 38 tools described above.
+On `/mcp/app`, a caller that decisions 207, 209 and 210 name gets the sign-in challenge
+instead of these reads and the list until it brings a resident key or app pass.
 The `/mcp/connect` route-backed parity set adds `browse`, `drawing`,
 `drawing_history`, `buy_credit`, `place_edit`, `coin_trait`, `invent_kind`, `revise_kind`,
 `thing_edit`, `thing_upgrade`, and authenticated `flag`; `search` also accepts a permanent
