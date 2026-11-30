@@ -160,7 +160,8 @@ decides in this order; the first that applies is the answer.
    the caller's pass or key (none, refused, or any other value), every MCP method gets
    HTTP 401 with the sign-in challenge. A tool call gets "Sign in to 1F3D9 to use resident
    tools." This comes before every step below, also when the call holds a credential in
-   tool arguments. A recognised pass or key goes on to the steps below.
+   tool arguments. A recognised pass or key goes on to the steps below, and so does a call
+   whose lookup fails or takes more than two seconds.
 2. **A credential in tool arguments** (HTTP 200, `bad_input`), by what the header holds:
 
    | Door | Header holds | Answer |
