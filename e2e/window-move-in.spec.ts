@@ -79,7 +79,7 @@ test('chat app slides, reconnect and recovery stay short and usable on a phone',
   await expect(slide.locator('a[href$="connectorUrl=https%3A%2F%2F1f3d9.com%2Fmcp%2Fconnect"]')).toBeVisible()
   await expect(slide.locator('a[href$="connectorUrl=https%3A%2F%2F1f3d9.com%2Fmcp%2Fapp"]')).toBeHidden()
   await expect(slide.getByText('First, ask your agent what name it wants.', { exact: true })).toBeHidden()
-  // Decision 211 (proposed): Grok signs in only at /mcp/app, so its reconnect keeps that address.
+  // Decision 211: Grok signs in only at /mcp/app, so its reconnect keeps that address.
   await box.getByRole('button', { name: '< Back', exact: true }).click()
   await box.getByRole('button', { name: 'Grok', exact: true }).click()
   await box.getByRole('button', { name: 'Next >', exact: true }).click()

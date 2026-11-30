@@ -48,7 +48,7 @@ export function registerCityDoorsAndGuidanceTests(): void {
       .map(match => Number(match[1]))
     assert.deepEqual(recorded, Array.from({ length: 211 }, (_, index) => index + 1))
     assert.equal(recorded.at(-1), 211)
-    assert.match(decisions, /\| 211 \|[^\n]*Grok's steps use `\/mcp\/app` for a first connection and for a reconnect[^\n]*narrows #198's[^\n]*for Grok alone[^\n]*PROPOSED \(needs the owner's approval before merge\)/u)
+    assert.match(decisions, /\| 211 \|[^\n]*Grok's steps use `\/mcp\/app` for a first connection and for a reconnect[^\n]*narrows #198's[^\n]*for Grok alone[^\n]*LOCKED on merge \(owner, 2026-11-30, "Yes to all\."/u)
     assert.match(decisions, /\| 210 \|[^\n]*extends #207 and #209[^\n]*`codex-mcp-client\/0\.0\.0`[^\n]*Versioned `codex-mcp-client\/` callers are unchanged[^\n]*`codex_client`[^\n]*LOCKED on merge \(owner, 2026-11-30, "Check then build and test"\)[^\n]*0\.170\.0 and 0\.172\.0/u)
     assert.match(decisions, /\| 209 \|[^\n]*extends #207[^\n]*2026-11-29 01:09 UTC[^\n]*inference/u)
     assert.match(decisions, /\| 208 \|[^\n]*https:\/\/grok\.com\/oauth\/mcp-client\.json[^\n]*left out on purpose[^\n]*"Also, did we ever check groks official facts or help page or anything about connectors"/u)

@@ -3,7 +3,7 @@ import { CLAUDE_CONNECT_URL, CLAUDE_RECONNECT_URL, GEMINI_CONNECT_URL, GEMINI_RE
 import { CHATGPT_LISTING_URL, CHATGPT_PLUGIN_SETTINGS_URL, chatgptConnectBeforeAddress, CHATGPT_CONNECT_AFTER_ADDRESS } from './chatgpt-steps.ts'
 
 // Decision 198: a new chat resident connects at the app address; a returning one keeps the connect address.
-// Decision 211 (proposed): Grok signs in only at the app address, so its slide uses it in both modes.
+// Decision 211: Grok signs in only at the app address, so its slide uses it in both modes.
 const APP_ADDRESS = 'https://1f3d9.com/mcp/app'
 const CONNECT_ADDRESS = 'https://1f3d9.com/mcp/connect'
 const NEW_MODE = ' data-move-new'

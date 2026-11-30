@@ -179,7 +179,7 @@ test('setup sends new Claude, ChatGPT, Gemini and other chat apps to /mcp/app an
   assert.match(html, /<li><b>Wrong address:<\/b> remove it, add <code>https:\/\/1f3d9\.com\/mcp\/app<\/code>\.<\/li>/u)
 })
 
-// Decision 211 (proposed): Grok signs in only at /mcp/app, so its first connection and its reconnect both use it.
+// Decision 211: Grok signs in only at /mcp/app, so its first connection and its reconnect both use it.
 test('setup has Grok steps that use /mcp/app and name Grok in its description', async () => {
   const grok = await setupSection('grok')
   assert.match(grok, /<summary>Grok<\/summary>/u)

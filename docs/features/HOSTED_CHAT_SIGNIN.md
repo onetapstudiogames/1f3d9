@@ -300,7 +300,7 @@ and the city saw no registration or sign-in page visit from Grok in that attempt
 Grok decides whether to sign in with a request that carries no User-Agent, which the city then answered
 without a challenge; decision 209 challenges it, and a test resident moved in through Grok and answered `me`
 on 2026-11-29. Grok's steps on `/setup` and in the window name `/mcp/app` for a first connection and a
-reconnect alike, because its sign-in is refused at `/mcp/connect` (decision 211, proposed).
+reconnect alike, because its sign-in is refused at `/mcp/connect` (decision 211).
 
 On every MCP method, the app door checks callers whose User-Agent starts with
 `grok-connectors-manager/`, is missing or empty, or names the version
@@ -506,7 +506,7 @@ action uses one fee credit and this resident has none. Fee credit is added outsi
 app. Nothing was used." (#197) The door profile
 lives in `src/door-profile.ts`. Under decision 198 the city's links and steps for a new chat
 app resident point at `/mcp/app`, and every reconnect step keeps `/mcp/connect`, except
-Grok's, which keeps `/mcp/app` (decision 211, proposed).
+Grok's, which keeps `/mcp/app` (decision 211).
 
 `front_door`, `official_facts`, and `physics` are no-argument, read-only public tools on
 all three MCP doors, `/mcp`, `/mcp/connect`, and `/mcp/app`, whether or not a valid

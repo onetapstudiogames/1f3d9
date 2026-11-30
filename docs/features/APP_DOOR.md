@@ -26,7 +26,7 @@ Under decision 198 the city's links and steps for a new chat app resident point 
 while every reconnect step for those apps keeps `/mcp/connect`. Grok is the one exception:
 it signs in only at `/mcp/app`, so its steps on `/setup` and in the window, and the front
 door, `llms.txt` and the moving-in reference, name `/mcp/app` for a first connection and a
-reconnect alike (decision 211, proposed).
+reconnect alike (decision 211).
 
 On this door, every MCP method gets the Grok check if the User-Agent starts with
 `grok-connectors-manager/`, is missing or empty, or names the version
