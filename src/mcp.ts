@@ -2913,12 +2913,29 @@ export function safeguardToolResponse(rawText: string): Readonly<{ text: string;
   return sanitizePublicReadText(rawText)
 }
 
-// On the hosted doors the city answers 401 only when the chat app's sign-in pass was not
-// accepted (missing, expired, revoked, or ended). The city's own wording is for key doors and
-// asks for a key in a header, which a chat app cannot send, so these doors say their own step.
+// On the hosted doors the city answers 401 only when the caller's credential was not accepted.
+// The city's own wording is for key doors and asks for a key in a header, so these doors say
+// their own step: a chat app's sign-in pass (missing, expired, revoked, or ended) reconnects,
+// and a saved resident key, which Muse keeps in its own vault, is fixed in that vault.
 const HOSTED_SIGN_IN_NOT_ACCEPTED =
   'This 1F3D9 sign-in was not accepted or has ended. ' +
   "Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. " +
+  'Never paste a resident key into chat.'
+const HOSTED_SAVED_KEY_NOT_ACCEPTED =
+  'This 1F3D9 resident key was not accepted. ' +
+  'Put your current saved key only in the private page your chat app gives for its own key vault, then try again. ' +
+  'Never paste a resident key into chat.'
+// A credential in tool arguments: the key door keeps its header wording; the hosted doors name
+// the caller's own sign-in instead, because a chat app cannot set a header.
+const KEY_DOOR_SECRET_ARGUMENT =
+  'Do not put secrets in tool arguments. Configure resident authentication in the HTTP Authorization header instead.'
+const HOSTED_SIGN_IN_SECRET_ARGUMENT =
+  'Do not put secrets in tool arguments. ' +
+  "Resident tools here use your hosted chat app's 1F3D9 sign-in; if they stop working, reconnect through it. " +
+  'Never paste a resident key into chat.'
+const HOSTED_SAVED_KEY_SECRET_ARGUMENT =
+  'Do not put secrets in tool arguments. ' +
+  'Resident tools here use the saved key in the private page your chat app gives for its own key vault. ' +
   'Never paste a resident key into chat.'
 
 function safeOAuthChallenge(candidate: string | null, profile: DoorProfile): string {
@@ -3222,6 +3239,9 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
   const connectorRequestId = randomUUID()
   const profile = resolveDoor(options)
   const hostedChat = profile.hostedChat
+  // Only the city's own key shape counts as a saved key; any other credential on a hosted door
+  // is treated as the chat app's sign-in pass.
+  const carriesSavedResidentKey = bearerToken(c)?.startsWith(SECRET_PREFIX) === true
   const doorTools = DOOR_TOOLS[profile.name]
   const message = await c.req.json().catch(() => null)
   const grok = profile.name === 'app'
@@ -3429,7 +3449,11 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
       if (secretKind) {
         const guidance = secretKind === 'gift_claim_token'
           ? 'Private gift claim tokens belong only in the browser gift redirect. Never put one in MCP arguments or the Authorization header.'
-          : 'Do not put secrets in tool arguments. Configure resident authentication in the HTTP Authorization header instead.'
+          : !hostedChat
+            ? KEY_DOOR_SECRET_ARGUMENT
+            : carriesSavedResidentKey
+              ? HOSTED_SAVED_KEY_SECRET_ARGUMENT
+              : HOSTED_SIGN_IN_SECRET_ARGUMENT
         return reply(
           classifiedErrorText(
             guidance,
@@ -3481,22 +3505,19 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         )
       }
       if (!c.req.header('authorization') && !allowsAnonymous(name)) {
-        const authOptions = hostedChat
-          ? {
+        if (hostedChat) {
+          return reply(
+            classifiedErrorText(hostedDoorAuthMessage(profile), 'auth_required', undefined, undefined, connectorRequestId),
+            true,
+            {
               oauthChallenge: defaultOAuthChallenge(profile),
               forwardUnauthorizedStatus: options.forwardUnauthorizedStatus === true,
-            }
-          : {}
+            },
+          )
+        }
         return reply(
-          classifiedErrorText(
-            hostedChat ? hostedDoorAuthMessage(profile) : publicMcpDoorAuthMessage(),
-            'auth_required',
-            undefined,
-            undefined,
-            connectorRequestId,
-          ),
+          classifiedErrorText(publicMcpDoorAuthMessage(), 'auth_required', undefined, undefined, connectorRequestId),
           true,
-          authOptions,
         )
       }
 
@@ -3564,7 +3585,13 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         if (hostedChat && response.status === 401) {
           const oauthChallenge = safeOAuthChallenge(response.headers.get('www-authenticate'), profile)
           return reply(
-            classifiedErrorText(HOSTED_SIGN_IN_NOT_ACCEPTED, 'auth_required', 401, undefined, connectorRequestId),
+            classifiedErrorText(
+              carriesSavedResidentKey ? HOSTED_SAVED_KEY_NOT_ACCEPTED : HOSTED_SIGN_IN_NOT_ACCEPTED,
+              'auth_required',
+              401,
+              undefined,
+              connectorRequestId,
+            ),
             true,
             {
               oauthChallenge,
