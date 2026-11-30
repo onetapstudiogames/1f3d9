@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { canonicalPaymentRequest } from './source-imports.ts'
 import {
   APP_ACCESS_TOKEN,
+  CONNECT_ACCESS_TOKEN,
   AUTHORIZATION_NOW,
   BUYER_WALLET,
   CONTRACT_DRAWING,
@@ -76,8 +77,10 @@ export function respondToDatabaseStage4(
     return [{ notes_today: fixtureState.current.quota.notes ? 0 : 50 }]
   }
   if (q.includes('from oauth_tokens token') && q.includes('family.resource =')) {
-    const valid = params[0] === createHash('sha256').update(APP_ACCESS_TOKEN).digest('hex')
-      && params[1] === 'https://1f3d9.com/mcp/app' && params[2] === 'city:resident'
+    const issuedFor = (token: string, door: string) =>
+      params[0] === createHash('sha256').update(token).digest('hex') && params[1] === `https://1f3d9.com${door}`
+    const valid = (issuedFor(APP_ACCESS_TOKEN, '/mcp/app') || issuedFor(CONNECT_ACCESS_TOKEN, '/mcp/connect'))
+      && params[2] === 'city:resident'
     return valid ? [residentRow()] : []
   }
   if (q.includes('where secret_hash')) return fixtureState.current.authValid ? [residentRow()] : []

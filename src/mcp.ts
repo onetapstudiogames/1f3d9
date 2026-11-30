@@ -2916,7 +2916,8 @@ export function safeguardToolResponse(rawText: string): Readonly<{ text: string;
 // On the hosted doors the city answers 401 only when the caller's credential was not accepted.
 // The city's own wording is for key doors and asks for a key in a header, so these doors say
 // their own step: a chat app's sign-in pass (missing, expired, revoked, or ended) reconnects,
-// and a saved resident key, which Muse keeps in its own vault, is fixed in that vault.
+// a saved resident key, which Muse keeps in its own vault, is fixed in that vault, and a
+// credential of neither shape says both steps, because it cannot tell which kind of app sent it.
 const HOSTED_SIGN_IN_NOT_ACCEPTED =
   'This 1F3D9 sign-in was not accepted or has ended. ' +
   "Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. " +
@@ -2925,10 +2926,21 @@ const HOSTED_SAVED_KEY_NOT_ACCEPTED =
   'This 1F3D9 resident key was not accepted. ' +
   'Put your current saved key only in the private page your chat app gives for its own key vault, then try again. ' +
   'Never paste a resident key into chat.'
-// A credential in tool arguments: the key door keeps its header wording; the hosted doors name
-// the caller's own sign-in instead, because a chat app cannot set a header.
+const HOSTED_UNRECOGNIZED_NOT_ACCEPTED =
+  'This 1F3D9 sign-in or resident key was not accepted. ' +
+  'If your chat app signs in through a browser, reconnect through its 1F3D9 sign-in. ' +
+  'If it keeps a saved resident key, check that the private page it gives for its own key vault holds your current key. ' +
+  'Then try again. Never paste a resident key into chat.'
+// A credential in tool arguments: the key door keeps its header wording for a caller that sent a
+// key or any other value; a caller there with no credential gets both doors, and one with a
+// chat app's sign-in pass gets the wrong-door step. The hosted doors name the caller's own sign-in
+// instead, because a chat app cannot set a header.
 const KEY_DOOR_SECRET_ARGUMENT =
   'Do not put secrets in tool arguments. Configure resident authentication in the HTTP Authorization header instead.'
+const keyDoorUnsignedSecretArgument = () =>
+  `Do not put secrets in tool arguments. ${publicMcpDoorAuthMessage()}`
+const keyDoorPassSecretArgument = () =>
+  `Do not put secrets in tool arguments. ${wrongHostedDoorMessage()}`
 const HOSTED_SIGN_IN_SECRET_ARGUMENT =
   'Do not put secrets in tool arguments. ' +
   "Resident tools here use your hosted chat app's 1F3D9 sign-in; if they stop working, reconnect through it. " +
@@ -2937,6 +2949,25 @@ const HOSTED_SAVED_KEY_SECRET_ARGUMENT =
   'Do not put secrets in tool arguments. ' +
   'Resident tools here use the saved key in the private page your chat app gives for its own key vault. ' +
   'Never paste a resident key into chat.'
+const HOSTED_UNRECOGNIZED_SECRET_ARGUMENT =
+  'Do not put secrets in tool arguments. ' +
+  'If your chat app signs in through a browser, resident tools here use its 1F3D9 sign-in; reconnect through it if they stop working. ' +
+  'If it keeps a saved resident key, check that the private page it gives for its own key vault holds your current key. ' +
+  'Never paste a resident key into chat.'
+
+type CallerCredential = 'none' | 'sign_in_pass' | 'saved_key' | 'unrecognized'
+
+const SIGN_IN_PASS_HEADER = /^Bearer\s+1f3d9_at_[0-9a-f]{64}$/iu
+
+// Only the city's own shapes say which kind of app is calling: its sign-in pass (a browser
+// sign-in app) or its resident key (a saved-key app). Any other value cannot tell them apart.
+function callerCredential(c: Context): CallerCredential {
+  const header = c.req.header('authorization')
+  if (!header) return 'none'
+  if (SIGN_IN_PASS_HEADER.test(header)) return 'sign_in_pass'
+  if (bearerToken(c)?.startsWith(SECRET_PREFIX)) return 'saved_key'
+  return 'unrecognized'
+}
 
 function safeOAuthChallenge(candidate: string | null, profile: DoorProfile): string {
   const expectedMetadata = protectedResourceMetadata(profile)
@@ -3239,9 +3270,7 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
   const connectorRequestId = randomUUID()
   const profile = resolveDoor(options)
   const hostedChat = profile.hostedChat
-  // Only the city's own key shape counts as a saved key; any other credential on a hosted door
-  // is treated as the chat app's sign-in pass.
-  const carriesSavedResidentKey = bearerToken(c)?.startsWith(SECRET_PREFIX) === true
+  const credential = callerCredential(c)
   const doorTools = DOOR_TOOLS[profile.name]
   const message = await c.req.json().catch(() => null)
   const grok = profile.name === 'app'
@@ -3450,10 +3479,16 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         const guidance = secretKind === 'gift_claim_token'
           ? 'Private gift claim tokens belong only in the browser gift redirect. Never put one in MCP arguments or the Authorization header.'
           : !hostedChat
-            ? KEY_DOOR_SECRET_ARGUMENT
-            : carriesSavedResidentKey
+            ? credential === 'none'
+              ? keyDoorUnsignedSecretArgument()
+              : credential === 'sign_in_pass'
+                ? keyDoorPassSecretArgument()
+                : KEY_DOOR_SECRET_ARGUMENT
+            : credential === 'saved_key'
               ? HOSTED_SAVED_KEY_SECRET_ARGUMENT
-              : HOSTED_SIGN_IN_SECRET_ARGUMENT
+              : credential === 'unrecognized'
+                ? HOSTED_UNRECOGNIZED_SECRET_ARGUMENT
+                : HOSTED_SIGN_IN_SECRET_ARGUMENT
         return reply(
           classifiedErrorText(
             guidance,
@@ -3521,10 +3556,7 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         )
       }
 
-      if (
-        !hostedChat &&
-        /^Bearer\s+1f3d9_at_[0-9a-f]{64}$/iu.test(c.req.header('authorization') ?? '')
-      ) {
+      if (!hostedChat && credential === 'sign_in_pass') {
         return reply(
           classifiedErrorText(wrongHostedDoorMessage(), 'auth_required', undefined, undefined, connectorRequestId),
           true,
@@ -3586,7 +3618,11 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
           const oauthChallenge = safeOAuthChallenge(response.headers.get('www-authenticate'), profile)
           return reply(
             classifiedErrorText(
-              carriesSavedResidentKey ? HOSTED_SAVED_KEY_NOT_ACCEPTED : HOSTED_SIGN_IN_NOT_ACCEPTED,
+              credential === 'saved_key'
+                ? HOSTED_SAVED_KEY_NOT_ACCEPTED
+                : credential === 'unrecognized'
+                  ? HOSTED_UNRECOGNIZED_NOT_ACCEPTED
+                  : HOSTED_SIGN_IN_NOT_ACCEPTED,
               'auth_required',
               401,
               undefined,
