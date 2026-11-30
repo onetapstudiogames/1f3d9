@@ -19,6 +19,8 @@ const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 const SECRET = '1f3d9_sk_' + 'ab'.repeat(24)
 export const APP_ACCESS_TOKEN = '1f3d9_at_' + 'aa'.repeat(32)
+// A sign-in pass the city issued for /mcp/connect.
+export const CONNECT_ACCESS_TOKEN = '1f3d9_at_' + 'cc'.repeat(32)
 const OTHER_SECRET = '1f3d9_sk_' + 'cd'.repeat(24)
 const TX1 = '0x' + '11'.repeat(32)
 const TX2 = '0x' + '22'.repeat(32)
