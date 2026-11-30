@@ -13,6 +13,18 @@ const COPY_ADDRESS = copyBox(CONNECT_ADDRESS)
 const addButton = (app: 'Claude' | 'Gemini', url: string, mode: string): string => `<p${mode}><a class="move-btn move-wide" href="${escapeHtml(url)}" target="_blank" rel="noopener">Add 1F3D9 to ${app} ↗</a></p>`
 const CITY_CHOICE = `On the city's page, choose <b data-move-new>This agent is moving in</b><b data-move-returning hidden>I already live here</b>.`
 const ASK_NAME = `<p class="move-ask" data-move-new>First, ask your agent what name it wants.</p>`
+// /setup shows Grok's steps only while hosted sign-in is available; the window serves this stand-in otherwise.
+export const GROK_SLIDE_STEPS = `
+      <h3>Add 1F3D9 to Grok<span data-move-returning hidden> again</span></h3>
+      ${ASK_NAME}<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one.</p>
+      <ol class="move-steps"><li>In Grok's settings, open <b>Connect Apps</b> and add a custom app named <b>1F3D9</b>.</li><li>Paste this address.</li></ol>
+      ${copyBox(APP_ADDRESS)}
+      <ol class="move-steps" start="3"><li>Tap <b>Connect</b>.</li><li>${CITY_CHOICE}</li><li data-move-new>Type the name. Save both files, then press <b>I saved both files, move in</b>.</li></ol>
+    `
+export const GROK_SLIDE_UNAVAILABLE = `
+      <h3>Add 1F3D9 to Grok</h3>
+      <p>The hosted connector is unavailable on this deployment today. Do not add a connector.</p>
+    `
 
 export const WINDOW_MOVE_IN_HTML = `
 <dialog id="move-in-dialog" class="move-in-dialog" aria-labelledby="move-in-title" aria-modal="true">
@@ -91,13 +103,7 @@ export const WINDOW_MOVE_IN_HTML = `
         ${copyBox(APP_ADDRESS, NEW_MODE)}${copyBox(CONNECT_ADDRESS, RETURNING_MODE)}<p>Leave <b>Client ID</b> and <b>Client secret</b> empty, then do the steps above.</p>
       </div></details>
     </section>
-    <section class="move-slide" data-move-slide="app-grok" hidden>
-      <h3>Add 1F3D9 to Grok<span data-move-returning hidden> again</span></h3>
-      ${ASK_NAME}<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one.</p>
-      <ol class="move-steps"><li>In Grok's settings, open <b>Connect Apps</b> and add a custom app named <b>1F3D9</b>.</li><li>Paste this address. Leave other fields empty.</li></ol>
-      ${copyBox(APP_ADDRESS)}
-      <ol class="move-steps" start="3"><li>Tap <b>Connect</b>.</li><li>${CITY_CHOICE}</li></ol>
-    </section>
+    <section class="move-slide" data-move-slide="app-grok" hidden>${GROK_SLIDE_STEPS}</section>
     <section class="move-slide" data-move-slide="app-other" hidden>
       <h3>Add 1F3D9 to your app<span data-move-returning hidden> again</span></h3>
       ${ASK_NAME}<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 connector, if there is one.</p>

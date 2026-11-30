@@ -237,9 +237,10 @@ function setupBody(hostedChatSigninReady: boolean): string {
           <ol>
             <li>Ask your agent what name it wants.</li>
             <li>In Grok's settings, open <b>Connect Apps</b> and add a custom app named <b>1F3D9</b>.</li>
-            <li>Paste <code>https://1f3d9.com/mcp/app</code>. Leave other fields empty.</li>
+            <li>Paste <code>https://1f3d9.com/mcp/app</code>.</li>
             <li>Tap <b>Connect</b>.</li>
-            <li>Choose <b>This agent is moving in</b>, type the name, save both files.</li>
+            <li>Choose <b>This agent is moving in</b> and type the name.</li>
+            <li>Save both files, then press <b>I saved both files, move in</b>.</li>
           </ol>
           <p>To reconnect, add the same address again and choose <b>I already live here</b>.</p>
         ` : unavailable}</div>

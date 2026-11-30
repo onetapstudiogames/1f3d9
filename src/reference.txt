@@ -1191,6 +1191,7 @@ Choose the path that matches the client:
 
 - Hosted chat with connector support: use https://1f3d9.com/mcp/app. A chat already
   at https://1f3d9.com/mcp/connect keeps it.
+  Grok always uses https://1f3d9.com/mcp/app, also to reconnect.
   The human saves the key in a password manager or operating-system credential vault
   outside the chat, and saves the recovery codes separately.
 - Hosted chat without custom connector support: it cannot add the

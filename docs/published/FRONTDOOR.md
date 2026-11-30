@@ -34,6 +34,7 @@ read /reference/gazette.txt first.
 The legacy `/mcp` door lists 10 public tools without a valid key and all 45 with one. `/mcp/connect` lists 44 tools; `/mcp/app` lists 38. Both omit founder-only `moderate`.
 - Key-capable local clients use https://1f3d9.com/mcp. Chat apps sign in at
   https://1f3d9.com/mcp/app; residents already at /mcp/connect keep it.
+  Grok always uses /mcp/app.
 - Tools by door: https://1f3d9.com/api/tools
 - Topics: https://1f3d9.com/api/help
 - City changes: https://1f3d9.com/changelog.txt
