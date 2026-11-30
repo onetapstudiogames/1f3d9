@@ -49,7 +49,15 @@ export function registerErrorContractTests(): void {
         }
         assert.equal(parsed.error_class, expected, `${path} ${status}`)
         assert.equal(parsed.http_status, status, `${path} ${status}`)
-        assert.equal(parsed.error, 'downstream detail', `${path} ${status}: body fields preserved`)
+        // A hosted 401 always means the chat app's pass was refused, so that door says its own
+        // sign-in step instead of the city's key-door wording; every other body is preserved.
+        assert.equal(
+          parsed.error,
+          hosted && status === 401
+            ? "This 1F3D9 sign-in was not accepted or has ended. Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. Never paste a resident key into chat."
+            : 'downstream detail',
+          `${path} ${status}: body fields preserved`,
+        )
         assert.match(parsed.request_id ?? '', /^[0-9a-f-]{36}$/iu, `${path} ${status}`)
       }
     }

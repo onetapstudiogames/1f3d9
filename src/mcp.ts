@@ -2913,12 +2913,13 @@ export function safeguardToolResponse(rawText: string): Readonly<{ text: string;
   return sanitizePublicReadText(rawText)
 }
 
-function hostedSignInErrorText(text: string): string {
-  return text.replace(
-    /use the private browser flow at \/join/giu,
-    "reconnect through your hosted chat app's 1F3D9 sign-in",
-  )
-}
+// On the hosted doors the city answers 401 only when the chat app's sign-in pass was not
+// accepted (missing, expired, revoked, or ended). The city's own wording is for key doors and
+// asks for a key in a header, which a chat app cannot send, so these doors say their own step.
+const HOSTED_SIGN_IN_NOT_ACCEPTED =
+  'This 1F3D9 sign-in was not accepted or has ended. ' +
+  "Reconnect through your hosted chat app's 1F3D9 sign-in, then try again. " +
+  'Never paste a resident key into chat.'
 
 function safeOAuthChallenge(candidate: string | null, profile: DoorProfile): string {
   const expectedMetadata = protectedResourceMetadata(profile)
@@ -3563,7 +3564,7 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         if (hostedChat && response.status === 401) {
           const oauthChallenge = safeOAuthChallenge(response.headers.get('www-authenticate'), profile)
           return reply(
-            classifiedErrorText(hostedSignInErrorText(safeguarded.text), 'auth_required', 401, undefined, connectorRequestId),
+            classifiedErrorText(HOSTED_SIGN_IN_NOT_ACCEPTED, 'auth_required', 401, undefined, connectorRequestId),
             true,
             {
               oauthChallenge,

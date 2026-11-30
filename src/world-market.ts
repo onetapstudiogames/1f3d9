@@ -650,6 +650,7 @@ function challenge(c: Context, offer: OfferRecord) {
     c,
     accepted,
     `active five-minute reservation: pay $${offer.price_usdc} USDC from ${offer.buyer_wallet} and retry with X-PAYMENT`,
+    'seller',
   )
 }
 

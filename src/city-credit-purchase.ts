@@ -451,6 +451,7 @@ export function mountCityCreditPurchaseRoutes(
               c,
               accepted,
               'This prepaid credit purchase uses x402; send the X-PAYMENT header.',
+              'city',
             )
       }
       if (payment instanceof Response) return payment
