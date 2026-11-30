@@ -21,7 +21,10 @@ const reference: typeof app = base
   ? (await import(pathToFileURL(resolve(base, 'src/index.ts')).href)).default
   : app
 const grok = 'grok-connectors-manager/0.1.0'
-const checkedAgents = [grok, undefined, '', '   '] as const
+const codexWork = 'codex-mcp-client/0.0.0'
+const checkedAgents = [grok, undefined, '', '   ', codexWork] as const
+const callerOf = (agent: string | undefined) => agent === grok ? 'grok_agent'
+  : agent === codexWork ? 'codex_client' : 'no_agent'
 const methods = [
   { method: 'initialize' }, { method: 'notifications/initialized' }, { method: 'tools/list' },
   { method: 'tools/call', params: { name: 'help', arguments: {} } },
@@ -32,7 +35,7 @@ const credentials = {
 }
 const callers = [
   'openai-mcp/1.0.0', 'openai-mcp/1.0.0 (Codex)', 'Claude-User', 'Python-urllib/3.12',
-  'codex-mcp-client/0.0.0', 'OpenAuth', 'generic-agent/1', '\u00a0', ',', ...checkedAgents,
+  'codex-mcp-client/0.172.0', 'OpenAuth', 'generic-agent/1', '\u00a0', ',', ...checkedAgents,
 ]
 
 async function answer(server: typeof app, path: string, agent: string | undefined, header: string | undefined, message: typeof methods[number]) {
@@ -90,7 +93,7 @@ for (const agent of checkedAgents) {
       assert.equal(records.length, 1)
       assert.deepEqual(JSON.parse(String(records[0]!.arguments[1])), {
         method: message.method, credential_shape: 'resident_key_shape', length_bucket: '33-128',
-        challenged: false, lookup: 'timeout', caller: agent === grok ? 'grok_agent' : 'no_agent',
+        challenged: false, lookup: 'timeout', caller: callerOf(agent),
       })
     })
   }
@@ -128,7 +131,7 @@ test('app, connect and key doors preserve status, headers and body bytes across 
       const label = [path, JSON.stringify(agent) ?? 'absent', kind, message.params?.name ?? message.method].join(' ')
       assert.equal(controlRecords.length, checked ? 1 : 0, label)
       assert.deepEqual(records(), controlRecords.map(fields => ({
-        ...fields, caller: agent === grok ? 'grok_agent' : 'no_agent',
+        ...fields, caller: callerOf(agent),
       })), label)
       assert.equal(actual.status, control.status, label)
       assert.deepEqual(actual.headers, control.headers, label)
@@ -147,7 +150,7 @@ test('app, connect and key doors preserve status, headers and body bytes across 
       }
     }
   }
-  assert.equal(comparisons, 780)
+  assert.equal(comparisons, 840)
 
   // Fail only the added passive SELECT. The existing resident route can still authenticate.
   const fetch = globalThis.fetch
@@ -163,6 +166,6 @@ test('app, connect and key doors preserve status, headers and body bytes across 
   for (const agent of checkedAgents) {
     for (const kind of ['key', 'pass'] as const) await compare('/mcp/app', agent, kind)
   }
-  assert.equal(failures, 80)
-  assert.equal(comparisons, 820)
+  assert.equal(failures, 100)
+  assert.equal(comparisons, 890)
 })

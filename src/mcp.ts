@@ -3187,13 +3187,18 @@ async function grokAppLookup(token: string | null): Promise<GrokLookupOutcome> {
   }
 }
 
+// Decision 210: only the unversioned build ChatGPT Work runs. Any other version token,
+// such as 0.0.01, 0.0.0-alpha or 0.170.0, is left alone.
+const CODEX_WORK_AGENT = /^codex-mcp-client\/0\.0\.0(?![\p{L}\p{N}.+-])/u
+
 // Decision 207: only a definitive miss changes the reply. The backing route
 // still owns its normal auth, including any quota or identity updates.
 async function grokAppChallenge(c: Context, method: unknown) {
   const agent = c.req.header('user-agent')
   // Headers strips spaces and tabs from each line, then joins repeated lines with ", ".
   const caller = agent?.startsWith('grok-connectors-manager/') ? 'grok_agent'
-    : !agent || /^(?:, )+$/u.test(agent) ? 'no_agent' : undefined
+    : !agent || /^(?:, )+$/u.test(agent) ? 'no_agent'
+    : CODEX_WORK_AGENT.test(agent) ? 'codex_client' : undefined
   if (!caller) return
   const header = c.req.header('authorization')
   const token = bearerToken(c)

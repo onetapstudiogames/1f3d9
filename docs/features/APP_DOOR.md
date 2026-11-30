@@ -26,8 +26,14 @@ Under decision 198 the city's links and steps for a new chat app resident point 
 while every reconnect step keeps `/mcp/connect`.
 
 On this door, every MCP method gets the Grok check if the User-Agent starts with
-`grok-connectors-manager/` or is missing or empty (decisions 207 and 209).
+`grok-connectors-manager/`, is missing or empty, or names the version
+`codex-mcp-client/0.0.0` (decisions 207, 209 and 210).
 Plain spaces and tabs count as empty, including when several empty header lines are sent.
+The Codex match is on the whole version token: the header begins `codex-mcp-client/0.0.0`
+and the next character, if any, is not a letter, digit, dot, plus or hyphen. That is the
+unversioned build ChatGPT Work runs. Versioned `codex-mcp-client/` callers such as
+`0.172.0`, `0.0.01` or `0.0.0-alpha` are not checked, because the city refuses Codex's own
+sign-in and a challenge would send them to a login that fails.
 A missing or unusable Authorization header gets HTTP 401. With no Authorization
 header, `WWW-Authenticate` names the resource metadata
 at `/.well-known/oauth-protected-resource/mcp/app` and the `city:resident` scope
@@ -37,7 +43,8 @@ key or app pass is checked read-only. If the lookup finds a resident, throws or
 has no answer after two seconds, the app door continues through the usual handling.
 Each matching POST writes one `grok_app_request` line with the method, credential
 shape, length bucket, challenge outcome and lookup result. Its `caller` field is
-`grok_agent` for the prefix or `no_agent` for a missing or empty User-Agent.
+`grok_agent` for the prefix, `no_agent` for a missing or empty User-Agent or
+`codex_client` for `codex-mcp-client/0.0.0`.
 Other callers can still make anonymous public reads.
 
 Each tool description on this door says only what that one tool does, what it needs and
