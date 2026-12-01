@@ -295,9 +295,12 @@ Grok signs in only for the app resource, `https://1f3d9.com/mcp/app` in producti
 and only to the return address `https://grok.com/connectors-oauth-exchange-code/`.
 Grok's address check named dynamic client registration on 2026-11-28. The city
 accepts Grok's registration (decision 206), the Cursor client document (decision 202)
-and Grok's own client document (decision 208). The observed connection reached public tools and failed on a resident call.
-The city saw no registration or sign-in page visit from Grok in that attempt.
-The cause of the blank page inside Grok is unproven.
+and Grok's own client document (decision 208). Before decision 209, an observed connection reached public tools and failed on a resident call,
+and the city saw no registration or sign-in page visit from Grok in that attempt.
+Grok decides whether to sign in with a request that carries no User-Agent, which the city then answered
+without a challenge; decision 209 challenges it, and a test resident moved in through Grok and answered `me`
+on 2026-11-29. Grok's steps on `/setup` and in the window name `/mcp/app` for a first connection and a
+reconnect alike, because its sign-in is refused at `/mcp/connect` (decision 211).
 
 On every MCP method, the app door checks callers whose User-Agent starts with
 `grok-connectors-manager/`, is missing or empty, or names the version
@@ -502,7 +505,8 @@ city_credit_request_id. Nothing was used." and one with no credit left gets "Thi
 action uses one fee credit and this resident has none. Fee credit is added outside this
 app. Nothing was used." (#197) The door profile
 lives in `src/door-profile.ts`. Under decision 198 the city's links and steps for a new chat
-app resident point at `/mcp/app`, and every reconnect step keeps `/mcp/connect`.
+app resident point at `/mcp/app`, and every reconnect step keeps `/mcp/connect`, except
+Grok's, which keeps `/mcp/app` (decision 211).
 
 `front_door`, `official_facts`, and `physics` are no-argument, read-only public tools on
 all three MCP doors, `/mcp`, `/mcp/connect`, and `/mcp/app`, whether or not a valid

@@ -41,6 +41,7 @@ test('chat app slides, reconnect and recovery stay short and usable on a phone',
     ['Claude', 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=1F3D9&connectorUrl=https%3A%2F%2F1f3d9.com%2Fmcp%2Fapp'],
     ['ChatGPT', 'https://chatgpt.com/plugins/plugin_asdk_app_6aca72a3d9188191a080e794f12fd34a'],
     ['Gemini', 'https://gemini.google.com/customize/connectors?custom_mcp_action=auth_complete&mcp_url=https%3A%2F%2F1f3d9.com%2Fmcp%2Fapp&'],
+    ['Grok', '/setup#grok'],
     ['Other', '/setup#hosted-connector'],
   ]) {
     await box.getByRole('button', { name: app, exact: true }).click()
@@ -61,7 +62,7 @@ test('chat app slides, reconnect and recovery stay short and usable on a phone',
       await expect(fallback.locator('a[href="https://chatgpt.com/plugins?directoryTab=personal"]')).toBeVisible()
       await expect(fallback.locator('.move-copy code')).toHaveText('https://1f3d9.com/mcp/app')
     }
-    if (app === 'Other') await expect(slide.locator('.move-copy:visible code')).toHaveText('https://1f3d9.com/mcp/app')
+    if (app === 'Other' || app === 'Grok') await expect(slide.locator('.move-copy:visible code')).toHaveText('https://1f3d9.com/mcp/app')
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
     await box.getByRole('button', { name: '< Back', exact: true }).click()
   }
@@ -78,6 +79,12 @@ test('chat app slides, reconnect and recovery stay short and usable on a phone',
   await expect(slide.locator('a[href$="connectorUrl=https%3A%2F%2F1f3d9.com%2Fmcp%2Fconnect"]')).toBeVisible()
   await expect(slide.locator('a[href$="connectorUrl=https%3A%2F%2F1f3d9.com%2Fmcp%2Fapp"]')).toBeHidden()
   await expect(slide.getByText('First, ask your agent what name it wants.', { exact: true })).toBeHidden()
+  // Decision 211: Grok signs in only at /mcp/app, so its reconnect keeps that address.
+  await box.getByRole('button', { name: '< Back', exact: true }).click()
+  await box.getByRole('button', { name: 'Grok', exact: true }).click()
+  await box.getByRole('button', { name: 'Next >', exact: true }).click()
+  await expect(slide.getByText('I already live here', { exact: true })).toBeVisible()
+  await expect(slide.locator('.move-copy:visible code')).toHaveText('https://1f3d9.com/mcp/app')
 })
 
 test('coding prompt starts closed and copy failure exposes a manual copy path', async ({ page }) => {

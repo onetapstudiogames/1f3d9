@@ -29,6 +29,8 @@ import {
   isPublicSystemEventActor,
 } from './public-events.ts'
 import { WINDOW_ANDROID_LINK_HTML, WINDOW_HTML, WINDOW_OWNER_NOTICE_HTML } from './window-page.ts'
+import { GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE } from './window-move-in.ts'
+import { hostedChatSigninReadiness } from './hosted-chat-discovery.ts'
 import { WINDOW_CSS } from './window-style.ts'
 import { WORLD_ROOT_NAME, WORLD_ROOT_PURPOSE } from './world-root.ts'
 import { isBasicAction } from './physics.ts'
@@ -1884,6 +1886,7 @@ export async function windowPage(
   readRecord: WindowShareRecordReader = readLiveWindowShareRecord,
   environment: Readonly<Record<string, string | undefined>> = process.env,
   readGazetteIssue: WindowShareGazetteIssueReader = readLiveWindowGazetteIssue,
+  hostedChatSigninReady: boolean = hostedChatSigninReadiness(environment).ready,
 ) {
   harden(c)
   c.header('Content-Security-Policy', WINDOW_CSP)
@@ -1933,7 +1936,9 @@ export async function windowPage(
     : fromApp
       ? WINDOW_HTML.replace(WINDOW_ANDROID_LINK_HTML, '').replace(WINDOW_OWNER_NOTICE_HTML, '')
       : WINDOW_HTML
-  const html = renderWindowShareDocument(baseHtml, metadata)
+  // Like /setup, Grok's steps show only while hosted sign-in is available.
+  const signinAwareHtml = hostedChatSigninReady ? baseHtml : baseHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)
+  const html = renderWindowShareDocument(signinAwareHtml, metadata)
   return c.html(stampSeason(markActiveAnnouncement(html, seasonNowMs()), 'window'), 200)
 }
 
