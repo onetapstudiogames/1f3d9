@@ -56,7 +56,7 @@ export function appFrontDoor(served: string): string {
   text = replaceRequired(text, /;\r?\nread \/reference\/gazette\.txt first\./u, '.', 'Gazette pointer')
   text = replaceRequired(
     text,
-    /^The legacy `\/mcp` door[^\n]*\n(?:(?:- |  )[^\n]*\n)*/mu,
+    /^- Key-capable local clients use [^\n]*\n(?:(?:- |  )[^\n]*\n)*/mu,
     `This hosted \`/mcp/app\` door lists ${APP_DOOR_TOOL_COUNT} tools and refuses key-only tools until sign-in.\n`,
     'door counts',
   )
