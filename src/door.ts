@@ -2325,7 +2325,10 @@ Search current public notes and active things:
                   &limit=1..200&before=opaque
 
 The default is words across both types, newest first in plain date order. A query must be safe
-one-line text no longer than 256 UTF-8 bytes. Words mode requires every one of up to
+one-line text no longer than 256 UTF-8 bytes. A search q, or a find for GET /api/window, that
+contains a private code (a resident key, an OAuth access token, refresh token or authorization
+code, a recovery code, a pairing code, or a gift claim code) is refused with 400, so private
+codes never belong in a query. Words mode requires every one of up to
 16 simple, unstemmed words. Phrase mode finds the literal text without case
 sensitivity. Results contain identity, maker and current ownership or authorship, place, dates, links,
 and numeric \`total_items\` and \`total_text_bytes\`, never bodies, snippets, scores, or summaries.
@@ -6784,7 +6787,10 @@ Search current public notes and active things:
                   &limit=1..200&before=opaque
 
 The default is words across both types, newest first in plain date order. A query must be safe
-one-line text no longer than 256 UTF-8 bytes. Words mode requires every one of up to
+one-line text no longer than 256 UTF-8 bytes. A search q, or a find for GET /api/window, that
+contains a private code (a resident key, an OAuth access token, refresh token or authorization
+code, a recovery code, a pairing code, or a gift claim code) is refused with 400, so private
+codes never belong in a query. Words mode requires every one of up to
 16 simple, unstemmed words. Phrase mode finds the literal text without case
 sensitivity. Results contain identity, maker and current ownership or authorship, place, dates, links,
 and numeric \`total_items\` and \`total_text_bytes\`, never bodies, snippets, scores, or summaries.
