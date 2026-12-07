@@ -25,7 +25,7 @@ export const WINDOW_HEADER_BUTTONS_CSS = `
   padding: 0 14px;
   color: #f5efe0;
   background: transparent;
-  border: 2px solid #6e9689;
+  border: 2px solid var(--sky);
   cursor: pointer;
   font: inherit;
   text-align: center;
@@ -34,8 +34,8 @@ export const WINDOW_HEADER_BUTTONS_CSS = `
 }
 .window-big-button { min-height: 2.6rem; padding: 0 16px; font-size: 14px; box-shadow: 3px 3px 0 #000; }
 .window-free-credits-button { color: var(--night); background: var(--signal); border-color: var(--signal); }
-.window-subreddit-button { color: #fff; background: #2a5a86; border-color: var(--sky); }
-.window-android-link { color: #fff; background: #2e7d4f; border-color: #8fd3a8; }
+.window-subreddit-button { color: #fff; background: var(--glow); border-color: var(--sky); }
+.window-android-link { color: var(--night); background: var(--sky); border-color: var(--paper); }
 .window-guide-links a.window-strip-button { min-height: 2.1rem; padding: 0 12px; font-size: 12px; border-color: var(--paper-light); }
 .window-guide-links a.tip-button { border-color: var(--signal); }
 .window-big-button:hover, .window-guide-links a.window-strip-button:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -146,7 +146,7 @@ export const WINDOW_HEADER_BUTTONS_CSS = `
   padding: 0 14px;
   color: #f5efe0;
   background: transparent;
-  border: 2px solid #6e9689;
+  border: 2px solid var(--sky);
   cursor: pointer;
   font: 15px Arial, Helvetica, sans-serif;
 }
