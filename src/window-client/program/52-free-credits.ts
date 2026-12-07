@@ -1,4 +1,9 @@
-import { FREE_CREDIT_REQUEST_UNCONFIRMED } from '../../free-credit-requests.ts'
+import {
+  FREE_CREDIT_LINK_SPACE_OR_CONTROL,
+  FREE_CREDIT_REQUEST_LIMITS,
+  FREE_CREDIT_REQUEST_REFUSALS,
+  FREE_CREDIT_REQUEST_UNCONFIRMED,
+} from '../../free-credit-requests.ts'
 
 // Decision 212: Free Credits! sends one request to founder resident #1 and stores nothing in the browser.
 export const PART_52_FREE_CREDITS = `  const creditsDialog = document.getElementById('free-credits-dialog')
@@ -11,11 +16,40 @@ export const PART_52_FREE_CREDITS = `  const creditsDialog = document.getElement
   const creditsSend = document.getElementById('free-credits-send')
   const CREDITS_SENDING = 'Sending.'
   const CREDITS_UNCONFIRMED = ${JSON.stringify(FREE_CREDIT_REQUEST_UNCONFIRMED)}
+  // The route's own words and rules, so a link is refused here before it is sent.
+  const CREDITS_REFUSED = ${JSON.stringify({
+    link: FREE_CREDIT_REQUEST_REFUSALS.link,
+    long: FREE_CREDIT_REQUEST_REFUSALS.long,
+    secret: FREE_CREDIT_REQUEST_REFUSALS.secret,
+  })}
+  const CREDITS_URL_MAX = ${FREE_CREDIT_REQUEST_LIMITS.urlCharacters}
+  const CREDITS_LINK_SPACE_OR_CONTROL = ${String(FREE_CREDIT_LINK_SPACE_OR_CONTROL)}
   // Every edit starts a new draft. A reply changes the pop-up only while it still holds
   // the draft that was sent, so an earlier reply never clears a newer draft.
   let creditsDraft = 0
   let creditsSendingDraft = null
   let creditsThanksWaiting = false
+  // The last answer for a draft stays with it, even one that arrives while the pop-up is
+  // closed, and comes back when that same draft reopens; an edit or a new draft clears it.
+  let creditsMessage = null
+
+  function showCreditsMessage(draft, text) {
+    creditsMessage = { draft, text }
+    if (draft === creditsDraft) creditsStatus.textContent = text
+  }
+
+  // The whole pasted link, read, checked and measured as the route will, before sending.
+  function creditsLinkTarget(raw) {
+    if (CREDITS_LINK_SPACE_OR_CONTROL.test(raw) || !/^https?:[/][/]/iu.test(raw)) return { refused: CREDITS_REFUSED.link }
+    let href
+    try {
+      href = new URL(raw).href
+    } catch {
+      return { refused: CREDITS_REFUSED.link }
+    }
+    if (href.length > CREDITS_URL_MAX) return { refused: CREDITS_REFUSED.long }
+    return { href }
+  }
 
   function showCreditsThanks() {
     creditsAsk.hidden = true
@@ -34,27 +68,41 @@ export const PART_52_FREE_CREDITS = `  const creditsDialog = document.getElement
     const sending = creditsSendingDraft === creditsDraft
     creditsAsk.hidden = false
     creditsDone.hidden = true
-    creditsStatus.textContent = sending ? CREDITS_SENDING : ''
+    creditsStatus.textContent = sending
+      ? CREDITS_SENDING
+      : creditsMessage?.draft === creditsDraft ? creditsMessage.text : ''
     creditsSend.disabled = sending
     creditsLink.focus()
   }
 
   function creditsDraftChanged() {
     creditsDraft += 1
+    creditsMessage = null
     creditsSend.disabled = false
-    if (creditsStatus.textContent === CREDITS_SENDING) creditsStatus.textContent = ''
+    creditsStatus.textContent = ''
   }
 
   async function sendFreeCredits() {
     const draft = creditsDraft
     if (creditsSendingDraft === draft) return
-    const postUrl = creditsLink.value.trim()
+    const rawLink = creditsLink.value.trim()
     const residentHandle = creditsResident.value.trim().replace(/^@/u, '').toLowerCase()
-    if (!postUrl || !residentHandle) {
-      creditsStatus.textContent = 'Fill in both boxes, then send.'
-      ;(postUrl ? creditsResident : creditsLink).focus()
+    if (!rawLink || !residentHandle) {
+      showCreditsMessage(draft, 'Fill in both boxes, then send.')
+      ;(rawLink ? creditsResident : creditsLink).focus()
       return
     }
+    if (containsPrivateCredential(rawLink) || containsPrivateCredential(residentHandle)) {
+      showCreditsMessage(draft, CREDITS_REFUSED.secret)
+      return
+    }
+    const target = creditsLinkTarget(rawLink)
+    if (!target.href) {
+      showCreditsMessage(draft, target.refused)
+      creditsLink.focus()
+      return
+    }
+    const postUrl = target.href
     creditsSendingDraft = draft
     creditsSend.disabled = true
     creditsStatus.textContent = CREDITS_SENDING
@@ -78,12 +126,13 @@ export const PART_52_FREE_CREDITS = `  const creditsDialog = document.getElement
     if (draft !== creditsDraft) return
     creditsSend.disabled = false
     if (!saved) {
-      creditsStatus.textContent = message
+      showCreditsMessage(draft, message)
       return
     }
     creditsLink.value = ''
     creditsResident.value = ''
     creditsDraft += 1
+    creditsMessage = null
     creditsStatus.textContent = ''
     if (creditsDialog.open) showCreditsThanks()
     else creditsThanksWaiting = true

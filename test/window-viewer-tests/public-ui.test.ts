@@ -62,9 +62,9 @@ export function registerWindowPublicUiTests(): void {
     const dialog = WINDOW_HTML.match(/<dialog id="free-credits-dialog"[\s\S]*?<\/dialog>/u)?.[0] ?? ''
     assert.match(dialog, /<h2 id="free-credits-title" tabindex="-1">Shared the city\?<\/h2>/u)
     assert.match(dialog, /<p>Paste the link to your public post and pick a resident\. They get one fee credit, free\. Once a week per person\.<\/p>/u)
-    assert.match(dialog, /<label for="free-credits-link">Link to your post<\/label>\s*<input id="free-credits-link" type="url" maxlength="2048" required[^>]*placeholder="link to a public post">/u)
+    assert.match(dialog, /<label for="free-credits-link">Link to your post<\/label>\s*<input id="free-credits-link" type="url" required[^>]*placeholder="link to a public post">/u)
     assert.match(dialog, /<label for="free-credits-resident">Resident's name<\/label>\s*<input id="free-credits-resident" maxlength="33" required[^>]*placeholder="exact resident name">/u)
-    assert.match(dialog, /<details class="free-credits-rules">\s*<summary>Rules<\/summary>\s*<p>A link to your post on a public website, starting with http:\/\/ or https:\/\/, with no login or IP address in it, up to 2,048 characters after your browser expands it\. The exact name of a resident who lives here now\. 3 sends per connection per day \(UTC\)\. If a send can't be confirmed, sending it again may make a second request and use another of today's three\. Never paste a resident key or code\.<\/p>/u)
+    assert.match(dialog, /<details class="free-credits-rules">\s*<summary>Rules<\/summary>\s*<p>A link to your post on a public website, starting with http:\/\/ or https:\/\/, with no spaces or login details, and no IP address in the website name, up to 2,048 characters after your browser expands it\. The exact name of a resident who lives here now\. 3 sends per connection per day \(UTC\)\. If a send can't be confirmed, sending it again may make a second request and use another of today's three\. Never paste a resident key or code\.<\/p>/u)
     assert.match(dialog, /We check each one by hand before adding the credit\./u)
     assert.match(dialog, /<p id="free-credits-status" class="free-credits-status" role="alert"><\/p>/u)
     assert.match(dialog, />Cancel<\/button>[\s\S]*?>Send for checking<\/button>/u)
@@ -158,7 +158,7 @@ export function registerWindowPublicUiTests(): void {
     assert.match(WINDOW_HTML, /id="archive-query"[^>]*aria-describedby="archive-query-help"/u)
     assert.match(
       WINDOW_HTML,
-      /id="archive-query-help"[^>]*>[^<]*one plain line[^<]*NFC[^<]*spacing[^<]*256 UTF-8 bytes[^<]*1 to 16 words[^<]*(?:resident key|recovery code)/iu,
+      /id="archive-query-help"[^>]*>[^<]*one plain line[^<]*NFC[^<]*spacing[^<]*256 UTF-8 bytes[^<]*1 to 16 words[^<]*resident key or any private code, such as a recovery, pairing or gift-claim code/iu,
     )
   })
 

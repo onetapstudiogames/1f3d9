@@ -188,6 +188,7 @@ mountHumanPages(app, {
 })
 // The window's Free Credits! pop-up posts to the real route; only the store is fake.
 let freeCreditRequestsSaved = 0
+let freeCreditRequestLastLink: string | null = null
 mountFreeCreditRequestRoute(app, {
   publicOrigin: origin,
   environment,
@@ -195,10 +196,11 @@ mountFreeCreditRequestRoute(app, {
     if (request.residentHandle === 'retiring-walker') return { outcome: 'resident_not_active' as const }
     if (!['solward', 'browser-resident'].includes(request.residentHandle)) return { outcome: 'resident_not_found' as const }
     freeCreditRequestsSaved += 1
+    freeCreditRequestLastLink = request.postUrl
     return { outcome: 'queued' as const }
   },
 })
-app.get('/__e2e/free-credit-requests', c => c.json({ saved: freeCreditRequestsSaved }))
+app.get('/__e2e/free-credit-requests', c => c.json({ saved: freeCreditRequestsSaved, last: freeCreditRequestLastLink }))
 mountGazetteReadingRoutes(app, {
   readIssue: async issueNumber => issueNumber === gazetteReadingIssue.issue_number
     ? { issue: gazetteReadingIssue, entries: gazetteReadingEntries }

@@ -237,20 +237,29 @@ export function respondToDatabaseStage1(
     }))
   }
   if (q.includes('/* free-credit:credited */')) {
+    // Joined to the founder issue entry by resident and exact source key; its time decides.
     const beforeId = params[1] === null ? null : Number(params[1])
+    const since = Date.parse(FREE_CREDIT_FIXTURE_NOW) - Number(params[0]) * 86_400_000
     return fixtureState.current.freeCreditRequests
-      .filter(request => request.outcome === 'credited' && request.handled_at !== null
-        && Date.parse(request.handled_at) >= Date.parse(FREE_CREDIT_FIXTURE_NOW) - Number(params[0]) * 86_400_000
-        && (beforeId === null || request.id < beforeId))
-      .sort((left, right) => right.id - left.id)
+      .flatMap(request => {
+        const receipt = fixtureState.current.cityCreditEntries.find(entry => (
+          entry.source_key === `free-credit-request-${request.id}`
+          && entry.resident_id === request.resident_id
+          && entry.entry_kind === 'founder_issue'
+        ))
+        return receipt && Date.parse(receipt.created_at) >= since && (beforeId === null || request.id < beforeId)
+          ? [{ request, receipt }]
+          : []
+      })
+      .sort((left, right) => right.request.id - left.request.id)
       .slice(0, Number(params[2]))
-      .map(request => ({
+      .map(({ request, receipt }) => ({
         id: request.id,
         post_url: request.post_url,
         resident_id: request.resident_id,
         resident_handle: request.resident_handle,
         created_at: request.created_at,
-        handled_at: request.handled_at,
+        credited_at: receipt.created_at,
       }))
   }
   if (q.includes('/* free-credit:handle */')) {

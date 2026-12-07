@@ -1,5 +1,5 @@
 import {
-  containsCredentialLikeInput,
+  containsPrivateCredential,
   PUBLIC_CREDENTIAL_PATTERN_SOURCE,
 } from './credential-safety.ts'
 import { HANDLE_RE } from './core.ts'
@@ -98,7 +98,8 @@ function normalizeQuery(value: string): string | null {
   if (
     normalized.length === 0 ||
     Buffer.byteLength(normalized, 'utf8') > PUBLIC_SEARCH_QUERY_MAX_BYTES ||
-    containsCredentialLikeInput(normalized)
+    // The same rule as the window's Archive box (validateWindowArchiveQuery), gift-claim codes included.
+    containsPrivateCredential(normalized)
   ) return null
   return normalized
 }

@@ -12,6 +12,7 @@ import {
   submitFreeCreditRequest,
   type FreeCreditRequestQuery,
 } from '../../src/free-credit-requests.ts'
+import { issueCityFeeCredit } from '../../src/city-credit.ts'
 
 function docker(args: string[]): string {
   const result = spawnSync('docker', args, { encoding: 'utf8', timeout: 30_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -145,12 +146,17 @@ test('PostgreSQL: the founder list says what it leaves out past 200, and the cre
     // The link stays out of the recipient's ledger.
     assert.equal(await countRows(pool, 'city_credit_entries WHERE reason LIKE $1', ['%reddit%']), 0)
 
-    // Older than 7 days drops off; declined never shows; pages follow next_before_id.
-    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at,handled_by,outcome)
-      SELECT 'https://example.com/credited/'||i, 9, clock_timestamp() - interval '1 day', 1, 'credited' FROM generate_series(1,201) i`)
-    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at,handled_by,outcome) VALUES
-      ('https://example.com/old',9,clock_timestamp() - interval '8 days',1,'credited'),
-      ('https://example.com/no',9,clock_timestamp(),1,'declined')`)
+    // Issued over 7 days ago drops off; marked credited with no issue entry never shows; pages follow next_before_id.
+    await pool.query(`INSERT INTO free_credit_requests(id,post_url,resident_id,handled_at,handled_by,outcome)
+      SELECT 1000+i, 'https://example.com/credited/'||i, 9, clock_timestamp() - interval '1 day', 1, 'credited' FROM generate_series(1,201) i`)
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason,created_at)
+      SELECT 'founder_issue', 9, 1000000, 1, 'free-credit-request-'||(1000+i), 'shared the city in public', clock_timestamp() - interval '1 day'
+      FROM generate_series(1,201) i`)
+    await pool.query(`INSERT INTO free_credit_requests(id,post_url,resident_id,handled_at,handled_by,outcome) VALUES
+      (2001,'https://example.com/old',9,clock_timestamp(),1,'credited'),
+      (2002,'https://example.com/no',9,clock_timestamp(),1,'credited')`)
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason,created_at) VALUES
+      ('founder_issue',9,1000000,1,'free-credit-request-2001','shared the city in public',clock_timestamp() - interval '8 days')`)
     const page = await readCreditedFreeCreditRequests(query, null)
     assert.equal(page.requests.length, 200)
     assert.ok(page.nextBeforeId !== null)
@@ -160,6 +166,48 @@ test('PostgreSQL: the founder list says what it leaves out past 200, and the cre
     assert.equal(seen.length, 202)
     assert.ok(seen.includes(shared))
     assert.ok(!seen.includes('https://example.com/old') && !seen.includes('https://example.com/no'))
+  })
+})
+
+test('PostgreSQL: the weekly check counts a credit from its issue entry, not from the mark', { timeout: 120_000 }, async () => {
+  await withFreeCreditDatabase(async (pool, query) => {
+    const database = { query: async (text: string, params: readonly unknown[] = []) => (await pool.query(text, [...params])).rows }
+    const shared = 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/'
+    assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern', shared), hash('d')), { outcome: 'queued' })
+    assert.deepEqual(await submitFreeCreditRequest(query, request('other-walker', shared), hash('e')), { outcome: 'queued' })
+    const [second, first] = (await readFreeCreditRequestList(query)).requests
+
+    // The founder issues the credit, then is interrupted before marking the request.
+    const issued = await issueCityFeeCredit(database, {
+      founderId: 1, residentId: 7, sourceKey: `free-credit-request-${first!.id}`, reason: 'shared the city in public',
+    })
+    assert.equal(issued.disposition, 'created')
+    const receiptAt = (await pool.query(`SELECT created_at FROM city_credit_entries WHERE source_key = $1`,
+      [`free-credit-request-${first!.id}`])).rows[0].created_at as Date
+    const beforeMark = await readCreditedFreeCreditRequests(query, null)
+    assert.deepEqual(beforeMark.requests.map(entry => [entry.id, entry.post_url, entry.resident.handle, entry.credited_at]),
+      [[first!.id, shared, 'tiny-lantern', receiptAt.toISOString()]])
+    // The second request for the same post is still waiting beside it.
+    assert.deepEqual((await readFreeCreditRequestList(query)).requests.map(entry => entry.id), [second!.id, first!.id])
+
+    // Marking it later does not move credited_at.
+    await pool.query(`SELECT pg_sleep(0.05)`)
+    assert.deepEqual(await handleFreeCreditRequest(query, first!.id, 1, 'credited'), { disposition: 'handled', outcome: 'credited' })
+    const afterMark = await readCreditedFreeCreditRequests(query, null)
+    assert.equal(afterMark.requests[0]!.credited_at, receiptAt.toISOString())
+
+    // Issued eight days ago and marked only today: outside this week.
+    assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern', 'https://example.com/late-mark'), hash('f')), { outcome: 'queued' })
+    const late = (await readFreeCreditRequestList(query)).requests.find(entry => entry.post_url === 'https://example.com/late-mark')!
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason,created_at)
+      VALUES ('founder_issue',7,1000000,1,$1,'shared the city in public',clock_timestamp() - interval '8 days')`, [`free-credit-request-${late.id}`])
+    assert.deepEqual(await handleFreeCreditRequest(query, late.id, 1, 'credited'), { disposition: 'handled', outcome: 'credited' })
+    assert.deepEqual((await readCreditedFreeCreditRequests(query, null)).requests.map(entry => entry.id), [first!.id])
+
+    // An issue entry with the right key but another resident is not this request's credit.
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason)
+      VALUES ('founder_issue',7,1000000,1,$1,'shared the city in public')`, [`free-credit-request-${second!.id}`])
+    assert.deepEqual((await readCreditedFreeCreditRequests(query, null)).requests.map(entry => entry.id), [first!.id])
   })
 })
 
@@ -174,7 +222,7 @@ test('PostgreSQL: old counters go at the next submission only; aged handled requ
     const oldCounters = () => countRows(pool, `free_credit_request_limits WHERE day < (now() AT TIME ZONE 'UTC')::date`)
     await pool.query(`INSERT INTO free_credit_request_limits VALUES (repeat('a',64),(now() AT TIME ZONE 'UTC')::date - 2,1)`)
 
-    // A founder list read deletes an aged handled request but not an old counter.
+    // The founder reading the waiting list deletes an aged handled request but not an old counter.
     await agedHandled()
     await readFreeCreditRequestList(query)
     assert.deepEqual([await agedCount(), await oldCounters()], [0, 1])

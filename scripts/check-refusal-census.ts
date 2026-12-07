@@ -1101,6 +1101,11 @@ export function auditRefusalCensus(projectRoot: URL, auditText: string): {
     if (!actualUnresolvedKeys.has(key)) errors.push(`stale unresolved producer: ${key}`)
   }
   if (documentedUnresolvedKeys.size !== documentedUnresolved.length) errors.push('duplicate unresolved producer')
+  // The introduction's count is checked against the list, so the sentence cannot go stale.
+  const statedUnresolved = auditText.match(/cannot statically resolve the (\d+) expressions below/u)?.[1]
+  if (Number(statedUnresolved) !== documentedUnresolved.length) {
+    errors.push(`unresolved introduction says ${statedUnresolved ?? 'no number'}; the list holds ${documentedUnresolved.length}`)
+  }
   const proofFiles = new Map(proofIndex(projectRoot).map(entry => [
     relative(fileURLToPath(projectRoot), entry.file).replaceAll('\\', '/'),
     entry.calls,

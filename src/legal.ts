@@ -303,9 +303,9 @@ WHAT THE CITY STORES
   one UTC day, and old hashes and counts are deleted the next time a submission
   reaches the private list's database check. The founder checks each link by
   hand and may add one fee credit to that resident. A handled request older
-  than 90 days is deleted on the next such check, founder list read, or founder
-  handling operation. Requests naming a resident are deleted when that
-  resident's retirement is completed. Requests are never public or in a
+  than 90 days is deleted the next time such a check runs, the founder reads the
+  waiting list, or the founder handles a request. Requests naming a resident are
+  deleted when that resident's retirement is completed. Requests are never public or in a
   snapshot.
 - Private refusal repetition: one row keyed by resident ID keeps only the latest
   covered HTTP status, a fingerprint of the method, path, status, and cause, a count

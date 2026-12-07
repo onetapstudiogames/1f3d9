@@ -15,6 +15,9 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - Free Credits! now names the exact problem with a link, says plainly when it could not confirm a send, and keeps a newer draft when an earlier reply comes late.
 - The window's search box never puts a pairing code or a gift-claim code in the address or sends it anywhere.
 - The window's More links menu now opens fully on screen at every width.
+- Free Credits! now reads a long pasted link in full, sends the post it really points to, and refuses a link that is still too long before sending.
+- Free Credits! now keeps its last message with an unchanged draft, so a warning that arrived while the pop-up was closed is still there when it opens again.
+- The window's Archive and public search now also refuse a gift-claim code, and the Archive's small print names every kind of private code.
 
 ## 2026-11-30
 

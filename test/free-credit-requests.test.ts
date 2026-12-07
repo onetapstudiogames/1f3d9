@@ -105,7 +105,7 @@ test('the parser refuses bad shapes, links, hosts, names and secrets with exact 
 
 test('the pop-up Rules fold states the link, length, retry and limit rules before sending', () => {
   for (const phrase of [
-    'public website', 'no login or IP address', '2,048 characters after your browser expands it',
+    'public website', 'no spaces or login details, and no IP address in the website name', '2,048 characters after your browser expands it',
     '3 sends per connection per day (UTC)',
     "If a send can't be confirmed, sending it again may make a second request and use another of today's three.",
   ]) assert.ok(FREE_CREDITS_RULES.includes(phrase), phrase)
@@ -272,10 +272,20 @@ test('decision 212 records the request as a question to the founder and the narr
     '3 per connection per UTC day', '#182 and #187', '#191', '#66',
     'a same-origin browser request', 'the existing app template removes the Android app button',
     'pairing and gift-claim codes included', 'credited in the last 7 days for every resident',
+    'a link to a public website with no spaces or login details, and no IP address in the website name',
     "each counter covers one UTC day, and old hashes and counts are deleted the next time a submission reaches the private list's database check",
-    'A handled request older than 90 days is deleted on the next such database check, founder list read, or founder handling operation',
+    'A handled request older than 90 days is deleted the next time such a database check runs, the founder reads the waiting list, or the founder handles a request',
     '"For free  credits number 1 is good. Like the tool list"', '"All other suggestions sounded good"',
   ]) assert.ok(row.includes(phrase), phrase)
   assert.doesNotMatch(row, /advert|\bads?\b/iu)
   assert.doesNotMatch(row, /[\u2013\u2014\u2018\u2019\u201C\u201D]/u)
+})
+
+test('every retention promise says the founder reads the waiting list, never a vague list read', () => {
+  // Reading the credited list deletes nothing, so the promise names the waiting list.
+  for (const path of ['../src/legal.ts', '../docs/DECISIONS.md', '../docs/SYSTEM_DESIGN.md', '../docs/runbooks/ENVIRONMENT.md']) {
+    const text = readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\s+/gu, ' ')
+    assert.ok(text.includes('the founder reads the waiting list'), path)
+    assert.doesNotMatch(text, /founder list read/u, path)
+  }
 })

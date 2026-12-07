@@ -1973,6 +1973,9 @@ const FREE_CREDIT_REQUEST_UNTRUSTED_NOTE =
 const FREE_CREDIT_REQUEST_CREDIT_STEPS =
   'to credit one, send POST /api/founder/city-credit with {"resident_handle":"<handle>","source_key":"free-credit-request-<id>","reason":"shared the city in public"}, then send {"outcome":"credited"} to POST /api/founder/free-credit-requests/<id>/handle; otherwise send {"outcome":"declined"}'
 
+// Decision 45: this describes where paging ends, not what this one page holds.
+const FREE_CREDIT_REQUEST_CREDITED_END = 'There are no older credited requests in this seven-day period.'
+
 app.get('/api/founder/free-credit-requests', async c => {
   privateResidentHeaders(c)
   const founder = await authRootKey(c)
@@ -2014,7 +2017,7 @@ app.get('/api/founder/free-credit-requests/credited', async c => {
     requests: page.requests,
     next_before_id: page.nextBeforeId,
     more: page.nextBeforeId === null
-      ? `every request credited in the last ${FREE_CREDIT_REQUEST_RECENT_DAYS} days is shown`
+      ? FREE_CREDIT_REQUEST_CREDITED_END
       : `older credited requests are not shown; repeat this GET with ?before_id=${page.nextBeforeId}`,
   })
 })

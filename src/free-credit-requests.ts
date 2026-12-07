@@ -12,7 +12,7 @@ export const FREE_CREDIT_REQUEST_LIMITS = Object.freeze({
   handleBodyBytes: 256,
 })
 export const FREE_CREDIT_REQUEST_RETENTION_DAYS = 90
-/** The founder's weekly check reads the links credited in this many past days. */
+/** The founder's weekly check reads the links whose credit was issued in this many past days. */
 export const FREE_CREDIT_REQUEST_RECENT_DAYS = 7
 export const FREE_CREDIT_REQUEST_LIST_LIMIT = 200
 const URL_CHARACTERS_TEXT = FREE_CREDIT_REQUEST_LIMITS.urlCharacters.toLocaleString('en-US')
@@ -92,7 +92,8 @@ export type FreeCreditRequestHandleResult = Readonly<{
 
 const IP_HASH = /^[0-9a-f]{64}$/u
 const REQUEST_FIELDS = Object.freeze(['post_url', 'resident_handle'] as const)
-const LINK_SPACE_OR_CONTROL = /[\s\u0000-\u001F\u007F-\u009F]/u
+/** Also embedded in the window's Free Credits! pop-up, which refuses the same link before sending. */
+export const FREE_CREDIT_LINK_SPACE_OR_CONTROL = /[\s\u0000-\u001F\u007F-\u009F]/u
 const SUBMIT_OUTCOMES: readonly string[] = ['queued', 'rate_limited', 'resident_not_found', 'resident_not_active']
 const OUTCOMES: readonly string[] = ['credited', 'declined']
 
@@ -105,7 +106,7 @@ type PostLink = Readonly<{ ok: true; href: string }> | Readonly<{ ok: false; mes
 function postLink(raw: string): PostLink {
   const refused = (message: string): PostLink => Object.freeze({ ok: false, message })
   const candidate = raw.trim()
-  if (LINK_SPACE_OR_CONTROL.test(candidate) || !/^https?:\/\//iu.test(candidate)) {
+  if (FREE_CREDIT_LINK_SPACE_OR_CONTROL.test(candidate) || !/^https?:\/\//iu.test(candidate)) {
     return refused(FREE_CREDIT_REQUEST_REFUSALS.link)
   }
   let parsed: URL
@@ -252,8 +253,11 @@ export async function readFreeCreditRequestList(query: FreeCreditRequestQuery): 
 }
 
 /**
- * The founder's weekly check: requests credited in the last FREE_CREDIT_REQUEST_RECENT_DAYS days,
- * for every resident, newest request first, 200 a page. It deletes nothing.
+ * The founder's weekly check: requests whose credit was issued in the last
+ * FREE_CREDIT_REQUEST_RECENT_DAYS days, for every resident, newest request first, 200 a page.
+ * A request counts once the founder's issue entry free-credit-request-<id> for its resident
+ * exists, whether or not it has been marked yet, and credited_at is that entry's time, not
+ * the mark's. The link stays in the private request table; it deletes nothing.
  */
 export async function readCreditedFreeCreditRequests(
   query: FreeCreditRequestQuery,
@@ -263,17 +267,20 @@ export async function readCreditedFreeCreditRequests(
   const rows = await query(`
     /* free-credit:credited */
     SELECT request.id, request.post_url, request.resident_id,
-      resident.handle AS resident_handle, request.created_at, request.handled_at
+      resident.handle AS resident_handle, request.created_at, receipt.created_at AS credited_at
     FROM free_credit_requests request
     JOIN residents resident ON resident.id = request.resident_id
-    WHERE request.outcome = 'credited'
-      AND request.handled_at >= clock_timestamp() - make_interval(days => $1::integer)
+    JOIN city_credit_entries receipt
+      ON receipt.source_key = 'free-credit-request-' || request.id::text
+      AND receipt.resident_id = request.resident_id
+      AND receipt.entry_kind = 'founder_issue'
+    WHERE receipt.created_at >= clock_timestamp() - make_interval(days => $1::integer)
       AND ($2::bigint IS NULL OR request.id < $2::bigint)
     ORDER BY request.id DESC
     LIMIT $3::integer
   `, [FREE_CREDIT_REQUEST_RECENT_DAYS, beforeId, FREE_CREDIT_REQUEST_LIST_LIMIT + 1])
   const page = rows.slice(0, FREE_CREDIT_REQUEST_LIST_LIMIT).map(row => {
-    const creditedAt = listTimestamp(row.handled_at)
+    const creditedAt = listTimestamp(row.credited_at)
     if (creditedAt === null) throw new Error('invalid credited free credit request row')
     return Object.freeze({ ...listedRequest(row), credited_at: creditedAt })
   })

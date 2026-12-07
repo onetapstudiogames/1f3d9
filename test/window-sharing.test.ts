@@ -15,6 +15,8 @@ import {
   windowShareTargetPath,
   type WindowShareState,
 } from '../src/window-sharing.ts'
+import { parseWindowHistoryQuery } from '../src/window.ts'
+import { parsePublicSearchQuery } from '../src/public-search.ts'
 
 const BASE_STATE: WindowShareState = Object.freeze({
   view: 'map',
@@ -505,4 +507,36 @@ test('directory search and Archive questions refuse every private credential bef
   assert.match(prelude, /const CREDENTIAL_LIKE_INPUT_RE = new RegExp\(\$\{JSON\.stringify\(PUBLIC_CREDENTIAL_PATTERN_SOURCE\)\}, 'i'\)/u)
   assert.match(prelude, /const PRIVATE_CLAIM_TOKEN_RE = \$\{String\(PRIVATE_CLAIM_TOKEN_RE\)\}/u)
   assert.match(prelude, /const containsPrivateCredential = \$\{CONTAINS_PRIVATE_CREDENTIAL_JS\}/u)
+})
+
+test('the window boxes and the two API parsers behind them refuse the same private codes and accept the same plain text', () => {
+  // Disposable shapes only. The four paths: directory box, Archive box, the window headings
+  // lookup (GET /api/window find) and public search (GET /api/search q).
+  const headingsFind = (text: string) =>
+    parseWindowHistoryQuery({ collection: ['things'], presentation: ['headings'], find: [text] })
+  const searchQ = (text: string) => parsePublicSearchQuery({ q: [text] })
+  for (const code of [
+    `1f3d9_sk_${'ab'.repeat(24)}`,
+    `1f3d9_at_${'cd'.repeat(32)}`,
+    `1f3d9_pc_${'ef'.repeat(32)}`,
+    `1f3d9_rc_${'01'.repeat(32)}`,
+    `gift_claim_${'2'.repeat(64)}`,
+  ]) {
+    const typed = `find ${code}`
+    assert.deepEqual(validateWindowDirectorySearch(typed), { ok: false, reason: 'credential' }, code)
+    assert.deepEqual(validateWindowArchiveQuery(typed, 'words'), { ok: false, reason: 'credential' }, code)
+    assert.equal(headingsFind(typed), null, code)
+    assert.equal(searchQ(typed).ok, false, code)
+  }
+  for (const plain of ['lantern', 'old lantern']) {
+    assert.equal(validateWindowDirectorySearch(plain).ok, true, plain)
+    assert.equal(validateWindowArchiveQuery(plain, 'words').ok, true, plain)
+    assert.notEqual(headingsFind(plain), null, plain)
+    assert.notEqual(searchQ(plain).ok, false, plain)
+  }
+  // Each keeps its own length rule: 120 characters for the headings lookup, 256 bytes for search.
+  assert.equal(headingsFind('a'.repeat(121)), null)
+  assert.notEqual(headingsFind('a'.repeat(120)), null)
+  assert.equal(searchQ('a'.repeat(257)).ok, false)
+  assert.notEqual(searchQ('a'.repeat(256)).ok, false)
 })

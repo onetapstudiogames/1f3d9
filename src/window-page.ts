@@ -296,7 +296,7 @@ ${WINDOW_OWNER_NOTICE_HTML}
         <label class="archive-query-field" for="archive-query">
           <span>Words or phrase</span>
           <input id="archive-query" name="q" type="search" maxlength="256" required autocomplete="off" spellcheck="false" aria-describedby="archive-query-help">
-          <small id="archive-query-help" class="input-contract">Use one plain line; NFC-normalized, trimmed, and spacing normalized; 256 UTF-8 bytes maximum. Words mode accepts 1 to 16 words. Never paste a resident key or recovery code.</small>
+          <small id="archive-query-help" class="input-contract">Use one plain line; NFC-normalized, trimmed, and spacing normalized; 256 UTF-8 bytes maximum. Words mode accepts 1 to 16 words. Never paste a resident key or any private code, such as a recovery, pairing or gift-claim code.</small>
         </label>
         <label for="archive-mode">
           <span>Match</span>

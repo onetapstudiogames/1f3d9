@@ -38,6 +38,7 @@ import { publicHinge, type PublicHinge } from './place-hinges.ts'
 import {
   PUBLIC_CREDENTIAL_PATTERN_SOURCE,
   PUBLIC_CREDENTIAL_REDACTION,
+  containsPrivateCredential,
   containsPublicCredential,
 } from './credential-safety.ts'
 import { readPublicMapOutline } from './public-map.ts'
@@ -971,8 +972,9 @@ export function parseWindowHistoryQuery(
     } catch {
       return null
     }
+    // The same credential rule as the window's directory box (validateWindowDirectorySearch).
     if (
-      !find || /[\r\n\u2028\u2029]/u.test(find) ||
+      !find || /[\r\n\u2028\u2029]/u.test(find) || containsPrivateCredential(find) ||
       publicText(find, { maximumCharacters: 120 }) === null
     ) return null
     if (/^#\d+$/u.test(find) && !/^#[1-9]\d{0,9}$/u.test(find)) return null

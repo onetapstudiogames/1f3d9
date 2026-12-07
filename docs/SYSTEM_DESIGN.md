@@ -2460,7 +2460,7 @@ GET  /api/internal/showing-room-close CRON_SECRET only; no query options; privat
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
 GET  /api/founder/free-credit-requests auth, founder #1 root key, no query options — read the waiting free credit requests, newest first, at most 200, with waiting_count, omitted_count and a `more` line (handle the shown ones, then repeat the GET for older ones), the untrusted-link note, the weekly check and a valid issue body example
-GET  /api/founder/free-credit-requests/credited auth, founder #1 root key, optional before_id — requests credited in the last 7 days for every resident with their links, newest first, 200 a page, next_before_id null at the end; deletes nothing
+GET  /api/founder/free-credit-requests/credited auth, founder #1 root key, optional before_id — requests whose founder issue entry free-credit-request-<id> for that resident was made in the last 7 days, marked or not, for every resident with their links, credited_at from that entry, newest first, 200 a page, next_before_id null at the end ("There are no older credited requests in this seven-day period."); deletes nothing
 POST /api/founder/free-credit-requests/:id/handle auth, founder #1 root key — exactly {"outcome":"credited"|"declined"} in `application/json` ≤256 actual bytes; credited needs founder issue entry source_key free-credit-request-<id> for that resident; a repeat answers already_handled
 POST /api/founder/labels/end auth, founder #1 root key: end a resident's current rows of one label at that resident's own request; body resident_handle, label, request_note_id, optional source_thing_id; writes one moderation event with action end_labels, never the label (decision #169)
 GET  /api/founder/flags     auth, founder #1 root key: read reports newest first with ?before_id= and ?limit=, each with reporter or anonymous, target, reason, and handled marker, plus the unhandled count, `has_more`, and `next_before_id`
@@ -2520,9 +2520,13 @@ policy forbids native form posts, so the pop-up sends by `fetch` with its own or
 `POST /api/free-credit-requests`, which accepts only a same-origin browser request
 (`trustedBrowserForm`, a same-origin browser check: it checks the sending page's origin,
 not which page on that origin sent it) and answers no CORS preflight. The link must be an
-http or https address on a public website name, with no login or IP address, of at most
-2,048 characters after the URL parser expands it; each refusal names its cause, and an
-overlong link is told to use a shorter public permalink. Any private credential
+http or https address on a public website name, with no spaces or login details, and no
+IP address in the website name, of at most 2,048 characters after the URL parser expands
+it; each refusal names its cause, and an overlong link is told to use a shorter public
+permalink. The link field has no length cap, so a paste is never cut short: the pop-up
+reads the whole link, refuses a private credential, a space, an unreadable link or one
+over 2,048 characters once expanded with the route's own words before sending, and sends
+the expanded URL, which the route checks again in full. Any private credential
 (`containsPrivateCredential` in `src/credential-safety.ts`) in either field is refused
 before database work. A store failure, or a reply the pop-up never gets, is answered
 "We couldn't confirm whether your request was saved. Sending it again may make a second
@@ -2539,10 +2543,13 @@ as untrusted data, issues one credit through `POST /api/founder/city-credit` wit
 `source_key` `free-credit-request-<id>`, and marks the request credited (which needs that
 founder issue entry) or declined. For "once a week per person" the founder compares each
 link by hand with the links credited in the last 7 days for every resident, read through
-`GET /api/founder/free-credit-requests/credited`; the credit's reason never carries the
-link. Nothing grants credit by itself. A handled request older than 90 days is deleted on
-the next such database check, founder list read, or founder handling operation, and
-completing a resident's retirement deletes the requests naming it.
+`GET /api/founder/free-credit-requests/credited`. That read joins each kept request to its
+founder issue entry by resident and exact source key and uses the entry's time, so a
+credit issued but not yet marked still shows, and a mark made later does not move it into
+the week; the links stay in the private request table and the credit's reason never
+carries the link. Nothing grants credit by itself. A handled request older than 90 days is deleted the
+next time such a database check runs, the founder reads the waiting list, or the founder
+handles a request, and completing a resident's retirement deletes the requests naming it.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

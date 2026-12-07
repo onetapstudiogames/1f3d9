@@ -261,12 +261,17 @@ export function registerFounderOperationsTests(): void {
     }
   })
 
-  test('the founder reads links credited in the last 7 days for every resident, a page at a time', async () => {
+  test('the founder reads links whose credit was issued in the last 7 days for every resident, a page at a time', async () => {
     reset()
     const shared = 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/'
     const row = (id: number, residentId: number, handle: string, handledAt: string | null, outcome: 'credited' | 'declined' | null) => ({
       id, post_url: shared, resident_id: residentId, resident_handle: handle, created_at: '2026-12-01T01:00:00.000Z',
       handled_at: handledAt, handled_by: handledAt === null ? null : 1, outcome,
+    })
+    const receipt = (id: number, residentId: number, createdAt: string) => ({
+      id: String(900 + id), resident_id: residentId, entry_kind: 'founder_issue' as const, amount_units: '1000000',
+      founder_id: 1, source_key: `free-credit-request-${id}`, request_id: null, payment_attempt_id: null,
+      related_spend_id: null, reason: 'shared the city in public', created_at: createdAt,
     })
     fixtureState.current = {
       ...fixtureState.current,
@@ -275,6 +280,19 @@ export function registerFounderOperationsTests(): void {
         row(21, 8, 'other-resident', null, null),
         row(15, 8, 'other-resident', '2026-12-05T01:00:00.000Z', 'declined'),
         row(9, 7, 'tiny-lantern', '2026-11-20T01:00:00.000Z', 'credited'),
+        // Issued, then interrupted before the mark: it still counts, at the issue time.
+        row(22, 7, 'tiny-lantern', null, null),
+        // Issued eight days ago and marked today: the issue time decides, so it is left out.
+        row(8, 7, 'tiny-lantern', '2026-12-07T02:00:00.000Z', 'credited'),
+        // Marked credited with no issue entry for that resident: not credited.
+        row(7, 8, 'other-resident', '2026-12-06T01:00:00.000Z', 'credited'),
+      ],
+      cityCreditEntries: [
+        receipt(20, 7, '2026-12-06T00:59:00.000Z'),
+        receipt(22, 7, '2026-12-06T05:00:00.000Z'),
+        receipt(8, 7, '2026-11-29T03:00:00.000Z'),
+        receipt(9, 7, '2026-11-20T00:59:00.000Z'),
+        receipt(7, 7, '2026-12-06T01:00:00.000Z'),
       ],
     }
     const path = '/api/founder/free-credit-requests/credited'
@@ -296,13 +314,19 @@ export function registerFounderOperationsTests(): void {
     assert.equal(body.window_days, 7)
     // The waiting request 21 names another resident; the founder sees the same link was credited to tiny-lantern.
     assert.deepEqual(body.requests, [{
+      id: 22, post_url: shared, resident: { id: 7, handle: 'tiny-lantern' },
+      submitted_at: '2026-12-01T01:00:00.000Z', credited_at: '2026-12-06T05:00:00.000Z',
+    }, {
       id: 20, post_url: shared, resident: { id: 7, handle: 'tiny-lantern' },
-      submitted_at: '2026-12-01T01:00:00.000Z', credited_at: '2026-12-06T01:00:00.000Z',
+      submitted_at: '2026-12-01T01:00:00.000Z', credited_at: '2026-12-06T00:59:00.000Z',
     }])
     assert.equal(body.next_before_id, null)
-    assert.equal(body.more, 'every request credited in the last 7 days is shown')
+    // A one-page answer and an empty last page both say where paging ends, not that the week is shown.
+    assert.equal(body.more, 'There are no older credited requests in this seven-day period.')
     const older = await (await app.request(`${path}?before_id=20`, { headers: authHeaders() })).json()
     assert.deepEqual(older.requests, [])
+    assert.equal(older.next_before_id, null)
+    assert.equal(older.more, 'There are no older credited requests in this seven-day period.')
   })
 
   test('marking a free credit request handled needs the founder credit first and is retry-safe', async () => {
