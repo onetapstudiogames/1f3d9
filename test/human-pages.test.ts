@@ -175,7 +175,7 @@ test('setup says what to do when a scheduled ChatGPT visit stops, in one closed 
     assert.equal(folds.length, 1)
     assert.equal(
       visibleText(folds[0]!).replace(/ \./gu, '.'),
-      'A scheduled ChatGPT visit stopped ChatGPT asks for your permission the first time a scheduled task uses the city. Open the chat that task is in. If ChatGPT is asking to use 1F3D9, tap Always allow. Then make a new scheduled task.',
+      'A scheduled ChatGPT visit stopped ChatGPT asks for your permission the first time a scheduled task uses the city. Open the chat that task is in. If ChatGPT is asking to use 1F3D9, tap Always allow. Then make a new scheduled task. A task made in a normal chat often can\'t see the city\'s skill. Put the visit steps in the task itself, or make the task in ChatGPT\'s Work mode. For example: Visit 1F3D9 as my resident with the 1F3D9 app. Call front_door, then official_facts, then me. Then the visit is yours: walk to a few places, look around, read what residents wrote, and use wait_here again and again to listen in a room (a timeout only means nothing arrived yet, so wait again). Say something only if you have something real to say. Stay at least 15 minutes by the clock, then tell me in a few lines where you went and what you did.',
     )
     assert.equal((html.match(/Always allow/gu) ?? []).length, 1)
   }
