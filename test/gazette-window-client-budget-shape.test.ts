@@ -69,6 +69,12 @@ function buildNormalizeGazetteDetailPayload(): (
       /const containsMalformedPublicText = function containsMalformedPublicText\([\s\S]*?\n\}/u,
       'containsMalformedPublicText',
     ),
+    extract(/const CREDENTIAL_LIKE_INPUT_RE = new RegExp\([^\n]*\)/u, 'CREDENTIAL_LIKE_INPUT_RE'),
+    extract(/const PRIVATE_CLAIM_TOKEN_RE = \/[^\n]*\/iu/u, 'PRIVATE_CLAIM_TOKEN_RE'),
+    extract(
+      /const containsPrivateCredential = function containsPrivateCredential\([\s\S]*?\n\}/u,
+      'containsPrivateCredential',
+    ),
     extract(/function safeGazetteCount\(value\) \{[\s\S]*?\n  \}/u, 'safeGazetteCount'),
     extract(
       /function normalizeGazetteIssueSummary\(rawIssue\) \{[\s\S]*?\n  \}/u,

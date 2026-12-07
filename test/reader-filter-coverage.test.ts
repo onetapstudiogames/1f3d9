@@ -139,6 +139,7 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "src/index.ts '/api/founder/city-credit/:handle'": PRIVATE,
   "src/index.ts '/api/founder/community-tool-submissions'": PRIVATE,
   "src/index.ts '/api/founder/free-credit-requests'": PRIVATE,
+  "src/index.ts '/api/founder/free-credit-requests/credited'": PRIVATE,
   "src/index.ts '/api/founder/flags'": PRIVATE,
   "src/index.ts '/mcp'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts '/mcp/connect'": 'door discovery; every tool forwards to the shaped routes',

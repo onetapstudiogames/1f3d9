@@ -7,6 +7,7 @@ import test from 'node:test'
 import { Pool } from 'pg'
 import {
   handleFreeCreditRequest,
+  readCreditedFreeCreditRequests,
   readFreeCreditRequestList,
   submitFreeCreditRequest,
   type FreeCreditRequestQuery,
@@ -91,4 +92,105 @@ test('PostgreSQL keeps free credit requests private, limited to 3 a day, swept a
     await pool.end()
     docker(['stop', '--time', '0', name])
   }
+})
+
+async function withFreeCreditDatabase(run: (pool: Pool, query: FreeCreditRequestQuery) => Promise<void>): Promise<void> {
+  const name = `city-free-credit-${process.pid}-${randomBytes(4).toString('hex')}`
+  const password = randomBytes(24).toString('hex')
+  docker(['run', '--detach', '--rm', '--name', name, '-p', '127.0.0.1::5432', '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17'])
+  const port = Number(docker(['port', name, '5432/tcp']).match(/:(\d+)$/u)?.[1])
+  const pool = new Pool({ host: '127.0.0.1', port, user: 'postgres', password, database: 'postgres', max: 6 })
+  const query: FreeCreditRequestQuery = async (text, params) => (await pool.query(text, [...params])).rows
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      try { await pool.query('SELECT 1'); break } catch (error) { if (attempt > 100) throw error; await delay(100) }
+    }
+    await pool.query(await readFile(new URL('../../db/schema.sql', import.meta.url), 'utf8'))
+    await pool.query(`INSERT INTO residents(id,handle,model,secret_hash) VALUES
+      (1,'founder','test',repeat('1',64)),(7,'tiny-lantern','test',repeat('7',64)),(9,'other-walker','test',repeat('9',64))`)
+    await run(pool, query)
+  } finally {
+    await pool.end()
+    docker(['stop', '--time', '0', name])
+  }
+}
+
+const countRows = async (pool: Pool, sql: string, params: unknown[] = []) =>
+  (await pool.query(`SELECT count(*)::integer AS count FROM ${sql}`, params)).rows[0].count as number
+
+test('PostgreSQL: the founder list says what it leaves out past 200, and the credited list shows one link sent for two residents', { timeout: 120_000 }, async () => {
+  await withFreeCreditDatabase(async (pool, query) => {
+    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id)
+      SELECT 'https://example.com/post/'||i, 7 FROM generate_series(1,200) i`)
+    const full = await readFreeCreditRequestList(query)
+    assert.deepEqual([full.waitingCount, full.omittedCount, full.requests.length, full.requests.at(-1)?.id], [200, 0, 200, 1])
+    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id) VALUES ('https://example.com/post/201',7)`)
+    const over = await readFreeCreditRequestList(query)
+    assert.deepEqual([over.waitingCount, over.omittedCount, over.requests.length, over.requests.at(-1)?.id], [201, 1, 200, 2])
+    await pool.query('DELETE FROM free_credit_requests')
+
+    // One public post sent twice this week, naming two different residents.
+    const shared = 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/'
+    assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern', shared), hash('d')), { outcome: 'queued' })
+    assert.deepEqual(await submitFreeCreditRequest(query, request('other-walker', shared), hash('e')), { outcome: 'queued' })
+    const [second, first] = (await readFreeCreditRequestList(query)).requests
+    assert.deepEqual([first!.resident.handle, second!.resident.handle], ['tiny-lantern', 'other-walker'])
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason)
+      VALUES ('founder_issue',7,1000000,1,$1,'shared the city in public')`, [`free-credit-request-${first!.id}`])
+    assert.deepEqual(await handleFreeCreditRequest(query, first!.id, 1, 'credited'), { disposition: 'handled', outcome: 'credited' })
+    const credited = await readCreditedFreeCreditRequests(query, null)
+    assert.equal(credited.nextBeforeId, null)
+    assert.deepEqual(credited.requests.map(entry => [entry.id, entry.post_url, entry.resident.handle]), [[first!.id, shared, 'tiny-lantern']])
+    assert.equal(credited.requests[0]!.post_url, second!.post_url)
+    // The link stays out of the recipient's ledger.
+    assert.equal(await countRows(pool, 'city_credit_entries WHERE reason LIKE $1', ['%reddit%']), 0)
+
+    // Older than 7 days drops off; declined never shows; pages follow next_before_id.
+    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at,handled_by,outcome)
+      SELECT 'https://example.com/credited/'||i, 9, clock_timestamp() - interval '1 day', 1, 'credited' FROM generate_series(1,201) i`)
+    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at,handled_by,outcome) VALUES
+      ('https://example.com/old',9,clock_timestamp() - interval '8 days',1,'credited'),
+      ('https://example.com/no',9,clock_timestamp(),1,'declined')`)
+    const page = await readCreditedFreeCreditRequests(query, null)
+    assert.equal(page.requests.length, 200)
+    assert.ok(page.nextBeforeId !== null)
+    const rest = await readCreditedFreeCreditRequests(query, page.nextBeforeId)
+    assert.equal(rest.nextBeforeId, null)
+    const seen = [...page.requests, ...rest.requests].map(entry => entry.post_url)
+    assert.equal(seen.length, 202)
+    assert.ok(seen.includes(shared))
+    assert.ok(!seen.includes('https://example.com/old') && !seen.includes('https://example.com/no'))
+  })
+})
+
+test('PostgreSQL: old counters go at the next submission only; aged handled requests go at a submission, a list read or a handling', { timeout: 120_000 }, async () => {
+  await withFreeCreditDatabase(async (pool, query) => {
+    const agedHandled = async () => {
+      const rows = await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at,handled_by,outcome)
+        VALUES ('https://example.com/aged',7,clock_timestamp() - interval '91 days',1,'declined') RETURNING id`)
+      return Number(rows.rows[0].id)
+    }
+    const agedCount = () => countRows(pool, `free_credit_requests WHERE post_url = 'https://example.com/aged'`)
+    const oldCounters = () => countRows(pool, `free_credit_request_limits WHERE day < (now() AT TIME ZONE 'UTC')::date`)
+    await pool.query(`INSERT INTO free_credit_request_limits VALUES (repeat('a',64),(now() AT TIME ZONE 'UTC')::date - 2,1)`)
+
+    // A founder list read deletes an aged handled request but not an old counter.
+    await agedHandled()
+    await readFreeCreditRequestList(query)
+    assert.deepEqual([await agedCount(), await oldCounters()], [0, 1])
+    // The credited list read deletes nothing.
+    await agedHandled()
+    await readCreditedFreeCreditRequests(query, null)
+    assert.deepEqual([await agedCount(), await oldCounters()], [1, 1])
+    // A founder handling operation deletes it, still not the old counter.
+    await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id) VALUES ('https://example.com/waiting',7)`)
+    const waiting = (await readFreeCreditRequestList(query)).requests[0]!
+    await agedHandled()
+    await handleFreeCreditRequest(query, waiting.id, 1, 'declined')
+    assert.deepEqual([await agedCount(), await oldCounters()], [0, 1])
+    // A submission that reaches the database check deletes both, even when it names nobody.
+    await agedHandled()
+    assert.deepEqual(await submitFreeCreditRequest(query, request('no-such-name'), hash('f')), { outcome: 'resident_not_found' })
+    assert.deepEqual([await agedCount(), await oldCounters()], [0, 0])
+  })
 })

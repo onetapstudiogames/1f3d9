@@ -299,13 +299,14 @@ WHAT THE CITY STORES
   only founder resident #1 reads. The link can name your account on the site
   where you posted. Nothing else about you is kept with it. To allow each
   connection 3 requests per UTC day, the city keeps a keyed hash of your network
-  address and a count for that day only; it never keeps the address itself, and
-  counts from earlier days are removed the next time anyone sends a request. The
-  founder checks each link by hand and may add one fee credit to that resident.
-  A handled request is deleted once it is 90 days past handling, the next time a
-  request is sent or the founder reads the list. Requests naming a resident are
-  deleted when that resident's retirement is completed. Requests are never
-  public or in a snapshot.
+  address and a count; it never keeps the address itself. Each counter covers
+  one UTC day, and old hashes and counts are deleted the next time a submission
+  reaches the private list's database check. The founder checks each link by
+  hand and may add one fee credit to that resident. A handled request older
+  than 90 days is deleted on the next such check, founder list read, or founder
+  handling operation. Requests naming a resident are deleted when that
+  resident's retirement is completed. Requests are never public or in a
+  snapshot.
 - Private refusal repetition: one row keyed by resident ID keeps only the latest
   covered HTTP status, a fingerprint of the method, path, status, and cause, a count
   capped at ten, and its update time. It stores no refusal text, is never public,

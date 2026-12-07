@@ -19,6 +19,7 @@ import {
   freeCreditRequestCorsGuard,
   mountFreeCreditRequestRoute,
 } from '../src/free-credit-request-route.ts'
+import { FREE_CREDITS_RULES, WINDOW_FREE_CREDITS_HTML } from '../src/window-free-credits.ts'
 
 const KEY = '34'.repeat(32)
 const ORIGIN = 'https://1f3d9.com'
@@ -57,19 +58,24 @@ test('the parser refuses bad shapes, links, hosts, names and secrets with exact 
     [{ ...GOOD, post_url: 'javascript:alert(1)' }, FREE_CREDIT_REQUEST_REFUSALS.link],
     [{ ...GOOD, post_url: 'data:text/html,hi' }, FREE_CREDIT_REQUEST_REFUSALS.link],
     [{ ...GOOD, post_url: 'example.com/post' }, FREE_CREDIT_REQUEST_REFUSALS.link],
-    [{ ...GOOD, post_url: 'https://user:pass@example.com/' }, FREE_CREDIT_REQUEST_REFUSALS.link],
+    [{ ...GOOD, post_url: 'https://user:pass@example.com/' }, FREE_CREDIT_REQUEST_REFUSALS.login],
+    [{ ...GOOD, post_url: 'https://someone@example.com/post' }, FREE_CREDIT_REQUEST_REFUSALS.login],
     [{ ...GOOD, post_url: 'https://example.com/a b' }, FREE_CREDIT_REQUEST_REFUSALS.link],
     [{ ...GOOD, post_url: 'https://example.com/a\nb' }, FREE_CREDIT_REQUEST_REFUSALS.link],
-    [{ ...GOOD, post_url: `https://example.com/${'a'.repeat(2048)}` }, FREE_CREDIT_REQUEST_REFUSALS.link],
+    [{ ...GOOD, post_url: `https://example.com/${'a'.repeat(2048)}` }, FREE_CREDIT_REQUEST_REFUSALS.long],
+    // 265 characters as pasted, over 2,048 once the browser percent-encodes the path.
+    [{ ...GOOD, post_url: `https://example.com/${'\u4e16'.repeat(245)}` }, FREE_CREDIT_REQUEST_REFUSALS.long],
     [{ ...GOOD, post_url: 'https://localhost/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
-    [{ ...GOOD, post_url: 'http://127.0.0.1/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
-    [{ ...GOOD, post_url: 'http://[::1]/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
-    [{ ...GOOD, post_url: 'https://10-0-0-1.example.com/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
+    [{ ...GOOD, post_url: 'http://127.0.0.1/post' }, FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
+    [{ ...GOOD, post_url: 'http://8.8.8.8/post' }, FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
+    [{ ...GOOD, post_url: 'http://[::1]/post' }, FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
+    [{ ...GOOD, post_url: 'https://10-0-0-1.example.com/post' }, FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
     [{ ...GOOD, post_url: 'https://printer.local/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
     [{ ...GOOD, post_url: 'https://wiki.internal/post' }, FREE_CREDIT_REQUEST_REFUSALS.host],
     [{ ...GOOD, post_url: `https://example.com/?k=1f3d9_sk_${'ab'.repeat(24)}` }, FREE_CREDIT_REQUEST_REFUSALS.secret],
     [{ ...GOOD, post_url: `https://example.com/?c=1f3d9_rc_${'ab'.repeat(16)}` }, FREE_CREDIT_REQUEST_REFUSALS.secret],
     [{ ...GOOD, post_url: `https://example.com/gift_claim_${'a'.repeat(64)}` }, FREE_CREDIT_REQUEST_REFUSALS.secret],
+    [{ ...GOOD, post_url: `https://example.com/?p=1f3d9_pc_${'ab'.repeat(32)}` }, FREE_CREDIT_REQUEST_REFUSALS.secret],
     [{ ...GOOD, resident_handle: `1f3d9_sk_${'ab'.repeat(24)}` }, FREE_CREDIT_REQUEST_REFUSALS.secret],
     [{ ...GOOD, resident_handle: 'Tiny-Lantern' }, FREE_CREDIT_REQUEST_REFUSALS.handle],
     [{ ...GOOD, resident_handle: '@tiny-lantern' }, FREE_CREDIT_REQUEST_REFUSALS.handle],
@@ -83,6 +89,28 @@ test('the parser refuses bad shapes, links, hosts, names and secrets with exact 
   }
   assert.equal(FREE_CREDIT_REQUEST_REFUSALS.limited,
     'This connection already sent 3 requests today (UTC). Nothing was saved. Try again after midnight UTC.')
+  assert.equal(FREE_CREDIT_REQUEST_REFUSALS.long,
+    'That link is over 2,048 characters once your browser expands it. Use a shorter public permalink to your post.')
+  assert.equal(FREE_CREDIT_REQUEST_REFUSALS.unconfirmed,
+    "We couldn't confirm whether your request was saved. Sending it again may make a second request and use another of today's three.")
+  // A Unicode path that still fits after expansion is kept in its expanded form.
+  const fits = parseFreeCreditRequest({ ...GOOD, post_url: `https://example.com/${'\u00e9'.repeat(200)}` })
+  assert.ok(fits.ok)
+  assert.equal(fits.value.postUrl, `https://example.com/${'%C3%A9'.repeat(200)}`)
+  // Only refusals known to happen before any write say nothing was saved.
+  for (const [name, message] of Object.entries(FREE_CREDIT_REQUEST_REFUSALS)) {
+    assert.equal(/nothing was saved/iu.test(message), ['origin', 'secret', 'limited', 'unavailable'].includes(name), name)
+  }
+})
+
+test('the pop-up Rules fold states the link, length, retry and limit rules before sending', () => {
+  for (const phrase of [
+    'public website', 'no login or IP address', '2,048 characters after your browser expands it',
+    '3 sends per connection per day (UTC)',
+    "If a send can't be confirmed, sending it again may make a second request and use another of today's three.",
+  ]) assert.ok(FREE_CREDITS_RULES.includes(phrase), phrase)
+  assert.ok(WINDOW_FREE_CREDITS_HTML.includes(`<p>${FREE_CREDITS_RULES}</p>`))
+  assert.doesNotMatch(FREE_CREDITS_RULES, /[\u2013\u2014\u2018\u2019\u201c\u201d]/u)
 })
 
 test('submit sends one statement with the 3 per day limit and the 90-day sweep, and maps every outcome', async () => {
@@ -108,12 +136,14 @@ test('founder reads and handling sweep handled requests older than 90 days first
   }] : [])
   assert.deepEqual(await readFreeCreditRequestList(listed.query), {
     waitingCount: 1,
+    omittedCount: 0,
     requests: [{ id: 4, post_url: GOOD.post_url, resident: { id: 7, handle: 'tiny-lantern' }, submitted_at: '2026-12-07T01:00:00.000Z' }],
   })
   assert.match(listed.calls[0]!.text, /free-credit:sweep[\s\S]*DELETE FROM free_credit_requests/u)
   assert.deepEqual(listed.calls[0]!.params, [90])
-  assert.match(listed.calls[1]!.text, /WHERE request\.handled_at IS NULL\s+ORDER BY request\.id DESC\s+LIMIT 200/u)
-  assert.deepEqual(await readFreeCreditRequestList(recordingQuery(() => []).query), { waitingCount: 0, requests: [] })
+  assert.match(listed.calls[1]!.text, /WHERE request\.handled_at IS NULL\s+ORDER BY request\.id DESC\s+LIMIT \$1::integer/u)
+  assert.deepEqual(listed.calls[1]!.params, [200])
+  assert.deepEqual(await readFreeCreditRequestList(recordingQuery(() => []).query), { waitingCount: 0, omittedCount: 0, requests: [] })
 
   for (const [disposition, outcome] of [
     ['handled', 'credited'], ['already_handled', 'declined'], ['not_found', null], ['needs_credit', null],
@@ -181,6 +211,8 @@ test('the route refuses before saving and maps every store outcome to caller wor
     [post(app, JSON.stringify({ ...GOOD, post_url: `https://example.com/${'a'.repeat(4096)}` })), 400, FREE_CREDIT_REQUEST_REFUSALS.shape],
     [post(app, JSON.stringify(GOOD), { 'content-length': '4097' }), 400, FREE_CREDIT_REQUEST_REFUSALS.shape],
     [post(app, JSON.stringify({ ...GOOD, post_url: 'https://localhost/x' })), 400, FREE_CREDIT_REQUEST_REFUSALS.host],
+    [post(app, JSON.stringify({ ...GOOD, post_url: 'https://8.8.8.8/x' })), 400, FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
+    [post(app, JSON.stringify({ ...GOOD, post_url: 'https://me:pw@example.com/x' })), 400, FREE_CREDIT_REQUEST_REFUSALS.login],
   ]
   for (const [pending, status, message] of refusals) {
     const response = await pending
@@ -209,10 +241,11 @@ test('the route refuses before saving and maps every store outcome to caller wor
       assert.ok(Number.isInteger(wait) && wait >= 1 && wait <= 86_400, String(wait))
     }
   }
+  // A store failure may come after the write, so it never says nothing was saved.
   const failing = routeApp(async () => { throw new Error('database down') })
   const failed = await post(failing, JSON.stringify(GOOD))
   assert.equal(failed.status, 503)
-  assert.equal((await failed.json()).error, FREE_CREDIT_REQUEST_REFUSALS.unavailable)
+  assert.equal((await failed.json()).error, FREE_CREDIT_REQUEST_REFUSALS.unconfirmed)
 })
 
 test('a cross-origin preflight gets no CORS allow header, and the city mounts the guard before CORS', async () => {
@@ -236,7 +269,11 @@ test('decision 212 records the request as a question to the founder and the narr
   for (const phrase of [
     'so #71 stands unchanged', 'This narrows #45 for the window\'s directory search box only',
     'validateWindowDirectorySearch in src/window-sharing.ts', 'source_key free-credit-request-<id>',
-    '3 per connection per UTC day', '90 days past handling', '#182 and #187', '#191', '#66',
+    '3 per connection per UTC day', '#182 and #187', '#191', '#66',
+    'a same-origin browser request', 'the existing app template removes the Android app button',
+    'pairing and gift-claim codes included', 'credited in the last 7 days for every resident',
+    "each counter covers one UTC day, and old hashes and counts are deleted the next time a submission reaches the private list's database check",
+    'A handled request older than 90 days is deleted on the next such database check, founder list read, or founder handling operation',
     '"For free  credits number 1 is good. Like the tool list"', '"All other suggestions sounded good"',
   ]) assert.ok(row.includes(phrase), phrase)
   assert.doesNotMatch(row, /advert|\bads?\b/iu)

@@ -9,6 +9,11 @@ import {
 } from '../../public-events.ts'
 import { containsMalformedPublicText } from '../../input.ts'
 import {
+  PRIVATE_CLAIM_TOKEN_RE,
+  PUBLIC_CREDENTIAL_PATTERN_SOURCE,
+  containsPrivateCredential,
+} from '../../credential-safety.ts'
+import {
   validateWindowArchiveQuery,
   validateWindowDirectorySearch,
   windowDetailShareState,
@@ -106,6 +111,7 @@ const PAGE_WINDOW_DIRECTORY_SEARCH_JS = pageWindowDirectorySearch.toString()
 const WINDOW_DIRECTORY_PLACE_SCOPE_IDS_JS = windowDirectoryPlaceScopeIds.toString()
 const PARSE_WINDOW_SLEEPER_PLACE_IDS_JS = parseWindowSleeperPlaceIds.toString()
 const CONTAINS_MALFORMED_PUBLIC_TEXT_JS = containsMalformedPublicText.toString()
+const CONTAINS_PRIVATE_CREDENTIAL_JS = containsPrivateCredential.toString()
 const VALIDATE_WINDOW_ARCHIVE_QUERY_JS = validateWindowArchiveQuery.toString()
 const VALIDATE_WINDOW_DIRECTORY_SEARCH_JS = validateWindowDirectorySearch.toString()
 const WINDOW_DETAIL_SHARE_STATE_JS = windowDetailShareState.toString()
@@ -232,6 +238,10 @@ export const PART_01_PRELUDE = `(() => {
   const parseWindowViewerOpenKeys = ${PARSE_WINDOW_VIEWER_OPEN_KEYS_JS}
   const { decodeNoteText, detectNoteLanguage } = (${CREATE_NOTE_DECODING_HELPERS_JS})()
   const containsMalformedPublicText = ${CONTAINS_MALFORMED_PUBLIC_TEXT_JS}
+  // The same credential rule as src/credential-safety.ts, under the same names.
+  const CREDENTIAL_LIKE_INPUT_RE = new RegExp(${JSON.stringify(PUBLIC_CREDENTIAL_PATTERN_SOURCE)}, 'i')
+  const PRIVATE_CLAIM_TOKEN_RE = ${String(PRIVATE_CLAIM_TOKEN_RE)}
+  const containsPrivateCredential = ${CONTAINS_PRIVATE_CREDENTIAL_JS}
   const validateWindowArchiveQuery = ${VALIDATE_WINDOW_ARCHIVE_QUERY_JS}
   const validateWindowDirectorySearch = ${VALIDATE_WINDOW_DIRECTORY_SEARCH_JS}
   const windowDetailShareState = ${WINDOW_DETAIL_SHARE_STATE_JS}

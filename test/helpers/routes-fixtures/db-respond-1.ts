@@ -54,6 +54,9 @@ import {
   roomPurposeIn,
 } from './state-tools.ts'
 
+// The fixture's clock for the founder's seven-day credited list.
+const FREE_CREDIT_FIXTURE_NOW = '2026-12-07T03:00:00.000Z'
+
 export function respondToDatabaseStage1(
   query: string,
   params: unknown[],
@@ -224,7 +227,7 @@ export function respondToDatabaseStage1(
   if (q.includes('/* free-credit:sweep */')) return []
   if (q.includes('/* free-credit:list */')) {
     const waiting = fixtureState.current.freeCreditRequests.filter(request => request.handled_at === null)
-    return [...waiting].sort((left, right) => right.id - left.id).map(request => ({
+    return [...waiting].sort((left, right) => right.id - left.id).slice(0, Number(params[0])).map(request => ({
       id: request.id,
       post_url: request.post_url,
       resident_id: request.resident_id,
@@ -232,6 +235,23 @@ export function respondToDatabaseStage1(
       created_at: request.created_at,
       waiting_count: waiting.length,
     }))
+  }
+  if (q.includes('/* free-credit:credited */')) {
+    const beforeId = params[1] === null ? null : Number(params[1])
+    return fixtureState.current.freeCreditRequests
+      .filter(request => request.outcome === 'credited' && request.handled_at !== null
+        && Date.parse(request.handled_at) >= Date.parse(FREE_CREDIT_FIXTURE_NOW) - Number(params[0]) * 86_400_000
+        && (beforeId === null || request.id < beforeId))
+      .sort((left, right) => right.id - left.id)
+      .slice(0, Number(params[2]))
+      .map(request => ({
+        id: request.id,
+        post_url: request.post_url,
+        resident_id: request.resident_id,
+        resident_handle: request.resident_handle,
+        created_at: request.created_at,
+        handled_at: request.handled_at,
+      }))
   }
   if (q.includes('/* free-credit:handle */')) {
     const id = Number(params[0])

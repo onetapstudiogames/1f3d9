@@ -69,7 +69,8 @@ export function mountFreeCreditRequestRoute(app: Hono, options: FreeCreditReques
     try {
       result = await options.submit(parsed.value, freeCreditAddressHash(c, options.environment))
     } catch {
-      return err(c, 503, FREE_CREDIT_REQUEST_REFUSALS.unavailable)
+      // The store may have saved it before failing, so never say nothing was saved here.
+      return err(c, 503, FREE_CREDIT_REQUEST_REFUSALS.unconfirmed)
     }
     const handle = parsed.value.residentHandle
     if (result.outcome === 'resident_not_found') return err(c, 404, freeCreditResidentNotFound(handle))

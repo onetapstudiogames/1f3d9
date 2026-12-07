@@ -47,6 +47,8 @@ export const WINDOW_HEADER_BUTTONS_CSS = `
 /* The sign's opening animation makes it a stacking context; lift it so the menu opens over the controls below. */
 .city-sign { position: relative; z-index: 3; }
 .window-more-links { position: relative; }
+/* When the row wraps, More links stays at the right edge, so its right-anchored menu opens on screen. */
+@media (min-width: 481px) { .window-more-links { margin-inline-start: auto; } }
 .window-more-links summary {
   padding: 8px 4px;
   color: #f5efe0;

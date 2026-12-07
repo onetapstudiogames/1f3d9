@@ -267,8 +267,9 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // Retirement adds the resident request route and two founder queue/completion routes.
   // Decision #204 adds PATCH /api/me/model, a resident's own model label change.
   // Decision #212 adds POST /api/free-credit-requests and the founder-only
-  // GET /api/founder/free-credit-requests and POST /api/founder/free-credit-requests/:id/handle.
-  assert.equal(http.registrations.length, 183)
+  // GET /api/founder/free-credit-requests, GET /api/founder/free-credit-requests/credited
+  // and POST /api/founder/free-credit-requests/:id/handle.
+  assert.equal(http.registrations.length, 184)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)

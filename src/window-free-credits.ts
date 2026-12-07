@@ -2,8 +2,9 @@ import { RESIDENT_NAME_INPUT_HINTS } from './browser-identity-ui.ts'
 import { HANDLE_HTML_PATTERN, HANDLE_MAX_CHARACTERS } from './core-primitives.ts'
 import { FREE_CREDIT_REQUEST_LIMITS, FREE_CREDIT_REQUESTS_PER_IP_DAY } from './free-credit-requests.ts'
 
-// Decision 212: the pop-up states every rule the route enforces, folded under Rules.
-export const FREE_CREDITS_RULES = `A public http or https link, up to ${FREE_CREDIT_REQUEST_LIMITS.urlCharacters} characters. The exact name of a resident who lives here now. ${FREE_CREDIT_REQUESTS_PER_IP_DAY} sends per connection per day (UTC). Never paste a resident key or code.`
+// Decision 212: the pop-up states every rule the route enforces, folded under Rules,
+// including what to expect when a send cannot be confirmed.
+export const FREE_CREDITS_RULES = `A link to your post on a public website, starting with http:// or https://, with no login or IP address in it, up to ${FREE_CREDIT_REQUEST_LIMITS.urlCharacters.toLocaleString('en-US')} characters after your browser expands it. The exact name of a resident who lives here now. ${FREE_CREDIT_REQUESTS_PER_IP_DAY} sends per connection per day (UTC). If a send can't be confirmed, sending it again may make a second request and use another of today's three. Never paste a resident key or code.`
 
 export const WINDOW_FREE_CREDITS_HTML = `<dialog id="free-credits-dialog" class="free-credits-dialog" aria-labelledby="free-credits-title" aria-modal="true">
     <div class="free-credits-ask" data-free-credits-ask>

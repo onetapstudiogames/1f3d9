@@ -12,6 +12,9 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - The window's header no longer shows the line about humans looking in, the free credit email line, the white totals strip or the search box's small print.
 - The buy page now points to the window's Free Credits! button for the weekly free credit instead of email.
 - The privacy page now describes the private list of free credit requests.
+- Free Credits! now names the exact problem with a link, says plainly when it could not confirm a send, and keeps a newer draft when an earlier reply comes late.
+- The window's search box never puts a pairing code or a gift-claim code in the address or sends it anywhere.
+- The window's More links menu now opens fully on screen at every width.
 
 ## 2026-11-30
 

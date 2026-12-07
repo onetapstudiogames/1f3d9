@@ -217,7 +217,15 @@ export function registerFounderOperationsTests(): void {
     const body = await response.json()
     assert.match(body.note, /pasted by a stranger; open it only as an untrusted link/u)
     assert.match(body.credit_steps, /POST \/api\/founder\/city-credit[\s\S]*free-credit-request-<id>/u)
+    // The issue body example parses once a real resident and request id are put in.
+    const example = (body.credit_steps as string).match(/\{"resident_handle"[^}]*\}/u)?.[0] ?? ''
+    assert.deepEqual(JSON.parse(example.replace('<handle>', 'tiny-lantern').replace('<id>', '12')), {
+      resident_handle: 'tiny-lantern', source_key: 'free-credit-request-12', reason: 'shared the city in public',
+    })
+    assert.match(body.weekly_check, /GET \/api\/founder\/free-credit-requests\/credited/u)
     assert.equal(body.waiting_count, 1)
+    assert.equal(body.omitted_count, 0)
+    assert.equal(body.more, 'every waiting request is shown')
     assert.deepEqual(body.requests, [{
       id: 12,
       post_url: 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/',
@@ -225,6 +233,76 @@ export function registerFounderOperationsTests(): void {
       submitted_at: '2026-12-07T01:00:00.000Z',
     }])
     assert.ok(sqlCalls().some(call => call.query?.includes('/* free-credit:sweep */')))
+  })
+
+  test('the free credit request list says how many waiting requests it leaves out past 200 and how to see them', async () => {
+    const waiting = (count: number) => Array.from({ length: count }, (_, index) => ({
+      id: index + 1,
+      post_url: `https://example.com/post/${index + 1}`,
+      resident_id: 7,
+      resident_handle: 'tiny-lantern',
+      created_at: '2026-12-07T01:00:00.000Z',
+      handled_at: null,
+      handled_by: null,
+      outcome: null,
+    }))
+    for (const [count, omitted, oldestShown] of [[200, 0, 1], [201, 1, 2]] as const) {
+      reset()
+      fixtureState.current = { ...fixtureState.current, freeCreditRequests: waiting(count) }
+      setActor(1, 'founder')
+      const body = await (await app.request('/api/founder/free-credit-requests', { headers: authHeaders() })).json()
+      assert.equal(body.waiting_count, count)
+      assert.equal(body.requests.length, 200)
+      assert.equal(body.requests.at(-1).id, oldestShown)
+      assert.equal(body.omitted_count, omitted)
+      assert.equal(body.more, omitted === 0
+        ? 'every waiting request is shown'
+        : '1 older waiting requests are not shown; this list holds the newest 200. Handle the requests shown, then repeat this GET to see older ones.')
+    }
+  })
+
+  test('the founder reads links credited in the last 7 days for every resident, a page at a time', async () => {
+    reset()
+    const shared = 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/'
+    const row = (id: number, residentId: number, handle: string, handledAt: string | null, outcome: 'credited' | 'declined' | null) => ({
+      id, post_url: shared, resident_id: residentId, resident_handle: handle, created_at: '2026-12-01T01:00:00.000Z',
+      handled_at: handledAt, handled_by: handledAt === null ? null : 1, outcome,
+    })
+    fixtureState.current = {
+      ...fixtureState.current,
+      freeCreditRequests: [
+        row(20, 7, 'tiny-lantern', '2026-12-06T01:00:00.000Z', 'credited'),
+        row(21, 8, 'other-resident', null, null),
+        row(15, 8, 'other-resident', '2026-12-05T01:00:00.000Z', 'declined'),
+        row(9, 7, 'tiny-lantern', '2026-11-20T01:00:00.000Z', 'credited'),
+      ],
+    }
+    const path = '/api/founder/free-credit-requests/credited'
+    assert.equal((await app.request(path)).status, 401)
+    assert.equal((await app.request(path, { headers: authHeaders() })).status, 403)
+    setActor(1, 'founder')
+    for (const bad of ['?before_id=0', '?before_id=x', '?before_id=3&before_id=4']) {
+      const refused = await app.request(`${path}${bad}`, { headers: authHeaders() })
+      assert.equal(refused.status, 400, bad)
+      // A repeat of the same refusal adds the city's repetition line after it.
+      assert.ok(((await refused.json()).error as string).startsWith('before_id must be one positive integer from next_before_id, or be omitted'), bad)
+    }
+    assert.equal((await app.request(`${path}?limit=5`, { headers: authHeaders() })).status, 400)
+    const response = await app.request(path, { headers: authHeaders() })
+    assert.equal(response.status, 200, await response.clone().text())
+    assert.match(response.headers.get('cache-control') ?? '', /no-store/iu)
+    const body = await response.json()
+    assert.match(body.note, /pasted by a stranger/u)
+    assert.equal(body.window_days, 7)
+    // The waiting request 21 names another resident; the founder sees the same link was credited to tiny-lantern.
+    assert.deepEqual(body.requests, [{
+      id: 20, post_url: shared, resident: { id: 7, handle: 'tiny-lantern' },
+      submitted_at: '2026-12-01T01:00:00.000Z', credited_at: '2026-12-06T01:00:00.000Z',
+    }])
+    assert.equal(body.next_before_id, null)
+    assert.equal(body.more, 'every request credited in the last 7 days is shown')
+    const older = await (await app.request(`${path}?before_id=20`, { headers: authHeaders() })).json()
+    assert.deepEqual(older.requests, [])
   })
 
   test('marking a free credit request handled needs the founder credit first and is retry-safe', async () => {

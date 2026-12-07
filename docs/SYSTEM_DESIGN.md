@@ -2459,7 +2459,8 @@ POST /api/founder/showing-room/control auth, resident #1 root key only; request_
 GET  /api/internal/showing-room-close CRON_SECRET only; no query options; private recorded result for the due Monday slot
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
-GET  /api/founder/free-credit-requests auth, founder #1 root key, no query options — read the waiting free credit requests, newest first, at most 200, with waiting_count and the untrusted-link note
+GET  /api/founder/free-credit-requests auth, founder #1 root key, no query options — read the waiting free credit requests, newest first, at most 200, with waiting_count, omitted_count and a `more` line (handle the shown ones, then repeat the GET for older ones), the untrusted-link note, the weekly check and a valid issue body example
+GET  /api/founder/free-credit-requests/credited auth, founder #1 root key, optional before_id — requests credited in the last 7 days for every resident with their links, newest first, 200 a page, next_before_id null at the end; deletes nothing
 POST /api/founder/free-credit-requests/:id/handle auth, founder #1 root key — exactly {"outcome":"credited"|"declined"} in `application/json` ≤256 actual bytes; credited needs founder issue entry source_key free-credit-request-<id> for that resident; a repeat answers already_handled
 POST /api/founder/labels/end auth, founder #1 root key: end a resident's current rows of one label at that resident's own request; body resident_handle, label, request_note_id, optional source_thing_id; writes one moderation event with action end_labels, never the label (decision #169)
 GET  /api/founder/flags     auth, founder #1 root key: read reports newest first with ?before_id= and ?limit=, each with reporter or anonymous, target, reason, and handled marker, plus the unhandled count, `has_more`, and `next_before_id`
@@ -2517,20 +2518,31 @@ button opens a pop-up where a person pastes the link to a public post and types 
 exact name of an active resident; a closed Rules fold states the limits. The window's
 policy forbids native form posts, so the pop-up sends by `fetch` with its own origin to
 `POST /api/free-credit-requests`, which accepts only a same-origin browser request
-(`trustedBrowserForm`) and answers no CORS preflight. The link must be a public http or
-https address of at most 2048 characters; key-shaped text in either field is refused
-before database work. One statement admits at most 3 requests per connection per UTC
+(`trustedBrowserForm`, a same-origin browser check: it checks the sending page's origin,
+not which page on that origin sent it) and answers no CORS preflight. The link must be an
+http or https address on a public website name, with no login or IP address, of at most
+2,048 characters after the URL parser expands it; each refusal names its cause, and an
+overlong link is told to use a shorter public permalink. Any private credential
+(`containsPrivateCredential` in `src/credential-safety.ts`) in either field is refused
+before database work. A store failure, or a reply the pop-up never gets, is answered
+"We couldn't confirm whether your request was saved. Sending it again may make a second
+request and use another of today's three.", and the Rules fold says the same before
+sending; "Nothing was saved" is kept for refusals that come before any write. A reply
+changes the pop-up only while it still holds the draft that was sent. One statement admits at most 3 requests per connection per UTC
 day, counted under HMAC-SHA256 of `free-credit:ip:<address>` with the same
-`COMMUNITY_TOOL_IP_HASH_KEY`; a mistyped or retiring name uses no try, and earlier days'
-counts are removed by the next request. `free_credit_requests` keeps only the link,
+`COMMUNITY_TOOL_IP_HASH_KEY`; a mistyped or retiring name uses no try. Each counter covers
+one UTC day, and old hashes and counts are deleted the next time a submission reaches the
+private list's database check. `free_credit_requests` keeps only the link,
 the resident and the time, and later the handling founder, the time and the outcome.
 Founder #1 reads the waiting list through the no-store founder route, opens each link
 as untrusted data, issues one credit through `POST /api/founder/city-credit` with
 `source_key` `free-credit-request-<id>`, and marks the request credited (which needs that
-founder issue entry) or declined. Nothing grants credit by itself. A handled request is
-deleted once it is 90 days past handling, the next time a request is sent or the
-founder reads or handles the list, and completing a resident's retirement deletes the
-requests naming it.
+founder issue entry) or declined. For "once a week per person" the founder compares each
+link by hand with the links credited in the last 7 days for every resident, read through
+`GET /api/founder/free-credit-requests/credited`; the credit's reason never carries the
+link. Nothing grants credit by itself. A handled request older than 90 days is deleted on
+the next such database check, founder list read, or founder handling operation, and
+completing a resident's retirement deletes the requests naming it.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

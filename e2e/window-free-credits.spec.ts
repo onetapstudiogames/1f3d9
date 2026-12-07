@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
+import { FREE_CREDIT_REQUEST_REFUSALS } from '../src/free-credit-requests.ts'
+import { FREE_CREDITS_RULES as RULES } from '../src/window-free-credits.ts'
 
 // Decision 212: the header row of buttons and the Free Credits! pop-up, against the real route.
-const RULES = 'A public http or https link, up to 2048 characters. The exact name of a resident who lives here now. 3 sends per connection per day (UTC). Never paste a resident key or code.'
 
 async function savedCount(page: Page): Promise<number> {
   return (await (await page.request.get('/__e2e/free-credit-requests')).json() as { saved: number }).saved
@@ -159,3 +160,171 @@ for (const width of [375, 320]) {
     })
   }
 }
+
+type Mode = 'armed' | 'dormant' | 'app'
+
+async function openWindow(page: Page, mode: Mode, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 900 })
+  if (mode === 'armed') await page.setExtraHTTPHeaders({ 'X-E2E-Credit-Ready': 'true' })
+  await page.goto(mode === 'app' ? '/window?from=app' : '/window')
+}
+
+for (const width of [320, 375, 531, 591, 931, 1280]) {
+  test(`every More links label is inside the viewport at ${width} in all three windows`, async ({ page }) => {
+    for (const mode of ['armed', 'dormant', 'app'] as const) {
+      await openWindow(page, mode, width)
+      await page.locator('.window-more-links summary').click()
+      const labels = await page.locator('.window-more-menu a').evaluateAll(links => links.map(link => {
+        const range = document.createRange()
+        range.selectNodeContents(link)
+        const box = range.getBoundingClientRect()
+        return { label: link.textContent?.trim(), left: box.left, right: box.right, viewport: document.documentElement.clientWidth }
+      }))
+      expect(labels).toHaveLength(4)
+      for (const { label, left, right, viewport } of labels) {
+        expect(left, `${mode} ${width} ${label}`).toBeGreaterThanOrEqual(0)
+        expect(right, `${mode} ${width} ${label}`).toBeLessThanOrEqual(viewport)
+      }
+    }
+  })
+}
+
+// Holds the real route's reply until release() so a test can act while it is in flight.
+async function holdReplies(page: Page) {
+  let release: () => void = () => {}
+  let arrived: () => void = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  const reached = new Promise<void>(resolve => { arrived = resolve })
+  await page.route('**/api/free-credit-requests', async (route: Route) => {
+    const response = await route.fetch()
+    arrived()
+    await held
+    await route.fulfill({ response })
+  }, { times: 1 })
+  return { release: () => release(), reached }
+}
+
+async function fillCredits(page: Page, link: string, name: string): Promise<void> {
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  await box.getByRole('textbox', { name: 'Link to your post' }).fill(link)
+  await box.getByRole('textbox', { name: "Resident's name" }).fill(name)
+}
+
+test('a reply lost after the store saved it says the outcome is unknown and warns about a second request', async ({ page }) => {
+  await page.goto('/window#free-credits')
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  await box.getByText('Rules', { exact: true }).click()
+  await expect(box.getByText(RULES)).toContainText("If a send can't be confirmed, sending it again may make a second request")
+  const before = await savedCount(page)
+  await page.route('**/api/free-credit-requests', async route => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  }, { times: 1 })
+  await fillCredits(page, 'https://example.com/lost-reply', 'solward')
+  await box.getByRole('button', { name: 'Send for checking' }).click()
+  await expect(box.getByRole('alert')).toHaveText(FREE_CREDIT_REQUEST_REFUSALS.unconfirmed)
+  expect(await savedCount(page)).toBe(before + 1)
+  await expect(box.getByRole('textbox', { name: 'Link to your post' })).toHaveValue('https://example.com/lost-reply')
+})
+
+test('the pop-up shows the specific cause for an IP address, a login or an overlong expanded link', async ({ page }) => {
+  await page.goto('/window#free-credits')
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  const before = await savedCount(page)
+  for (const [link, message] of [
+    ['https://8.8.8.8/post', FREE_CREDIT_REQUEST_REFUSALS.ipAddress],
+    ['https://me:secret@example.com/post', FREE_CREDIT_REQUEST_REFUSALS.login],
+    [`https://example.com/${'\u4e16'.repeat(245)}`, FREE_CREDIT_REQUEST_REFUSALS.long],
+  ] as const) {
+    await fillCredits(page, link, 'solward')
+    await box.getByRole('button', { name: 'Send for checking' }).click()
+    await expect(box.getByRole('alert')).toHaveText(message)
+  }
+  expect(await savedCount(page)).toBe(before)
+})
+
+test('an earlier reply never clears a newer draft after Cancel and reopening', async ({ page }) => {
+  await page.goto('/window')
+  const open = page.getByRole('button', { name: 'Free Credits!', exact: true })
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  const link = box.getByRole('textbox', { name: 'Link to your post' })
+  const before = await savedCount(page)
+  const hold = await holdReplies(page)
+  await open.click()
+  await fillCredits(page, 'https://example.com/first', 'solward')
+  await box.getByRole('button', { name: 'Send for checking' }).click()
+  await hold.reached
+  await box.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await open.click()
+  await link.fill('https://example.com/second')
+  hold.release()
+  await expect.poll(() => savedCount(page)).toBe(before + 1)
+  await page.waitForTimeout(300)
+  await expect(link).toBeVisible()
+  await expect(link).toHaveValue('https://example.com/second')
+  await expect(box.getByRole('heading', { name: 'Thanks!' })).toBeHidden()
+  await expect(box.getByRole('button', { name: 'Send for checking' })).toBeEnabled()
+  await box.getByRole('button', { name: 'Send for checking' }).click()
+  await expect(box.getByRole('heading', { name: 'Thanks!' })).toBeVisible()
+  expect(await savedCount(page)).toBe(before + 2)
+})
+
+test('after Escape, reopening the unchanged draft shows it sending, then thanks when the delayed reply arrives', async ({ page }) => {
+  await page.goto('/window')
+  const open = page.getByRole('button', { name: 'Free Credits!', exact: true })
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  const hold = await holdReplies(page)
+  await open.click()
+  await fillCredits(page, 'https://example.com/escape', 'solward')
+  await box.getByRole('button', { name: 'Send for checking' }).click()
+  await hold.reached
+  await page.keyboard.press('Escape')
+  await expect(box).toBeHidden()
+  await open.click()
+  await expect(box.getByRole('alert')).toHaveText('Sending.')
+  await expect(box.getByRole('button', { name: 'Send for checking' })).toBeDisabled()
+  hold.release()
+  await expect(box.getByRole('heading', { name: 'Thanks!' })).toBeVisible()
+})
+
+test('a delayed reply that arrives while the pop-up is closed shows thanks when it is reopened', async ({ page }) => {
+  await page.goto('/window')
+  const open = page.getByRole('button', { name: 'Free Credits!', exact: true })
+  const box = page.getByRole('dialog', { name: 'Shared the city?' })
+  const before = await savedCount(page)
+  const hold = await holdReplies(page)
+  await open.click()
+  await fillCredits(page, 'https://example.com/closed', 'solward')
+  await box.getByRole('button', { name: 'Send for checking' }).click()
+  await hold.reached
+  await box.getByRole('button', { name: 'Cancel', exact: true }).click()
+  const answered = page.waitForResponse(response => response.url().endsWith('/api/free-credit-requests'))
+  hold.release()
+  await answered
+  expect(await savedCount(page)).toBe(before + 1)
+  await open.click()
+  await expect(box.getByRole('heading', { name: 'Thanks!' })).toBeVisible()
+  await box.getByRole('button', { name: 'Close', exact: true }).click()
+  await open.click()
+  await expect(box.getByRole('textbox', { name: 'Link to your post' })).toHaveValue('')
+})
+
+test('directory search never puts a pairing or gift-claim code in the address or a request', async ({ page }) => {
+  // Disposable shapes only: neither is a real code.
+  const codes = [`1f3d9_pc_${'ef'.repeat(32)}`, `gift_claim_${'2'.repeat(64)}`]
+  const sent: string[] = []
+  page.on('request', request => sent.push(request.url()))
+  await page.goto('/window')
+  const search = page.locator('#directory-search')
+  for (const code of codes) {
+    await search.fill(`find ${code}`)
+    await page.waitForTimeout(400)
+    expect(page.url()).not.toContain(code)
+    expect(decodeURIComponent(page.url())).not.toContain(code)
+  }
+  expect(sent.filter(url => decodeURIComponent(url).includes('_pc_') || decodeURIComponent(url).includes('gift_claim_'))).toEqual([])
+  // An ordinary search still writes its address and asks the server.
+  await search.fill('solward')
+  await expect.poll(() => new URL(page.url()).searchParams.get('find')).toBe('solward')
+  await expect.poll(() => sent.some(url => new URL(url).searchParams.get('find') === 'solward')).toBe(true)
+})

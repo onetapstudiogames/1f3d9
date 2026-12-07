@@ -184,6 +184,7 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/index.ts GET /api/founder/community-tool-submissions': FOUNDER_TOOLS,
   'src/index.ts POST /api/founder/community-tool-submissions/:id/review': FOUNDER_TOOLS,
   'src/index.ts GET /api/founder/free-credit-requests': 'none: a free credit request names a post link and a resident, no thing',
+  'src/index.ts GET /api/founder/free-credit-requests/credited': 'none: a free credit request names a post link and a resident, no thing',
   'src/index.ts POST /api/founder/free-credit-requests/:id/handle': 'none: a free credit request names a post link and a resident, no thing',
   'src/index.ts GET /api/founder/flags':
     'exempt: the founder flag queue names each report target by type and id with the reporter reason; the founder reads the thing itself',

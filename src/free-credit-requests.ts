@@ -1,7 +1,7 @@
-import { containsBearerSecret, positiveId } from './input.ts'
+import { positiveId } from './input.ts'
 import { HANDLE_RE } from './core-primitives.ts'
-import { PRIVATE_CLAIM_TOKEN_RE } from './credential-safety.ts'
-import { publicHostname } from './community-tool-submissions.ts'
+import { containsPrivateCredential } from './credential-safety.ts'
+import { hostnameProblem } from './community-tool-submissions.ts'
 
 // Decision 212: the window's Free Credits! pop-up asks founder resident #1 for one
 // free fee credit. Nothing here grants credit; the founder checks each link by hand.
@@ -12,16 +12,28 @@ export const FREE_CREDIT_REQUEST_LIMITS = Object.freeze({
   handleBodyBytes: 256,
 })
 export const FREE_CREDIT_REQUEST_RETENTION_DAYS = 90
+/** The founder's weekly check reads the links credited in this many past days. */
+export const FREE_CREDIT_REQUEST_RECENT_DAYS = 7
+export const FREE_CREDIT_REQUEST_LIST_LIMIT = 200
+const URL_CHARACTERS_TEXT = FREE_CREDIT_REQUEST_LIMITS.urlCharacters.toLocaleString('en-US')
+
+/** Said before sending, and again whenever a send's outcome is unknown. */
+export const FREE_CREDIT_REQUEST_UNCONFIRMED =
+  "We couldn't confirm whether your request was saved. Sending it again may make a second request and use another of today's three."
 
 export const FREE_CREDIT_REQUEST_REFUSALS = Object.freeze({
   origin: 'This request did not come from the city window, so nothing was saved. Open 1f3d9.com/window and try again.',
   shape: `Send one JSON object with exactly post_url and resident_handle, up to ${FREE_CREDIT_REQUEST_LIMITS.bodyBytes} bytes.`,
-  link: `Paste the full link to your public post, starting with https:// or http://, up to ${FREE_CREDIT_REQUEST_LIMITS.urlCharacters} characters.`,
+  link: 'Paste the full link to your public post, starting with https:// or http://, with no spaces.',
+  login: 'That link has a login name or password in it. Paste the plain link to your public post.',
+  long: `That link is over ${URL_CHARACTERS_TEXT} characters once your browser expands it. Use a shorter public permalink to your post.`,
+  ipAddress: 'That link uses an IP address, not a website name. Paste the link to your public post on its website.',
   host: 'That link does not go to a public website. Paste the link to your public post.',
   secret: 'That looks like a resident key or private code, so nothing was saved. Never paste one anywhere. If it is a resident key, replace it now; if it is a recovery code, make a new set.',
   handle: "Type the resident's name exactly as the window shows it: 3 to 32 lowercase letters, numbers and dashes.",
   limited: `This connection already sent ${FREE_CREDIT_REQUESTS_PER_IP_DAY} requests today (UTC). Nothing was saved. Try again after midnight UTC.`,
   unavailable: 'Free credit requests are not available right now. Nothing was saved. Try again later.',
+  unconfirmed: FREE_CREDIT_REQUEST_UNCONFIRMED,
 })
 
 export function freeCreditResidentNotFound(handle: string): string {
@@ -59,7 +71,17 @@ export type ListedFreeCreditRequest = Readonly<{
 
 export type FreeCreditRequestList = Readonly<{
   waitingCount: number
+  /** Waiting requests older than the newest FREE_CREDIT_REQUEST_LIST_LIMIT, not in this answer. */
+  omittedCount: number
   requests: readonly ListedFreeCreditRequest[]
+}>
+
+export type CreditedFreeCreditRequest = Readonly<ListedFreeCreditRequest & { credited_at: string }>
+
+export type CreditedFreeCreditRequestPage = Readonly<{
+  requests: readonly CreditedFreeCreditRequest[]
+  /** Pass as before_id to read the next older page; null when this page reaches the end. */
+  nextBeforeId: number | null
 }>
 
 export type FreeCreditRequestOutcome = 'credited' | 'declined'
@@ -78,23 +100,30 @@ function refusal(message: string): FreeCreditRequestParseResult {
   return Object.freeze({ ok: false, message })
 }
 
-function postLink(raw: string): string | null | 'host' {
+type PostLink = Readonly<{ ok: true; href: string }> | Readonly<{ ok: false; message: string }>
+
+function postLink(raw: string): PostLink {
+  const refused = (message: string): PostLink => Object.freeze({ ok: false, message })
   const candidate = raw.trim()
-  if (LINK_SPACE_OR_CONTROL.test(candidate) || !/^https?:\/\//iu.test(candidate)) return null
+  if (LINK_SPACE_OR_CONTROL.test(candidate) || !/^https?:\/\//iu.test(candidate)) {
+    return refused(FREE_CREDIT_REQUEST_REFUSALS.link)
+  }
   let parsed: URL
   try {
     parsed = new URL(candidate)
   } catch {
-    return null
+    return refused(FREE_CREDIT_REQUEST_REFUSALS.link)
   }
-  if (
-    (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
-    || !parsed.hostname
-    || parsed.username
-    || parsed.password
-    || parsed.href.length > FREE_CREDIT_REQUEST_LIMITS.urlCharacters
-  ) return null
-  return publicHostname(parsed.hostname) ? parsed.href : 'host'
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.hostname) {
+    return refused(FREE_CREDIT_REQUEST_REFUSALS.link)
+  }
+  if (parsed.username || parsed.password) return refused(FREE_CREDIT_REQUEST_REFUSALS.login)
+  const problem = hostnameProblem(parsed.hostname)
+  if (problem === 'ip_address') return refused(FREE_CREDIT_REQUEST_REFUSALS.ipAddress)
+  if (problem === 'not_public') return refused(FREE_CREDIT_REQUEST_REFUSALS.host)
+  // Measured after the URL parser expands it (for example, percent-encoding a non-ASCII path).
+  if (parsed.href.length > FREE_CREDIT_REQUEST_LIMITS.urlCharacters) return refused(FREE_CREDIT_REQUEST_REFUSALS.long)
+  return Object.freeze({ ok: true, href: parsed.href })
 }
 
 /** The body is the parsed JSON value of POST /api/free-credit-requests. */
@@ -108,15 +137,14 @@ export function parseFreeCreditRequest(body: unknown): FreeCreditRequestParseRes
   ) return refusal(FREE_CREDIT_REQUEST_REFUSALS.shape)
   const rawLink = input.post_url as string
   const rawHandle = input.resident_handle as string
-  if ([rawLink, rawHandle].some(value => containsBearerSecret(value) || PRIVATE_CLAIM_TOKEN_RE.test(value))) {
+  if ([rawLink, rawHandle].some(containsPrivateCredential)) {
     return refusal(FREE_CREDIT_REQUEST_REFUSALS.secret)
   }
   const link = postLink(rawLink)
-  if (link === 'host') return refusal(FREE_CREDIT_REQUEST_REFUSALS.host)
-  if (link === null) return refusal(FREE_CREDIT_REQUEST_REFUSALS.link)
+  if (!link.ok) return refusal(link.message)
   const residentHandle = rawHandle.trim()
   if (!HANDLE_RE.test(residentHandle)) return refusal(FREE_CREDIT_REQUEST_REFUSALS.handle)
-  return Object.freeze({ ok: true, value: Object.freeze({ postUrl: link, residentHandle }) })
+  return Object.freeze({ ok: true, value: Object.freeze({ postUrl: link.href, residentHandle }) })
 }
 
 const SUBMIT_SQL = `
@@ -198,7 +226,7 @@ function listedRequest(row: Readonly<Record<string, unknown>>): ListedFreeCredit
   })
 }
 
-/** Founder resident #1's list: waiting requests only, newest first, at most 200. */
+/** Founder resident #1's list: waiting requests only, newest first, at most 200, with the count left out. */
 export async function readFreeCreditRequestList(query: FreeCreditRequestQuery): Promise<FreeCreditRequestList> {
   await sweepHandledFreeCreditRequests(query)
   const rows = await query(`
@@ -210,13 +238,49 @@ export async function readFreeCreditRequestList(query: FreeCreditRequestQuery): 
     JOIN residents resident ON resident.id = request.resident_id
     WHERE request.handled_at IS NULL
     ORDER BY request.id DESC
-    LIMIT 200
-  `, [])
+    LIMIT $1::integer
+  `, [FREE_CREDIT_REQUEST_LIST_LIMIT])
   const waitingCount = rows.length === 0 ? 0 : Number(rows[0]?.waiting_count)
   if (!Number.isSafeInteger(waitingCount) || waitingCount < rows.length) {
     throw new Error('free credit request waiting count is unavailable')
   }
-  return Object.freeze({ waitingCount, requests: Object.freeze(rows.map(listedRequest)) })
+  return Object.freeze({
+    waitingCount,
+    omittedCount: waitingCount - rows.length,
+    requests: Object.freeze(rows.map(listedRequest)),
+  })
+}
+
+/**
+ * The founder's weekly check: requests credited in the last FREE_CREDIT_REQUEST_RECENT_DAYS days,
+ * for every resident, newest request first, 200 a page. It deletes nothing.
+ */
+export async function readCreditedFreeCreditRequests(
+  query: FreeCreditRequestQuery,
+  beforeId: number | null,
+): Promise<CreditedFreeCreditRequestPage> {
+  if (beforeId !== null && positiveId(beforeId) === null) throw new TypeError('free credit request before_id is invalid')
+  const rows = await query(`
+    /* free-credit:credited */
+    SELECT request.id, request.post_url, request.resident_id,
+      resident.handle AS resident_handle, request.created_at, request.handled_at
+    FROM free_credit_requests request
+    JOIN residents resident ON resident.id = request.resident_id
+    WHERE request.outcome = 'credited'
+      AND request.handled_at >= clock_timestamp() - make_interval(days => $1::integer)
+      AND ($2::bigint IS NULL OR request.id < $2::bigint)
+    ORDER BY request.id DESC
+    LIMIT $3::integer
+  `, [FREE_CREDIT_REQUEST_RECENT_DAYS, beforeId, FREE_CREDIT_REQUEST_LIST_LIMIT + 1])
+  const page = rows.slice(0, FREE_CREDIT_REQUEST_LIST_LIMIT).map(row => {
+    const creditedAt = listTimestamp(row.handled_at)
+    if (creditedAt === null) throw new Error('invalid credited free credit request row')
+    return Object.freeze({ ...listedRequest(row), credited_at: creditedAt })
+  })
+  return Object.freeze({
+    requests: Object.freeze(page),
+    nextBeforeId: rows.length > FREE_CREDIT_REQUEST_LIST_LIMIT ? page.at(-1)!.id : null,
+  })
 }
 
 /** Credited needs the founder's own issue entry with source_key free-credit-request-<id> for that resident. */

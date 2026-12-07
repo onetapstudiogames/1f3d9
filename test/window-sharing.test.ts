@@ -7,6 +7,8 @@ import {
   parseWindowShareRequest,
   renderWindowShareDocument,
   shareDescriptionExcerpt,
+  validateWindowArchiveQuery,
+  validateWindowDirectorySearch,
   windowDetailShareState,
   windowShareMetadataOrigin,
   windowSharePath,
@@ -481,4 +483,26 @@ test('app entry is accepted on window paths and stripped from shared paths', () 
     assert.ok(sharedPath)
     assert.doesNotMatch(sharedPath, /from=/u)
   }
+})
+
+test('directory search and Archive questions refuse every private credential before a URL or a lookup', () => {
+  // Disposable shapes only: none of these is a real key or code.
+  for (const code of [
+    `1f3d9_sk_${'ab'.repeat(24)}`,
+    `1f3d9_at_${'cd'.repeat(32)}`,
+    `1f3d9_pc_${'ef'.repeat(32)}`,
+    `1f3d9_rc_${'01'.repeat(32)}`,
+    `gift_claim_${'2'.repeat(64)}`,
+  ]) {
+    const typed = `find ${code}`
+    assert.deepEqual(validateWindowDirectorySearch(typed), { ok: false, reason: 'credential' }, code)
+    assert.deepEqual(validateWindowArchiveQuery(typed, 'words'), { ok: false, reason: 'credential' }, code)
+    assert.equal(windowSharePath({ ...BASE_STATE, directorySearch: typed }), null, code)
+    assert.equal(parseWindowShareRequest('/window/map', `?find=${encodeURIComponent(typed)}`), null, code)
+  }
+  // The browser bundle carries the same rule under the same names.
+  const prelude = readFileSync(new URL('../src/window-client/program/01-prelude.ts', import.meta.url), 'utf8')
+  assert.match(prelude, /const CREDENTIAL_LIKE_INPUT_RE = new RegExp\(\$\{JSON\.stringify\(PUBLIC_CREDENTIAL_PATTERN_SOURCE\)\}, 'i'\)/u)
+  assert.match(prelude, /const PRIVATE_CLAIM_TOKEN_RE = \$\{String\(PRIVATE_CLAIM_TOKEN_RE\)\}/u)
+  assert.match(prelude, /const containsPrivateCredential = \$\{CONTAINS_PRIVATE_CREDENTIAL_JS\}/u)
 })

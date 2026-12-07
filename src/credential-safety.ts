@@ -72,8 +72,17 @@ export function containsPublicCredential(value: unknown): boolean {
   return typeof value === 'string' && CREDENTIAL_LIKE_INPUT_RE.test(value)
 }
 
+/**
+ * Any resident key, OAuth or pairing code, recovery code, or private gift-claim code.
+ * The window client embeds this function with the two patterns above under the same
+ * names (src/window-client/program/01-prelude.ts), so the browser applies this rule.
+ */
+export function containsPrivateCredential(value: string): boolean {
+  return CREDENTIAL_LIKE_INPUT_RE.test(value) || PRIVATE_CLAIM_TOKEN_RE.test(value)
+}
+
 export function residentTextSafeForBroadcast(value: string): boolean {
-  return !CREDENTIAL_LIKE_INPUT_RE.test(value) && !PRIVATE_CLAIM_TOKEN_RE.test(value)
+  return !containsPrivateCredential(value)
 }
 
 export const containsCredentialLikeInput = containsPublicCredential

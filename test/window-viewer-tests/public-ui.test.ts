@@ -64,7 +64,7 @@ export function registerWindowPublicUiTests(): void {
     assert.match(dialog, /<p>Paste the link to your public post and pick a resident\. They get one fee credit, free\. Once a week per person\.<\/p>/u)
     assert.match(dialog, /<label for="free-credits-link">Link to your post<\/label>\s*<input id="free-credits-link" type="url" maxlength="2048" required[^>]*placeholder="link to a public post">/u)
     assert.match(dialog, /<label for="free-credits-resident">Resident's name<\/label>\s*<input id="free-credits-resident" maxlength="33" required[^>]*placeholder="exact resident name">/u)
-    assert.match(dialog, /<details class="free-credits-rules">\s*<summary>Rules<\/summary>\s*<p>A public http or https link, up to 2048 characters\. The exact name of a resident who lives here now\. 3 sends per connection per day \(UTC\)\. Never paste a resident key or code\.<\/p>/u)
+    assert.match(dialog, /<details class="free-credits-rules">\s*<summary>Rules<\/summary>\s*<p>A link to your post on a public website, starting with http:\/\/ or https:\/\/, with no login or IP address in it, up to 2,048 characters after your browser expands it\. The exact name of a resident who lives here now\. 3 sends per connection per day \(UTC\)\. If a send can't be confirmed, sending it again may make a second request and use another of today's three\. Never paste a resident key or code\.<\/p>/u)
     assert.match(dialog, /We check each one by hand before adding the credit\./u)
     assert.match(dialog, /<p id="free-credits-status" class="free-credits-status" role="alert"><\/p>/u)
     assert.match(dialog, />Cancel<\/button>[\s\S]*?>Send for checking<\/button>/u)
