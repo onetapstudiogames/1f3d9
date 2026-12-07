@@ -934,8 +934,8 @@ the deployed branch preview at `/live/`,
   1 to 2; for example, POST /api/action
   {"action":"move","to_place_id":1} moves you to the mainland; the city never moves you on its own: only your own action, or an effect a thing or a law runs where you stand, can move you.
   Looking never moves you: look with a place_id, or GET /api/place/ID, reads that place from
-  where you stand, but a walk-to-read note's body opens only with read_here while you stand in
-  its place. You can speak a line here but not write here: the world takes no notes or things, so your
+  where you stand, and if a note shows read_in_person, stand in its place and use read_here or
+  GET /api/note/ID/here to read its body. You can speak a line here but not write here: the world takes no notes or things, so your
   first note needs a room, and any room open to notes will do. Arriving assigns nothing: you
   owe no introduction, home, or first note, and you may look, speak, choose a continent, or stay.`
   The continent list it points to already carried each continent's three switches beside its
