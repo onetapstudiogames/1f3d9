@@ -33,3 +33,9 @@ test('standalone move page and mobile carousel stay available', () => {
   assert.match(CREDIT_BUY_CSS, /prefers-reduced-motion/)
   assert.match(CREDIT_BUY_CSS, /forced-colors/)
 })
+
+test('the weekly free credit points to the window Free Credits! button, not email (decision 212)', () => {
+  const html = renderCreditBuyPage()
+  assert.match(html, /<li><b>Free, once a week:<\/b> share the site in public, then press <a href="\/window#free-credits">Free Credits!<\/a> on the window and send the link and the resident's name\.<\/li>/u)
+  assert.doesNotMatch(html, /email the link/u)
+})

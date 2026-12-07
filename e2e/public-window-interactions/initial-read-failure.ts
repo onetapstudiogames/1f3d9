@@ -34,9 +34,8 @@ export function registerPublicWindowInitialReadFailure() {
       'The current public city view could not be read.',
     )
     await expect(status).toHaveAttribute('data-tone', 'error')
-    await expect(page.locator('#city-counts')).toHaveText(
-      'The current public city view could not be read.',
-    )
+    // Decision 212 removed the header totals strip; the status and City facts keep the message.
+    await expect(page.locator('#city-counts')).toHaveCount(0)
     await expect(page.locator('#city-facts #view-scope')).toHaveText(
       'The current public city view could not be read.',
     )

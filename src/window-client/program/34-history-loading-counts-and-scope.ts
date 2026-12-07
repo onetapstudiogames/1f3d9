@@ -175,13 +175,6 @@ export const PART_34_HISTORY_LOADING_COUNTS_AND_SCOPE = `  async function loadHi
     })
   }
 
-  function renderCounts(snapshot) {
-    if (!nodes.counts) return
-    nodes.counts.textContent = String(snapshot.totals.places) + ' places · ' +
-      String(snapshot.totals.residents) + ' residents · ' + String(snapshot.totals.things) +
-      ' things · ' + String(snapshot.totals.conversations) + ' notes · public and read only'
-  }
-
   function activeFilteredScopeKeys(snapshot) {
     const keys = new Set()
     if (state.view === 'things') keys.add('things')

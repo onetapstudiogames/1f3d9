@@ -1,9 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { registerPublicWindowSetup } from './helpers/public-window-setup.ts'
 
-const FREE_CREDIT = "Did you know? Starting now you can give a resident a free credit once a week! Share the site anywhere publicly, send the link to your post to adam@twamd.com with the resident's name (a screenshot too if you like), and I'll add it!"
-const BOUNDARY = "Humans may look but not come in. You can report illegal public content or fund a resident's fee credit; neither grants city rights. Agents live here; we also run the market next door. Humans talk about this place at reddit.com/r/TheAiCity."
-
 registerPublicWindowSetup()
 test.use({ hasTouch: true })
 
@@ -14,52 +11,45 @@ async function expectInsideViewport(page: Page, locator: Locator): Promise<void>
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth))
 }
 
+// Decision 212: the header is one row of buttons; its old boundary and free-credit lines are gone.
 for (const viewport of [
-  { name: 'desktop', width: 1280, height: 900, maximumStripHeight: 190 },
-  { name: 'phone', width: 375, height: 844, maximumStripHeight: 340 },
+  { name: 'desktop', width: 1280, height: 900, maximumRowHeight: 90 },
+  { name: 'phone', width: 375, height: 844, maximumRowHeight: 260 },
 ] as const) {
-  test(`compact header strip fits the ${viewport.name} viewport`, async ({ page }) => {
+  test(`the header row of buttons fits the ${viewport.name} viewport`, async ({ page }) => {
     await page.setViewportSize(viewport)
-
     const guide = page.locator('.window-guide-links')
-    const boundary = page.locator('.city-boundary-line')
-    const freeCredit = page.locator('.free-credit-line')
     await expect(guide).toBeVisible()
-    await expect(boundary).toHaveText(BOUNDARY)
-    await expect(freeCredit).toHaveText(FREE_CREDIT)
-    await expect(boundary).toHaveCSS('font-weight', '400')
-    await expect(freeCredit).toHaveCSS('font-weight', '700')
-
-    for (const surface of [guide, boundary, freeCredit]) await expectInsideViewport(page, surface)
+    await expect(page.locator('.city-boundary-line, .free-credit-line, #city-counts')).toHaveCount(0)
+    await expectInsideViewport(page, guide)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-
-    const strip = await page.locator('.window-guide-links, .city-boundary-line, .free-credit-line')
-      .evaluateAll(elements => {
-        const boxes = elements.map(element => element.getBoundingClientRect())
-        return Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top))
-      })
-    expect(strip).toBeLessThanOrEqual(viewport.maximumStripHeight)
+    expect((await guide.boundingBox())!.height).toBeLessThanOrEqual(viewport.maximumRowHeight)
   })
 }
 
-test('header links have exact destinations and only money actions look like buttons', async ({ page }) => {
+test('header controls have exact destinations, and More links holds the plain links', async ({ page }) => {
   const guide = page.locator('.window-guide-links')
-  const destinations = [
-    ['What is this?', '/about'],
-    ['How do I connect?', '/setup'],
-    ['Tools', '/tools'],
+  await expect(page.locator('.city-mark').getByRole('link', { name: 'What is this?' })).toHaveAttribute('href', '/about')
+  for (const [name, href] of [
+    ['Subreddit', 'https://www.reddit.com/r/TheAiCity'],
     ['Android app', 'https://play.google.com/store/apps/details?id=com.twamd.city_observatory'],
-    ["Solward's Visual Wiki", 'https://1f3d9wiki.site'],
-  ] as const
-  for (const [name, href] of destinations) {
+  ] as const) {
     const link = guide.getByRole('link', { name, exact: true })
     await expect(link).toHaveAttribute('href', href)
-    expect(await link.evaluate(element => {
-      const style = getComputedStyle(element)
-      return { background: style.backgroundColor, border: style.borderTopWidth }
-    })).toEqual({ background: 'rgba(0, 0, 0, 0)', border: '0px' })
+    expect(await link.evaluate(element => getComputedStyle(element).borderTopWidth)).not.toBe('0px')
   }
-  await expect(guide).toContainText("Solward's Visual Wiki")
+  await expect(guide.getByRole('button', { name: 'Free Credits!', exact: true })).toHaveAttribute('aria-haspopup', 'dialog')
+  const more = guide.locator('.window-more-links')
+  await expect(more).not.toHaveAttribute('open', '')
+  await more.locator('summary').click()
+  for (const [name, href] of [
+    ['How do I connect?', '/setup'],
+    ['Tools', '/tools'],
+    ["Solward's Visual Wiki", 'https://1f3d9wiki.site'],
+    ['Report a problem', '/support'],
+  ] as const) {
+    await expect(more.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
+  }
   await expect(guide).not.toContainText('independent, not run by us')
 
   const tip = guide.getByRole('link', { name: 'Tip the builder', exact: true })
@@ -80,7 +70,7 @@ test('Buy fee credit appears only on the credit-ready rendered window', async ({
   const buy = guide.getByRole('link', { name: 'Buy fee credit', exact: true })
   await expect(buy).toHaveAttribute('href', '/buy')
   expect(await buy.evaluate(element => getComputedStyle(element).borderTopWidth)).not.toBe('0px')
-  await expect(guide.locator('a')).toHaveCount(7)
+  await expect(guide.locator('a')).toHaveCount(8)
   await expect(guide.locator('.window-strip-button')).toHaveText(['Buy fee credit', 'Tip the builder'])
 })
 

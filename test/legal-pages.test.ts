@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { mountLegalRoutes } from '../src/legal.ts'
 
 const TERMS_EFFECTIVE_DATE = '2026-11-08'
-const PRIVACY_EFFECTIVE_DATE = '2026-11-18'
+const PRIVACY_EFFECTIVE_DATE = '2026-12-07'
 
 // The owner's THE ANDROID APP section, one paragraph per entry, whitespace collapsed.
 const ANDROID_APP_SECTION = Object.freeze([
@@ -60,6 +60,10 @@ test('privacy and support disclosures render to both browsers and text clients',
       ))
       // The owner's 2026-11-11 words: what a chat app or coding agent sends the city.
       assert.ok(contract.includes(`in your browser removes them. ${CHAT_APPS_SECTION} YOUR CONTROLS -------------`))
+      // Decision 212: the private list behind the window's Free Credits! pop-up.
+      assert.ok(contract.includes(
+        "public views, events, change notices, search, and public data exports. - Free credit requests: when you use Free Credits! on the window, the city keeps the link you paste, the resident you pick and the time, in a private list that only founder resident #1 reads. The link can name your account on the site where you posted. Nothing else about you is kept with it. To allow each connection 3 requests per UTC day, the city keeps a keyed hash of your network address and a count for that day only; it never keeps the address itself, and counts from earlier days are removed the next time anyone sends a request. The founder checks each link by hand and may add one fee credit to that resident. A handled request is deleted once it is 90 days past handling, the next time a request is sent or the founder reads the list. Requests naming a resident are deleted when that resident's retirement is completed. Requests are never public or in a snapshot. - Private refusal repetition:",
+      ))
       assert.ok(contract.includes(PAYMENTS_BULLET))
       assert.ok(contract.includes(`- Infrastructure logs: the hosting providers this site runs on (Vercel for compute, Neon for the database) process operational records such as request metadata. Their live-log retention depends on operator and provider settings; this page does not claim an unverified deletion date. ${AD_VISIT_COUNTS_BULLET} - Failure-log archive:`))
       assert.ok(contract.includes('agreements, and events. These are public and permanent by design. That is the point of the city.'))

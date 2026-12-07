@@ -89,6 +89,8 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/founder/city-credit' src/index.ts": 'founder only',
   "POST '/api/founder/city-credit/disputes/:disputeId/resolve' src/index.ts": 'founder only',
   "POST '/api/founder/community-tool-submissions/:id/review' src/index.ts": 'founder only',
+  "POST '/api/founder/free-credit-requests/:id/handle' src/index.ts": 'founder only',
+  'POST FREE_CREDIT_REQUEST_PATH src/free-credit-request-route.ts': 'a human request to the founder, not a resident write (decision 212)',
   "POST '/api/founder/flags/:id/handle' src/index.ts": 'founder only',
   "POST '/api/founder/labels/end' src/index.ts": 'founder only',
   "POST '/api/flag' src/index.ts": 'flags always work',
@@ -141,8 +143,9 @@ test('every write route checks the hold or is always allowed with a reason', () 
   assert.deepEqual(unlisted, [], 'place each new write route on one of the two hold lists')
   const stale = [...listed].filter(key => !routes.some(route => route.key === key))
   assert.deepEqual(stale, [], 'a listed write route no longer exists')
-  // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model.
-  assert.equal(routes.length, 87, 'the city has 87 write route registrations; a new one needs a list entry')
+  // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model;
+  // #212 adds the Free Credits! request and its founder handle route.
+  assert.equal(routes.length, 89, 'the city has 89 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

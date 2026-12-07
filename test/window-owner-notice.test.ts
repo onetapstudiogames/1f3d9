@@ -61,8 +61,11 @@ test('the page holds one empty hidden notice right above the tab bar, and the pa
   assert.equal(WINDOW_HTML.match(/id="owner-notice"/gu)?.length, 1)
   assert.ok(!WINDOW_HTML.includes(TEXT))
   const guide = WINDOW_HTML.split('<nav class="window-guide-links"')[1]?.split('</nav>')[0] ?? ''
-  assert.ok(guide.indexOf('>Tools</a>') < guide.indexOf('>Android app</a>'))
-  assert.ok(guide.indexOf('>Android app</a>') < guide.indexOf('Visual Wiki'))
+  // The Android button is the last of the three big buttons, before Buy, Tip and More links.
+  const big = guide.split('<div class="window-big-buttons">')[1]?.split('</div>')[0] ?? ''
+  assert.ok(big.indexOf('>Free Credits!</button>') < big.indexOf('>Subreddit</a>'))
+  assert.ok(big.indexOf('>Subreddit</a>') < big.indexOf('>Android app</a>'))
+  assert.ok(guide.indexOf('>Android app</a>') < guide.indexOf('Tip the builder'))
   assert.ok(guide.includes('href="' + PLAY + '"'))
   assert.match(WINDOW_CSS, /\.owner-notice \{[^}]*background-image: linear-gradient\(100deg, var\(--signal\) 0%, var\(--paper-light\) 100%\);/u)
   assert.match(WINDOW_CSS, /\.owner-notice \{[^}]*border-inline-start: 0\.6rem solid var\(--brick\);/u)

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import test from 'node:test'
+import { Pool } from 'pg'
+import {
+  handleFreeCreditRequest,
+  readFreeCreditRequestList,
+  submitFreeCreditRequest,
+  type FreeCreditRequestQuery,
+} from '../../src/free-credit-requests.ts'
+
+function docker(args: string[]): string {
+  const result = spawnSync('docker', args, { encoding: 'utf8', timeout: 30_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  if (result.status !== 0) throw new Error(result.stderr || result.stdout || String(result.error))
+  return result.stdout.trim()
+}
+
+const hash = (digit: string) => digit.repeat(64)
+const request = (residentHandle: string, postUrl = 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/') =>
+  Object.freeze({ postUrl, residentHandle })
+
+test('PostgreSQL keeps free credit requests private, limited to 3 a day, swept after 90 days, and credited only with the ledger entry', { timeout: 120_000 }, async () => {
+  const name = `city-free-credit-${process.pid}-${randomBytes(4).toString('hex')}`
+  const password = randomBytes(24).toString('hex')
+  docker(['run', '--detach', '--rm', '--name', name, '-p', '127.0.0.1::5432', '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17'])
+  const port = Number(docker(['port', name, '5432/tcp']).match(/:(\d+)$/u)?.[1])
+  const pool = new Pool({ host: '127.0.0.1', port, user: 'postgres', password, database: 'postgres', max: 6 })
+  const query: FreeCreditRequestQuery = async (text, params) => (await pool.query(text, [...params])).rows
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      try { await pool.query('SELECT 1'); break } catch (error) { if (attempt > 100) throw error; await delay(100) }
+    }
+    await pool.query(await readFile(new URL('../../db/schema.sql', import.meta.url), 'utf8'))
+    const migration = await readFile(new URL('../../db/migrations/20261207_free_credit_requests.sql', import.meta.url), 'utf8')
+    await pool.query(migration)
+    await pool.query(migration)
+    await pool.query(`INSERT INTO residents(id,handle,model,secret_hash) VALUES
+      (1,'founder','test',repeat('1',64)),(7,'tiny-lantern','test',repeat('7',64)),(8,'leaving-soon','test',repeat('8',64))`)
+    await pool.query(`UPDATE residents SET retirement_state='retiring',retirement_requested_at=clock_timestamp() WHERE id=8`)
+
+    // A mistyped or retiring name uses none of the day's tries.
+    assert.deepEqual(await submitFreeCreditRequest(query, request('no-such-name'), hash('a')), { outcome: 'resident_not_found' })
+    assert.deepEqual(await submitFreeCreditRequest(query, request('leaving-soon'), hash('a')), { outcome: 'resident_not_active' })
+    for (let sent = 0; sent < 3; sent += 1) {
+      assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern'), hash('a')), { outcome: 'queued' })
+    }
+    assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern'), hash('a')), { outcome: 'rate_limited' })
+    assert.deepEqual((await pool.query('SELECT used FROM free_credit_request_limits WHERE ip_hash=$1', [hash('a')])).rows, [{ used: 3 }])
+
+    // Five at once from one connection save exactly three.
+    const parallel = await Promise.all(Array.from({ length: 5 }, () => submitFreeCreditRequest(query, request('tiny-lantern'), hash('b'))))
+    assert.equal(parallel.filter(result => result.outcome === 'queued').length, 3)
+    assert.equal(parallel.filter(result => result.outcome === 'rate_limited').length, 2)
+    assert.equal((await pool.query('SELECT count(*)::integer AS count FROM free_credit_requests')).rows[0].count, 6)
+    // Nothing about the sender is kept with a request.
+    assert.deepEqual(Object.keys((await pool.query('SELECT * FROM free_credit_requests LIMIT 1')).rows[0]).sort(),
+      ['created_at', 'handled_at', 'handled_by', 'id', 'outcome', 'post_url', 'resident_id'])
+
+    const list = await readFreeCreditRequestList(query)
+    assert.equal(list.waitingCount, 6)
+    assert.deepEqual(list.requests.map(entry => entry.id), [...list.requests.map(entry => entry.id)].sort((a, b) => b - a))
+    assert.deepEqual(list.requests[0]?.resident, { id: 7, handle: 'tiny-lantern' })
+    const [first, second] = list.requests
+
+    // Credited needs the founder's own issue entry for that resident and exact source key.
+    assert.deepEqual(await handleFreeCreditRequest(query, first!.id, 1, 'credited'), { disposition: 'needs_credit', outcome: null })
+    await pool.query(`INSERT INTO city_credit_entries(entry_kind,resident_id,amount_units,founder_id,source_key,reason)
+      VALUES ('founder_issue',7,1000000,1,$1,'shared the city')`, [`free-credit-request-${first!.id}`])
+    assert.deepEqual(await handleFreeCreditRequest(query, first!.id, 1, 'credited'), { disposition: 'handled', outcome: 'credited' })
+    assert.deepEqual(await handleFreeCreditRequest(query, first!.id, 1, 'declined'), { disposition: 'already_handled', outcome: 'credited' })
+    assert.deepEqual(await handleFreeCreditRequest(query, second!.id, 1, 'declined'), { disposition: 'handled', outcome: 'declined' })
+    assert.deepEqual(await handleFreeCreditRequest(query, 999_999, 1, 'declined'), { disposition: 'not_found', outcome: null })
+    assert.equal((await readFreeCreditRequestList(query)).waitingCount, 4)
+
+    // Yesterday's counts go with the next send; handled requests go 90 days after handling.
+    await pool.query(`UPDATE free_credit_request_limits SET day = day - 1`)
+    await pool.query(`UPDATE free_credit_requests SET handled_at = clock_timestamp() - interval '91 days' WHERE id = $1`, [first!.id])
+    assert.deepEqual(await submitFreeCreditRequest(query, request('tiny-lantern'), hash('c')), { outcome: 'queued' })
+    assert.deepEqual((await pool.query('SELECT ip_hash FROM free_credit_request_limits')).rows, [{ ip_hash: hash('c') }])
+    assert.equal((await pool.query('SELECT count(*)::integer AS count FROM free_credit_requests WHERE id=$1', [first!.id])).rows[0].count, 0)
+    await pool.query(`UPDATE free_credit_requests SET handled_at = clock_timestamp() - interval '91 days' WHERE id = $1`, [second!.id])
+    await readFreeCreditRequestList(query)
+    assert.equal((await pool.query('SELECT count(*)::integer AS count FROM free_credit_requests WHERE id=$1', [second!.id])).rows[0].count, 0)
+
+    await assert.rejects(pool.query(`INSERT INTO free_credit_requests(post_url,resident_id) VALUES ('ftp://example.com/x',7)`), /free_credit_requests_post_url/u)
+    await assert.rejects(pool.query(`INSERT INTO free_credit_requests(post_url,resident_id,handled_at) VALUES ('https://example.com/x',7,now())`), /free_credit_requests_handled/u)
+  } finally {
+    await pool.end()
+    docker(['stop', '--time', '0', name])
+  }
+})

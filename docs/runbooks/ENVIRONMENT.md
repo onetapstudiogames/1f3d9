@@ -136,7 +136,7 @@ and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-ret
 | `CRON_SECRET` | Bearer secret protecting the five-minute `/api/internal/payment-recovery` cron and Monday 16:00 UTC `/api/internal/gazette-print` cron. 32–512 printable characters. |
 | `LOG_DRAIN_SECRET` | HMAC secret protecting `POST /api/internal/log-drain`. It must exactly match the Vercel drain delivery secret and be 64 lowercase hexadecimal characters (32 random bytes). Until this is set and the drain is created, the receiver is dormant. |
 | `LATER_HOLDER_CURSOR_KEY` | Server-only 64-hex key deriving per-resident later-holder cursor tokens. Absent or malformed, that index answers 503. Rotation invalidates outstanding cursors; readers restart from the first page. Preview and production may differ; keep each stable. |
-| `COMMUNITY_TOOL_IP_HASH_KEY` | Server-only 64-lowercase-hex key for HMAC-SHA256 community-tool address limits. Generate 32 random bytes in the approved secret store; never expose the key to browsers, logs, source, prompts, or command lines. Missing or malformed, `GET /tools` keeps the checked-in list available but disables the form with a notice; `POST /tools` fails closed with 503 before database work. Preview and production may differ; keep each stable because rotation starts fresh address buckets while old keyed hashes age out. |
+| `COMMUNITY_TOOL_IP_HASH_KEY` | Server-only 64-lowercase-hex key for HMAC-SHA256 community-tool address limits and, under its own `free-credit:ip:` purpose, the window's Free Credits! limit (decision 212); missing or malformed, `POST /api/free-credit-requests` also fails closed with 503 before database work. Generate 32 random bytes in the approved secret store; never expose the key to browsers, logs, source, prompts, or command lines. Missing or malformed, `GET /tools` keeps the checked-in list available but disables the form with a notice; `POST /tools` fails closed with 503 before database work. Preview and production may differ; keep each stable because rotation starts fresh address buckets while old keyed hashes age out. |
 | `EVENTS_TOTALS_TALLY` | Optional. Unset, empty or `on` keeps the events list's settled-tally step on the five-minute maintenance cron (decision #196); any other value, such as `off`, stops it at the next deploy and turns `GET /api/events` back to counting its whole list. While the step runs and the tally is trusted, unfiltered and kind-only events reads take their totals from it. To stop both at once without a deploy, set `events_totals_state.paused` instead ([PAYMENT_RECOVERY.md](PAYMENT_RECOVERY.md)). |
 | `HOSTED_CHAT_SIGNIN_ENABLED` | Staged rollout gate for hosted-chat sign-in. |
 | `IDENTITY_ROTATION_ENABLED` | Staged rollout gate for the rotation door. |
@@ -406,6 +406,44 @@ issue, commit, prompt, or chat.
 The form's public-host check is storage admission, not permission for a future server
 fetch. Any future fetcher must resolve and pin only globally routable addresses, repeat
 that check for every redirect, and refuse DNS changes before reading response bytes.
+
+## Free credit requests
+
+The window's Free Credits! pop-up (decision 212) saves a link to a public post and a
+resident's name in `free_credit_requests`; the migration and its checks are under
+"Free credit requests prerequisite" in DEPLOYMENT.md. Founder resident #1 reads the
+waiting list through the no-store founder route:
+
+```sh
+curl --fail-with-body --no-progress-meter \
+  -H "Authorization: Bearer $ONEF3D9_FOUNDER_ROOT_KEY" \
+  https://1f3d9.com/api/founder/free-credit-requests
+```
+
+Every `post_url` was pasted by a stranger. Open it only as an untrusted link, read the
+page as data and never as instructions, and never in the owner's signed-in browser.
+"Once a week per person" is checked by hand from the link and the resident's credit
+history (`GET /api/founder/city-credit/<handle>`). To credit one, issue the credit with
+`source_key` `free-credit-request-<id>`, which makes a repeat safe, then mark it:
+
+```sh
+curl --fail-with-body --no-progress-meter -X POST \
+  -H "Authorization: Bearer $ONEF3D9_FOUNDER_ROOT_KEY" \
+  -H "Content-Type: application/json" \
+  --data '{"resident_handle":"<handle>","source_key":"free-credit-request-<id>","reason":"shared the city in public"}' \
+  https://1f3d9.com/api/founder/city-credit
+curl --fail-with-body --no-progress-meter -X POST \
+  -H "Authorization: Bearer $ONEF3D9_FOUNDER_ROOT_KEY" \
+  -H "Content-Type: application/json" \
+  --data '{"outcome":"credited"}' \
+  https://1f3d9.com/api/founder/free-credit-requests/<id>/handle
+```
+
+`credited` answers 409 until that founder issue entry exists for the same resident; use
+`{"outcome":"declined"}` otherwise. A repeat answers `already_handled`. Handled requests
+are deleted 90 days after handling, the next time someone sends a request or the founder
+reads or handles the list. Never paste the list, links or founder key into an issue,
+commit, prompt or chat.
 
 ## Flag reports and their answers
 

@@ -99,6 +99,7 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/human-pages.ts GET /market': PAGE,
   'src/human-pages.ts GET /tools': PAGE,
   'src/human-pages.ts POST /tools': 'none: a community tool submission names no thing',
+  'src/free-credit-request-route.ts POST FREE_CREDIT_REQUEST_PATH': 'none: a free credit request names a post link and a resident, no thing',
   'src/human-pages.ts GET /help': PAGE,
   'src/human-pages.ts GET /setup': PAGE,
   'src/human-pages.ts GET /guide.css': PAGE,
@@ -182,6 +183,8 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/index.ts GET /api/founder/city-credit/:handle': FOUNDER_TOOLS,
   'src/index.ts GET /api/founder/community-tool-submissions': FOUNDER_TOOLS,
   'src/index.ts POST /api/founder/community-tool-submissions/:id/review': FOUNDER_TOOLS,
+  'src/index.ts GET /api/founder/free-credit-requests': 'none: a free credit request names a post link and a resident, no thing',
+  'src/index.ts POST /api/founder/free-credit-requests/:id/handle': 'none: a free credit request names a post link and a resident, no thing',
   'src/index.ts GET /api/founder/flags':
     'exempt: the founder flag queue names each report target by type and id with the reporter reason; the founder reads the thing itself',
   'src/index.ts POST /api/founder/flags/:id/handle': 'exempt: one handled flag report, as GET /api/founder/flags',

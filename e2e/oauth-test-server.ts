@@ -9,6 +9,8 @@ import { mountIdentityRoutes } from '../src/identity-browser.ts'
 import { mountOAuthRoutes, oauthChallenge, residentByOAuthAccessToken } from '../src/oauth.ts'
 import { mountLegalRoutes } from '../src/legal.ts'
 import { mountHumanPages } from '../src/human-pages.ts'
+import { appPagePurchaseLinks } from '../src/app-pages.ts'
+import { mountFreeCreditRequestRoute } from '../src/free-credit-request-route.ts'
 import {
   CREDIT_BUY_CSP,
   CREDIT_BUY_CSS,
@@ -87,6 +89,8 @@ process.env.HOSTED_CHAT_SIGNIN_ENABLED = 'true'
 process.env.PUBLIC_ORIGIN = origin
 
 const app = new Hono()
+// The Android app view of the window, as production serves it (decisions 182, 187 and 212).
+app.use('/window', appPagePurchaseLinks)
 
 function readPublicWindowShareRecord(detail: WindowShareDetail): Promise<unknown | null> {
   const record = detail.kind === 'place' && detail.id === publicPlaceShareRecord.id
@@ -182,6 +186,19 @@ mountHumanPages(app, {
   readCommunityToolsPageState: communityToolsPageState,
   submitCommunityTool: submitCommunityToolForBrowserTest,
 })
+// The window's Free Credits! pop-up posts to the real route; only the store is fake.
+let freeCreditRequestsSaved = 0
+mountFreeCreditRequestRoute(app, {
+  publicOrigin: origin,
+  environment,
+  submit: async request => {
+    if (request.residentHandle === 'retiring-walker') return { outcome: 'resident_not_active' as const }
+    if (!['solward', 'browser-resident'].includes(request.residentHandle)) return { outcome: 'resident_not_found' as const }
+    freeCreditRequestsSaved += 1
+    return { outcome: 'queued' as const }
+  },
+})
+app.get('/__e2e/free-credit-requests', c => c.json({ saved: freeCreditRequestsSaved }))
 mountGazetteReadingRoutes(app, {
   readIssue: async issueNumber => issueNumber === gazetteReadingIssue.issue_number
     ? { issue: gazetteReadingIssue, entries: gazetteReadingEntries }

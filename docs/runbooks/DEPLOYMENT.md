@@ -1673,6 +1673,46 @@ FROM pg_index i WHERE i.indexrelid = to_regclass('public.events_room_keys');
 Rollback before the merge only: `DROP INDEX CONCURRENTLY public.events_room_keys;` then
 `DROP FUNCTION public.event_room_keys(jsonb);`. After the merge, revert the code first.
 
+### Free credit requests prerequisite
+
+The window's Free Credits! pop-up and the founder list (decision 212) need
+`db/migrations/20261207_free_credit_requests.sql` before the change merges: the new
+code writes `free_credit_requests` and `free_credit_request_limits`, and the old code
+never reads them. The migration creates both tables and three indexes, and replaces
+`scrub_resident_private_payment_data(integer)` with its 2026-11-09 body plus one line
+that deletes a retiring resident's requests. It changes no existing row and holds its
+locks under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: neither table exists and the cleanup function lacks the new line.
+3. `npm run migrate:preview:free-credit-requests` on the PR's Preview branch and the
+   shared Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-free-credit-requests-<yyyymmdd>`:
+   `npm run migrate:production:free-credit-requests`. Record any manual snapshots the
+   runner trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, `scrub_covers_list` must be true, and both counts must be 0.
+   Confirm that production still has `COMMUNITY_TOOL_IP_HASH_KEY` (the `/tools` form shows
+   as enabled), because the route answers 503 without it.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('free_credit_requests','free_credit_request_limits') ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('free_credit_requests'::regclass,'free_credit_request_limits'::regclass) ORDER BY 1,2;
+SELECT indexname FROM pg_indexes WHERE tablename IN ('free_credit_requests','free_credit_request_limits') ORDER BY 1;
+SELECT position('DELETE FROM free_credit_requests WHERE resident_id=target_id'
+  IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_list;
+SELECT (SELECT count(*) FROM free_credit_requests) AS requests, (SELECT count(*) FROM free_credit_request_limits) AS limits;
+```
+
+Merge only after the record is written, never chained with the migration. Rollback is
+merging the previous application; never drop the tables.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

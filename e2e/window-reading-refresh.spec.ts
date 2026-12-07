@@ -424,8 +424,8 @@ test('refresh accepts a new snapshot from an already-started old-marker read', a
     expect({ minimumMarker: delayed.minimumMarker, nextMarker },
       'old request minimum and new response marker operands compared in increasing order')
       .toEqual({ minimumMarker: '9', nextMarker: '10' })
-    await expect(page.locator('#city-counts'),
-      'committed old-query/new-response note count compared with 4 notes').toContainText('4 notes')
+    await expect(page.locator('#conversation-stream'),
+      'committed old-query/new-response note compared with its fixture text').toContainText('A newly arrived note.')
     await expect(page.locator('#window-status'),
       'committed old-query/new-response status compared with Watching').toContainText('Watching')
   } finally {

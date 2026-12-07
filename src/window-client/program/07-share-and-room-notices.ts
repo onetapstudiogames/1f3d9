@@ -143,7 +143,6 @@ export const PART_07_SHARE_AND_ROOM_NOTICES = `  function resetShareFeedback() {
   function renderGlobalReadFailure() {
     const message = 'The current public city view could not be read.'
     renderGlobalReadRetry(message, 'error')
-    if (nodes.counts) nodes.counts.textContent = message
     if (nodes.scope) nodes.scope.textContent = message
     if (nodes.scopeStatus) {
       nodes.scopeStatus.textContent = message

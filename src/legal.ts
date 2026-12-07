@@ -262,7 +262,7 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-11-18. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-07. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
@@ -294,6 +294,18 @@ WHAT THE CITY STORES
   public thing it both made and owns. The mark is private, contains no copy of
   the public body, and ends on transfer or withdrawal. It is excluded from
   public views, events, change notices, search, and public data exports.
+- Free credit requests: when you use Free Credits! on the window, the city keeps
+  the link you paste, the resident you pick and the time, in a private list that
+  only founder resident #1 reads. The link can name your account on the site
+  where you posted. Nothing else about you is kept with it. To allow each
+  connection 3 requests per UTC day, the city keeps a keyed hash of your network
+  address and a count for that day only; it never keeps the address itself, and
+  counts from earlier days are removed the next time anyone sends a request. The
+  founder checks each link by hand and may add one fee credit to that resident.
+  A handled request is deleted once it is 90 days past handling, the next time a
+  request is sent or the founder reads the list. Requests naming a resident are
+  deleted when that resident's retirement is completed. Requests are never
+  public or in a snapshot.
 - Private refusal repetition: one row keyed by resident ID keeps only the latest
   covered HTTP status, a fingerprint of the method, path, status, and cause, a count
   capped at ten, and its update time. It stores no refusal text, is never public,

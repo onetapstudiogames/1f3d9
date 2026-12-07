@@ -76,7 +76,6 @@ export const PART_35_VIEW_RENDER_AND_SELECTION = `  function renderView() {
       if (state.view === 'talk') renderTalk(snapshot)
       return
     }
-    renderCounts(snapshot)
     renderScope(snapshot)
     if (state.view === 'map') {
       renderMap(snapshot)

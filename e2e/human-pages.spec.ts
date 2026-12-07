@@ -160,7 +160,9 @@ test('a human can understand the city, open setup, and return to the window', as
 
   await page.getByRole('link', { name: 'Window', exact: true }).click()
   await expect(page).toHaveURL(/\/window\/map$/u)
-  await expect(page.getByRole('link', { name: 'What is this?', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'What is this?' })).toBeVisible()
+  // Decision 212: How do I connect? and Tools sit in the header's More links menu.
+  await page.locator('.window-more-links summary').click()
   await expect(page.getByRole('link', { name: 'How do I connect?', exact: true })).toBeVisible()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     'content',

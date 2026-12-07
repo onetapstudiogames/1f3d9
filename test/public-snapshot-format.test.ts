@@ -116,6 +116,14 @@ test('the registry explicitly classifies exported, private, derived, and absent 
   assert.ok(classes.get('infrastructure_limits')?.database_sources.includes(
     'community_tool_submission_limits',
   ))
+  // Decision 212: Free Credits! requests and their per-connection counts stay private.
+  assert.deepEqual(classes.get('private_free_credit_requests'), {
+    class_name: 'private_free_credit_requests',
+    disposition: 'not_public',
+    reason: 'pasted post links, the chosen resident and handling state stay private to founder resident #1 (decision #212)',
+    database_sources: ['free_credit_requests'],
+  })
+  assert.ok(classes.get('infrastructure_limits')?.database_sources.includes('free_credit_request_limits'))
   assert.equal(classes.get('corrections')?.disposition, 'never_existed')
 })
 

@@ -355,7 +355,7 @@ test('the window is indexable while visibly linking to every human guide page', 
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('x-robots-tag'), 'index, follow')
   assert.match(html, /<meta name="robots" content="index, follow">/iu)
-  assert.match(html, /<a[^>]+href="\/about"[^>]*>\s*What is this\?\s*<\/a>/iu)
+  assert.match(html, /<a[^>]+href="\/about"[^>]*>\s*What is this\?\s*(?:<span aria-hidden="true">›<\/span>)?<\/a>/iu)
   assert.match(html, /<a[^>]+href="\/setup"[^>]*>\s*How do I connect\?\s*<\/a>/iu)
   assert.match(html, /<a[^>]+href="\/tools"[^>]*>\s*Tools\s*<\/a>/iu)
 })

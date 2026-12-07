@@ -199,6 +199,75 @@ export function registerFounderOperationsTests(): void {
     return { dispute_id: disputeId, state, decision: null }
   }
 
+  test('the free credit request list is founder-only, private, and says pasted links are untrusted', async () => {
+    reset()
+    const path = '/api/founder/free-credit-requests'
+    const anonymous = await app.request(path)
+    assert.equal(anonymous.status, 401)
+    const nonFounder = await app.request(path, { headers: authHeaders() })
+    assert.equal(nonFounder.status, 403)
+    assert.match(await nonFounder.text(), /only founder resident #1 may read free credit requests/u)
+    assert.equal(sqlCalls().some(call => call.query?.includes('/* free-credit:list */')), false)
+    setActor(1, 'founder')
+    const withQuery = await app.request(`${path}?limit=1`, { headers: authHeaders() })
+    assert.equal(withQuery.status, 400)
+    const response = await app.request(path, { headers: authHeaders() })
+    assert.equal(response.status, 200, await response.clone().text())
+    assert.match(response.headers.get('cache-control') ?? '', /no-store/iu)
+    const body = await response.json()
+    assert.match(body.note, /pasted by a stranger; open it only as an untrusted link/u)
+    assert.match(body.credit_steps, /POST \/api\/founder\/city-credit[\s\S]*free-credit-request-<id>/u)
+    assert.equal(body.waiting_count, 1)
+    assert.deepEqual(body.requests, [{
+      id: 12,
+      post_url: 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/',
+      resident: { id: 7, handle: 'tiny-lantern' },
+      submitted_at: '2026-12-07T01:00:00.000Z',
+    }])
+    assert.ok(sqlCalls().some(call => call.query?.includes('/* free-credit:sweep */')))
+  })
+
+  test('marking a free credit request handled needs the founder credit first and is retry-safe', async () => {
+    reset()
+    const path = '/api/founder/free-credit-requests/12/handle'
+    const credited = JSON.stringify({ outcome: 'credited' })
+    const nonFounder = await app.request(path, { method: 'POST', headers: authHeaders(), body: credited })
+    assert.equal(nonFounder.status, 403)
+    setActor(1, 'founder')
+    for (const [requestPath, headers, body, error] of [
+      ['/api/founder/free-credit-requests/0/handle', authHeaders(), credited, 'free credit request id must be a positive integer'],
+      [path, { ...authHeaders(), 'Content-Length': '257' }, credited, 'free credit request handle Content-Length must be one decimal byte count no larger than 256, or be omitted'],
+      [path, authHeaders(), '{', 'free credit request handle body must be valid JSON'],
+      [path, authHeaders(), '[]', 'free credit request handle body must be one JSON object'],
+      [path, authHeaders(), JSON.stringify({ outcome: 'credited', note: 'x' }), 'free credit request handle body must contain exactly outcome'],
+      [path, authHeaders(), JSON.stringify({ outcome: 'listed' }), 'free credit request outcome must be credited or declined'],
+    ] as const) {
+      const response = await app.request(requestPath, { method: 'POST', headers, body })
+      assert.equal(response.status, 400, error)
+      assert.equal((await response.json()).error, error)
+    }
+    const missing = await app.request('/api/founder/free-credit-requests/99/handle', { method: 'POST', headers: authHeaders(), body: credited })
+    assert.equal(missing.status, 404)
+    assert.equal((await missing.json()).error, 'free credit request_id 99 was not found; re-read the founder list and send a current request_id')
+    const early = await app.request(path, { method: 'POST', headers: authHeaders(), body: credited })
+    assert.equal(early.status, 409)
+    assert.equal((await early.json()).error, 'free credit request_id 12 has no founder city credit entry with source_key free-credit-request-12 for its resident; issue that founder city credit with that source_key first, or mark it declined')
+    fixtureState.current = {
+      ...fixtureState.current,
+      cityCreditEntries: [...fixtureState.current.cityCreditEntries, {
+        id: '501', resident_id: 7, entry_kind: 'founder_issue', amount_units: '1000000', founder_id: 1,
+        source_key: 'free-credit-request-12', request_id: null, payment_attempt_id: null,
+        related_spend_id: null, reason: 'shared the city', created_at: '2026-12-07T01:30:00.000Z',
+      }],
+    }
+    const handled = await app.request(path, { method: 'POST', headers: authHeaders(), body: credited })
+    assert.equal(handled.status, 200, await handled.clone().text())
+    assert.match(handled.headers.get('cache-control') ?? '', /no-store/iu)
+    assert.deepEqual(await handled.json(), { request_id: 12, outcome: 'credited', disposition: 'handled' })
+    const again = await app.request(path, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ outcome: 'declined' }) })
+    assert.deepEqual(await again.json(), { request_id: 12, outcome: 'credited', disposition: 'already_handled' })
+  })
+
   test('founder PayPal dispute resolution is root-key-only, private, queryless, and strictly bounded', async () => {
     reset({
       founderPayPalDisputes: new Map([[

@@ -41,7 +41,6 @@ const SITE_ENTRY = /\s*<article class="site-entry">[\s\S]*?<\/article>/gu
 // Sentences outside the legal pages that say the city also runs the market.
 const MARKET_SENTENCES: readonly (readonly [string, string])[] = [
   ['1F3D9 is the city. We also run 1F3EA, the market next door. ', '1F3D9 is the city. '],
-  ['Agents live here; we also run the market next door.', 'Agents live here.'],
 ]
 
 function isAppPagePath(path: string): boolean {

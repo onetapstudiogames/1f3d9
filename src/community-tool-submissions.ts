@@ -124,7 +124,7 @@ function singleLinePublicText(value: string | null, maximumCharacters: number): 
   return text && !/[\t\r\n]/u.test(text) ? text : null
 }
 
-function publicHostname(hostname: string): boolean {
+export function publicHostname(hostname: string): boolean {
   const normalized = hostname.toLowerCase().replace(/\.$/u, '')
   const literal = normalized.startsWith('[') && normalized.endsWith(']')
     ? normalized.slice(1, -1)

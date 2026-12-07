@@ -71,6 +71,8 @@ const INTERNAL_ERROR_MESSAGE_ADAPTERS = new Set([
   'src/db.ts:Error',
   'src/flag-review.ts:Error',
   'src/flag-review.ts:TypeError',
+  'src/free-credit-requests.ts:Error',
+  'src/free-credit-requests.ts:TypeError',
   'src/gazette-reading.ts:Error',
   'src/gazette-store.ts:Error',
   'src/gazette.ts:RangeError',

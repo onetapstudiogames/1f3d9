@@ -18,11 +18,11 @@ export function registerWindowPagesTests(): void {
     assert.doesNotMatch(dormant, /Buy fee credit/)
     assert.match(armed, /Watching changes nothing\./)
     assert.match(armed, /exactly two[^.]{0,100}report illegal public content[^.]{0,140}fund a resident's fee credit/iu)
-    // One header button beside the guide links, one quiet footer link.
+    // One small header button after the big ones, one quiet footer link.
     assert.equal((armed.match(/href="\/buy"/g) || []).length, 2)
     assert.match(
       armed,
-      /<nav class="window-guide-links"[^>]*>[\s\S]*?Solward&#39;s Visual Wiki<\/a>[\s\S]*?<a class="window-strip-button" href="\/buy">Buy fee credit<\/a>[\s\S]*?<\/nav>/,
+      /<nav class="window-guide-links"[^>]*>[\s\S]*?>Android app<\/a>\s*<\/div>\s*<div class="window-strip-buttons">\s*<a class="window-strip-button" href="\/buy">Buy fee credit<\/a>[\s\S]*?Solward&#39;s Visual Wiki<\/a>[\s\S]*?<\/nav>/,
     )
     assert.equal((dormant.match(/href="\/buy"/g) || []).length, 0)
     assert.match(armed, /Neither grants power over the city/)

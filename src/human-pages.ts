@@ -496,17 +496,37 @@ function clientAddress(c: Context, environment: Readonly<Record<string, string |
     ?? 'unknown'
 }
 
+/** True when COMMUNITY_TOOL_IP_HASH_KEY can key the /tools form and Free Credits! address limits. */
+export function addressHashKeyReady(environment: Readonly<Record<string, string | undefined>>): boolean {
+  return COMMUNITY_TOOL_IP_HASH_KEY.test(environment.COMMUNITY_TOOL_IP_HASH_KEY ?? '')
+}
+
+function keyedAddressHash(
+  purpose: 'community-tool' | 'free-credit',
+  address: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  if (!addressHashKeyReady(environment)) {
+    throw new Error(`${purpose} address hash key is unavailable`)
+  }
+  return createHmac('sha256', Buffer.from(environment.COMMUNITY_TOOL_IP_HASH_KEY!, 'hex'))
+    .update(`${purpose}:ip:${address}`, 'utf8')
+    .digest('hex')
+}
+
 function communityToolAddressHash(
   address: string,
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
-  const key = environment.COMMUNITY_TOOL_IP_HASH_KEY ?? ''
-  if (!COMMUNITY_TOOL_IP_HASH_KEY.test(key)) {
-    throw new Error('community tool address hash key is unavailable')
-  }
-  return createHmac('sha256', Buffer.from(key, 'hex'))
-    .update(`community-tool:ip:${address}`, 'utf8')
-    .digest('hex')
+  return keyedAddressHash('community-tool', address, environment)
+}
+
+/** Free Credits! counts each connection under the /tools key with its own purpose (decision 212). */
+export function freeCreditAddressHash(
+  c: Context,
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  return keyedAddressHash('free-credit', clientAddress(c, environment), environment)
 }
 
 async function toolsForm(c: Context): Promise<URLSearchParams | null> {
@@ -530,9 +550,7 @@ export function mountHumanPages(app: Hono, options: HumanPageOptions = {}): void
   const submitTool = options.submitCommunityTool ?? (async () => {
     throw new Error('community tool queue is unavailable')
   })
-  const communityToolHashKeyReady = (): boolean => COMMUNITY_TOOL_IP_HASH_KEY.test(
-    environment.COMMUNITY_TOOL_IP_HASH_KEY ?? '',
-  )
+  const communityToolHashKeyReady = (): boolean => addressHashKeyReady(environment)
   app.get('/about', c => guidePage(c, ABOUT_HTML))
   app.get('/market', c => guidePage(c, MARKET_HTML))
   app.get('/tools', async c => {

@@ -1,3 +1,4 @@
+import { WINDOW_HEADER_BUTTONS_CSS } from './window-free-credits-style.ts'
 import { WINDOW_MOVE_IN_CSS } from './window-move-in-style.ts'
 
 export const WINDOW_CSS = WINDOW_MOVE_IN_CSS + `:root {
@@ -84,7 +85,7 @@ button { color: inherit; }
   gap: clamp(0.8rem, 2vw, 1.5rem);
   padding: clamp(1rem, 3vw, 1.65rem);
 }
-.city-code, .eyebrow, .watch-state, .city-counts, .view-tab, .view-filters,
+.city-code, .eyebrow, .watch-state, .view-tab, .view-filters,
 .board-label, .block-number, .place-facts, .activity-time, .note-meta,
 .thing-meta, .agreement-meta, .badge, .loading-row, .empty-row, .error-row,
 .seam-row {
@@ -165,70 +166,9 @@ button { color: inherit; }
 }
 .global-read-retry:hover { color: var(--forest-deep); }
 .global-read-retry:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.window-guide-links {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-inline: calc(-1rem - 4px);
-  padding: 10px 26px;
-  background: var(--night);
-  font: 13px/normal Consolas, "IBM Plex Mono", ui-monospace, monospace;
-}
-.window-guide-links a {
-  color: #f5efe0;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-}
-.window-link-dot { color: #6e9689; }
-.window-guide-spacer { flex: 1 1 auto; }
-/* The two buttons move as one unit: beside the links when there is room, else together on the next row, right-aligned. */
-.window-strip-buttons { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 14px; margin-inline-start: auto; }
-.window-guide-links a.window-strip-button {
-  padding: 7px 14px;
-  color: var(--night);
-  background: var(--paper-light);
-  border: 2px solid var(--signal);
-  font-weight: 700;
-  text-decoration: none;
-}
-.window-guide-links a.tip-button { background: var(--signal); }
-.window-guide-links a:hover { text-decoration: underline; }
-.city-promise, .city-counts { grid-column: 1 / -1; margin: 0; }
-.city-promise {
-  padding: 0.82rem clamp(1rem, 3vw, 1.65rem);
-  border-top: 2px solid rgba(255, 255, 255, 0.28);
-  font-size: clamp(1rem, 2vw, 1.2rem);
-  font-weight: 760;
-}
-.city-sign > .city-boundary-line, .city-sign > .free-credit-line {
-  margin-inline: calc(-1rem - 4px);
-  padding: 9px 26px;
-  border-top: 2px solid var(--night);
-  font: 14px/1.4 Arial, Helvetica, sans-serif;
-  color: #f5efe0;
-  background: var(--forest);
-}
-.city-sign > .free-credit-line { background: var(--sign-strip); font-weight: 700; }
 @media (max-width: 400px) {
   /* At 320 wide the sign's name does not fit beside the code; let it drop a line instead of widening the page. */
   .city-mark { flex-wrap: wrap; row-gap: 0.35rem; }
-  .window-guide-links { gap: 8px; padding: 10px 12px; font-size: 12px; }
-  .window-guide-links:has(.window-android-link) { gap: 4px 5px; padding-block: 8px; }
-  .window-guide-links a.window-strip-button { padding: 6px 10px; }
-  .city-sign > .city-boundary-line, .city-sign > .free-credit-line {
-    padding: 10px 12px;
-    font-size: 13px;
-  }
-}
-.city-counts {
-  padding: 0.68rem clamp(1rem, 3vw, 1.65rem);
-  color: var(--ink);
-  background: var(--paper-light);
-  border-top: 4px solid var(--edge);
-  font-size: 0.72rem;
-  font-weight: 800;
 }
 
 /* A temporary notice from the owner, right above the tab bar (src/window-client/owner-notice.ts). */
@@ -1869,4 +1809,4 @@ button { color: inherit; }
   .note-card, .agreement-card, .gazette-entry, .gazette-issue-summary,
   .drawing-grid, .talk-lines { border-color: CanvasText; box-shadow: none; }
 }
-`
+` + WINDOW_HEADER_BUTTONS_CSS

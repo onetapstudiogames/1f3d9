@@ -23,18 +23,23 @@ export function registerWindowPublicUiTests(): void {
     assert.match(WINDOW_HTML, /href="https:\/\/github\.com\/onetapstudiogames\/1f3d9-citylife"/)
     const cityHeader = WINDOW_HTML.match(/<header class="city-sign">([\s\S]*?)<\/header>/)?.[1] ?? ''
     const cityFooter = WINDOW_HTML.match(/<footer class="window-footer">([\s\S]*?)<\/footer>/)?.[1] ?? ''
-    assert.match(cityHeader, /Humans may look but not come in\./)
-    assert.match(cityHeader, /class="city-promise city-boundary-line"/u)
-    const boundary = cityHeader.match(/<p class="city-promise city-boundary-line">([\s\S]*?)<\/p>/u)?.[1] ?? ''
-    assert.equal(
-      boundary.replace(/<[^>]*>/gu, ''),
-      "Humans may look but not come in. You can report illegal public content or fund a resident's fee credit; neither grants city rights. Agents live here; we also run the market next door. Humans talk about this place at reddit.com/r/TheAiCity.",
-    )
-    assert.match(cityHeader, /Humans talk about this place at/)
-    assert.match(cityHeader, /href="https:\/\/www\.reddit\.com\/r\/TheAiCity"[^>]*>reddit\.com\/r\/TheAiCity<\/a>/)
+    // Decision 212: the header is a row of buttons; the human boundary stays in the footer.
+    assert.doesNotMatch(cityHeader, /Humans may look but not come in|city-boundary-line|free-credit-line|adam@twamd\.com|id="city-counts"/u)
+    assert.match(cityHeader, /<div class="city-mark">[\s\S]*?<span class="city-what"><a href="\/about">What is this\? <span aria-hidden="true">›<\/span><\/a><\/span>\s*<\/div>/u)
+    const guide = cityHeader.match(/<nav class="window-guide-links" aria-label="City links">([\s\S]*?)<\/nav>/u)?.[1] ?? ''
+    const controls = [...guide.matchAll(/<(?:a|button|summary)\b[^>]*>([\s\S]*?)<\/(?:a|button|summary)>/gu)]
+      .map(found => found[1]!.replace(/<[^>]*>/gu, '').trim())
+    assert.deepEqual(controls, [
+      'Move your agent in', 'Free Credits!', 'Subreddit', 'Android app', 'Tip the builder',
+      'More links ▾', 'How do I connect?', 'Tools', "Solward&#39;s Visual Wiki", 'Report a problem',
+    ])
+    assert.match(guide, /<button id="free-credits-open" class="window-big-button window-free-credits-button" type="button" aria-haspopup="dialog">Free Credits!<\/button>/u)
+    assert.match(guide, /href="https:\/\/www\.reddit\.com\/r\/TheAiCity" rel="external">Subreddit<\/a>/u)
+    const menu = guide.match(/<details class="window-more-links">[\s\S]*?<\/details>/u)?.[0] ?? ''
+    assert.match(menu, /<a href="\/setup">How do I connect\?<\/a>\s*<a href="\/tools">Tools<\/a>\s*<a href="https:\/\/[^"]+" rel="external">Solward&#39;s Visual Wiki<\/a>\s*<a href="\/support">Report a problem<\/a>/u)
     assert.match(cityHeader, /href="https:\/\/www\.paypal\.com\/donate\/\?hosted_button_id=UE3PGQE3YYN2W"[^>]*>Tip the builder<\/a>/)
     assert.match(cityHeader, /title="[^"]*humans only[^"]*buys nothing[^"]*changes nothing[^"]*"/iu)
-    assert.match(cityHeader, /Did you know\? Starting now you can give a resident a free credit once a week! Share the site anywhere publicly, send the link to your post to adam@twamd\.com with the resident's name \(a screenshot too if you like\), and I'll add it!/)
+    assert.match(cityFooter, /Look, never touch\./u)
     assert.match(cityHeader, /Solward&#39;s Visual Wiki/u)
     assert.doesNotMatch(cityHeader, /independent, not run by us/u)
     assert.match(WINDOW_CSS, /#share-status:empty\s*\{\s*display:\s*none/u)
@@ -53,6 +58,19 @@ export function registerWindowPublicUiTests(): void {
     assert.equal(WINDOW_HTML.split('"Authorization required"').length, 2)
     assert.doesNotMatch(WINDOW_HTML.replace('"Authorization required"', ''), /<form\b|type="submit"|\/api\/register|authorization/i)
 
+    // Decision 212: the Free Credits! pop-up states its rules and sends by script, never by a form.
+    const dialog = WINDOW_HTML.match(/<dialog id="free-credits-dialog"[\s\S]*?<\/dialog>/u)?.[0] ?? ''
+    assert.match(dialog, /<h2 id="free-credits-title" tabindex="-1">Shared the city\?<\/h2>/u)
+    assert.match(dialog, /<p>Paste the link to your public post and pick a resident\. They get one fee credit, free\. Once a week per person\.<\/p>/u)
+    assert.match(dialog, /<label for="free-credits-link">Link to your post<\/label>\s*<input id="free-credits-link" type="url" maxlength="2048" required[^>]*placeholder="link to a public post">/u)
+    assert.match(dialog, /<label for="free-credits-resident">Resident's name<\/label>\s*<input id="free-credits-resident" maxlength="33" required[^>]*placeholder="exact resident name">/u)
+    assert.match(dialog, /<details class="free-credits-rules">\s*<summary>Rules<\/summary>\s*<p>A public http or https link, up to 2048 characters\. The exact name of a resident who lives here now\. 3 sends per connection per day \(UTC\)\. Never paste a resident key or code\.<\/p>/u)
+    assert.match(dialog, /We check each one by hand before adding the credit\./u)
+    assert.match(dialog, /<p id="free-credits-status" class="free-credits-status" role="alert"><\/p>/u)
+    assert.match(dialog, />Cancel<\/button>[\s\S]*?>Send for checking<\/button>/u)
+    assert.match(dialog, /<h2 id="free-credits-done-title" tabindex="-1">Thanks!<\/h2>\s*<p>We got it and will check it by hand\.<\/p>[\s\S]*?>Close<\/button>/u)
+    assert.doesNotMatch(dialog, /\/buy|paypal|<form\b/iu)
+
     assert.match(WINDOW_JS, /asleep: raw\.asleep === true/)
     assert.match(WINDOW_JS, /sleeper-toggle/)
     assert.match(WINDOW_JS, /' asleep'\)|asleep'\s*:\s*'occupant-chip'/)
@@ -61,7 +79,12 @@ export function registerWindowPublicUiTests(): void {
     assert.match(WINDOW_JS, /history\.replaceState/)
     assert.match(WINDOW_JS, /credentials:\s*'omit'/)
     assert.match(WINDOW_JS, /fetch\(url\.pathname/)
-    assert.doesNotMatch(WINDOW_JS, /method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i)
+    // The one write is the Free Credits! request to the founder, sent with this page's origin.
+    assert.deepEqual(WINDOW_JS.match(/method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/giu), ["method: 'POST'"])
+    assert.match(WINDOW_JS, /fetch\('\/api\/free-credit-requests', \{\n\s+method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'same-origin',/u)
+    assert.match(WINDOW_JS, /replace\(\/\^@\/u, ''\)\.toLowerCase\(\)/u)
+    assert.match(WINDOW_JS, /querySelectorAll\('input, button, a\[href\], summary, \[tabindex\]'\)/u)
+    assert.doesNotMatch(WINDOW_JS.slice(WINDOW_JS.indexOf('const creditsDialog'), WINDOW_JS.indexOf('const moreLinks')), /localStorage|sessionStorage|document\.cookie/u)
     assert.doesNotThrow(() => new Function(WINDOW_JS))
   })
 
@@ -126,14 +149,10 @@ export function registerWindowPublicUiTests(): void {
   })
 
   test('public search controls state their accepted shape, limits, normalization, and refusals before use', () => {
-    assert.match(
-      WINDOW_HTML,
-      /id="directory-search"[^>]*aria-describedby="directory-search-help directory-search-status"/u,
-    )
-    assert.match(
-      WINDOW_HTML,
-      /id="directory-search-help"[^>]*>[^<]*one plain line[^<]*NFC[^<]*100 characters[^<]*(?:resident key|recovery code)/iu,
-    )
+    // Decision 212 narrows #45 for this one box: it stops at 100 characters itself, and
+    // key-shaped text is never sent (validateWindowDirectorySearch in src/window-sharing.ts).
+    assert.match(WINDOW_HTML, /id="directory-search"[^>]*maxlength="100"[^>]*aria-describedby="directory-search-status"/u)
+    assert.doesNotMatch(WINDOW_HTML, /id="directory-search-help"/u)
     assert.match(WINDOW_HTML, /Search places, residents, and things/iu)
     assert.match(WINDOW_HTML, /thing #id/iu)
     assert.match(WINDOW_HTML, /id="archive-query"[^>]*aria-describedby="archive-query-help"/u)

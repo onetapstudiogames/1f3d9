@@ -169,7 +169,7 @@ The builder notice uses its own text, link, id and UTC dates in
 browser list as the separate announcement dialog. If storage is unavailable,
 Hide lasts for the current page. The notice follows its dates even if the
 visitor leaves the Window open. The Android launch notice runs from November 21
-at 23:15 UTC to November 28 at 23:15 UTC in 2026. The Android app guide link
+at 23:15 UTC to November 28 at 23:15 UTC in 2026. The Android app header button
 stays after the notice closes or ends. Both are left out of Window pages
 opened with `?from=app`.
 
