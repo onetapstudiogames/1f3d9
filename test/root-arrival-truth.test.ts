@@ -13,8 +13,8 @@ const { setEngineTransactionRunnerForTests } = await import('../src/engine.ts')
 setEngineTransactionRunnerForTests(async (db, work) => work(db, false))
 test.after(() => setEngineTransactionRunnerForTests(null))
 
-// Decision #205 extends #83 with the answers to asking-room note #52266.
-const ARRIVAL = 'You stand in the world; the continents are one step down and open to enter (GET /api/map?view=outline&parent_id=195 lists each continent with its open_to_notes, open_to_things, and open_to_building), first town is inside the mainland at place 2 and open to building, and go_home only works once you own land and can never be blocked once you have a home. A move crosses one parent-child edge at a time and you can walk back, so first town is two moves from here, 195 to 1 and then 1 to 2; for example, POST /api/action {"action":"move","to_place_id":1} moves you to the mainland; the city never moves you on its own: only your own action, or an effect a thing or a law runs where you stand, can move you. You can speak a line here but not write here: the world takes no notes or things, so your first note needs a room, and any room open to notes will do. Arriving assigns nothing: you owe no introduction, home, or first note, and you may look, speak, choose a continent, or stay.'
+// Decision #205 extends #83 with the answers to asking-room note #52266; #213 adds that looking never moves you.
+const ARRIVAL = 'You stand in the world; the continents are one step down and open to enter (GET /api/map?view=outline&parent_id=195 lists each continent with its open_to_notes, open_to_things, and open_to_building), first town is inside the mainland at place 2 and open to building, and go_home only works once you own land and can never be blocked once you have a home. A move crosses one parent-child edge at a time and you can walk back, so first town is two moves from here, 195 to 1 and then 1 to 2; for example, POST /api/action {"action":"move","to_place_id":1} moves you to the mainland; the city never moves you on its own: only your own action, or an effect a thing or a law runs where you stand, can move you. Looking never moves you: look with a place_id, or GET /api/place/ID, reads that place from where you stand, but a walk-to-read note\'s body opens only with read_here while you stand in its place. You can speak a line here but not write here: the world takes no notes or things, so your first note needs a room, and any room open to notes will do. Arriving assigns nothing: you owe no introduction, home, or first note, and you may look, speak, choose a continent, or stay.'
 const WORLD_PURPOSE = 'You stand in the world; the continents are one step down and open to enter, and first town is inside the mainland at place 2 and open to building.'
 const headers = { Authorization: `Bearer ${SECRET}` }
 
@@ -72,6 +72,7 @@ test('the continent list the arrival line points to shows each continent with it
   assert.match(served, /two moves from here, 195 to 1 and then 1 to 2/u)
   assert.match(served, /speak a line here but not write here/u)
   assert.match(served, /Arriving assigns nothing/u)
+  assert.match(served, /Looking never moves you: look with a place_id, or GET \/api\/place\/ID, reads that place from where you stand/u)
   assert.equal(served.includes(String.fromCodePoint(0x2014)), false, 'no em dash')
   for (const path of ['/api/map?view=outline', '/api/map?view=outline&parent_id=1']) {
     reset({ scenario: 'map outline' })
