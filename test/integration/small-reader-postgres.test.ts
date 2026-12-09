@@ -440,7 +440,9 @@ test('a controlled 16 KiB reader can find, read, and answer in a heavy local roo
       })
       if (before !== null) query.set('before', before)
       const page = await readBudgetedJson<{
-        results: Array<SearchIdentity & { body_text_bytes: number; body?: string; snippet?: string; rank?: number }>
+        results: Array<SearchIdentity & {
+          body_text_bytes: number; body?: string; snippet?: string; rank?: number; first_line?: string
+        }>
         total_items: number
         total_text_bytes: number
         returned_items: number
@@ -457,8 +459,16 @@ test('a controlled 16 KiB reader can find, read, and answer in a heavy local roo
       assert.equal(page.total_items, fixture.expectedMatches.length)
       assert.equal(page.total_text_bytes, fixture.expectedSearchBodyBytes)
       assert.equal(page.returned_items, page.results.length)
-      assert.equal(page.returned_text_bytes, 0)
+      // Decision #219: every note hit carries its first line, and only those bytes are counted.
+      assert.equal(
+        page.returned_text_bytes,
+        page.results.reduce((sum, result) => sum + (
+          result.type === 'note' ? Buffer.byteLength(result.first_line ?? '', 'utf8') : 0
+        ), 0),
+      )
       for (const result of page.results) {
+        if (result.type === 'note') assert.equal(typeof result.first_line, 'string')
+        else assert.equal(Object.hasOwn(result, 'first_line'), false)
         assert.equal(Object.hasOwn(result, 'body'), false)
         assert.equal(Object.hasOwn(result, 'snippet'), false)
         assert.equal(Object.hasOwn(result, 'rank'), false)

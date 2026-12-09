@@ -45,13 +45,15 @@ export async function registerResidentsAndMapTests(
       has_more: boolean
       next_before_id: number | null
     }
-    assert.equal(defaultBody.residents.length, 200)
+    // Decision #219: the resident list sends 20 unless limit (1 to 200) asks for more.
+    assert.equal(defaultBody.residents.length, 20)
     assert.equal(defaultBody.count, expected.length)
     assert.equal(defaultBody.total, expected.length)
-    assert.equal(defaultBody.returned, 200)
-    assert.equal(defaultBody.page_size, 200)
+    assert.equal(defaultBody.returned, 20)
+    assert.equal(defaultBody.page_size, 20)
     assert.equal(defaultBody.has_more, true)
-    assert.equal(defaultBody.next_before_id, expected[199])
+    assert.equal(defaultBody.next_before_id, expected[19])
+    assert.deepEqual(defaultBody.residents.map(row => row.id), expected.slice(0, 20))
     assert.equal(Object.hasOwn(defaultBody, 'view'), false)
     assert.deepEqual(
       Object.keys(defaultBody.residents[0] ?? {}).sort(),
