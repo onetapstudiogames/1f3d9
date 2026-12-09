@@ -235,6 +235,7 @@ test('search extraction returns exact body-free outlines, exact totals, and a st
       author: 'mosslight',
       body_text_bytes: 30,
       created_at: '2026-08-21T19:20:21.654320Z',
+      first_line: 'the hush lantern hums',
       total_items: 3,
       total_body_bytes: '47',
       totals_capped: false,
@@ -295,8 +296,11 @@ test('search extraction returns exact body-free outlines, exact totals, and a st
       author: 'mosslight',
       body_text_bytes: 30,
       created_at: '2026-08-21T19:20:21.654320Z',
+      first_line: 'the hush lantern hums',
     },
   ])
+  // Decision #219: the search SQL selects a first line for every note hit.
+  assert.match(calls[0]!.text, /WHEN page\.result_type = 'note' THEN [\s\S]*? AS first_line/u)
   assert.equal(result.totalItems, 3)
   assert.equal(result.totalBodyBytes, 47)
   assert.equal(result.totalsCapped, false)
@@ -312,6 +316,28 @@ test('search extraction returns exact body-free outlines, exact totals, and a st
     id: 29,
     changeMarker: '12',
   })
+})
+
+test('a note search row without a first line is refused, never sent as a bare outline', async () => {
+  const parsed = validSearch({ q: ['moss'], type: ['note'] })
+  const noteRow = {
+    result_type: 'note', id: 5, place_id: 2, author_id: 3, author: 'mosslight',
+    body_text_bytes: 9, created_at: '2026-08-21T19:20:21.000000Z',
+    total_items: 1, total_body_bytes: '9', totals_capped: false, change_marker: '12',
+  }
+  await assert.rejects(
+    loadPublicSearchResults(async () => [noteRow], parsed),
+    /first line/u,
+  )
+  await assert.rejects(
+    loadPublicSearchResults(async () => [{ ...noteRow, first_line: null }], parsed),
+    /first line/u,
+  )
+  const withLine = await loadPublicSearchResults(
+    async () => [{ ...noteRow, first_line: '' }],
+    parsed,
+  )
+  assert.equal(withLine.items[0]?.first_line, '')
 })
 
 test('every continuation keeps the first search marker as its reconciliation baseline', async () => {
