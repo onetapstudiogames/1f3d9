@@ -15,6 +15,7 @@ import {
   err,
   FOUNDER_AUTH_REFUSAL,
   HANDLE_RE,
+  hostedChatApp,
   isAppDoorRequest,
   isHostedConnectorRequest,
   isRetryableCollision,
@@ -100,7 +101,7 @@ import {
   parsePublicPage,
   parsePublicRangeStart,
   PUBLIC_EVENT_WITHIN_MAX_SECONDS,
-  PUBLIC_PAGE_MAX,
+  RESIDENTS_PAGE_DEFAULT,
   singlePublicQueryValue,
   utf8TextBytes,
   type PublicQueryExecutor,
@@ -306,7 +307,14 @@ import {
 } from './prepaid-credit.ts'
 import { mountPrepaidCreditGiftRoutes } from './prepaid-credit-routes.ts'
 import { markReceiptsSeen, readHiddenPendingPingIds, readPendingPings } from './room-receipt-store.ts'
-import { ME_PENDING_SENDERS_MAX, PENDING_PAGE_REFUSAL } from './room-talk-contract.ts'
+import { ME_CREDIT_RECEIPTS_DEFAULT } from './read-limits.ts'
+import { aroundYouWordIds, gateSearchFirstLines, readAroundYouWords, withAroundYouWords } from './list-words.ts'
+import {
+  ME_PENDING_SENDERS_MAX,
+  PENDING_PAGE_REFUSAL,
+  waitConnectionFact,
+  waitDefaultSeconds,
+} from './room-talk-contract.ts'
 import { mountCityCreditPurchaseRoutes } from './city-credit-purchase.ts'
 import {
   CREDIT_BUY_CSP,
@@ -550,7 +558,7 @@ function privateResidentHeaders(c: Context): void {
   c.header('Vary', 'Authorization')
 }
 
-function cityCreditReadOptions(query: Record<string, string[]>):
+function cityCreditReadOptions(query: Record<string, string[]>, defaultLimit?: number):
   | { ok: true; beforeId: string | null; limit: number }
   | { ok: false; error: string } {
   const before = singlePublicQueryValue(query, 'before_credit_id')
@@ -561,7 +569,9 @@ function cityCreditReadOptions(query: Record<string, string[]>):
     return {
       ok: true,
       beforeId: parseCityCreditHistoryCursor(before.value),
-      limit: parseCityCreditHistoryLimit(limit.value),
+      limit: limit.value == null && defaultLimit !== undefined
+        ? defaultLimit
+        : parseCityCreditHistoryLimit(limit.value),
     }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'invalid city credit history page' }
@@ -891,12 +901,15 @@ app.get('/api/search', async c => {
     }
     return [item.type === 'place' ? markMutedPlace(searchJudge, item) : item]
   })
-  // Reading filters (decision #157): search sends no bodies, only a withheld note's first
-  // line and a place's words, which go through the reader's filters.
+  // Decision #219: each note hit's first line, gated by focus mode, the credential rule (#133)
+  // and the page's budget.
+  const gatedWords = gateSearchFirstLines(searchItems, sendsOutlinesOnly(reader))
+  // Reading filters (decision #157): search sends no bodies, only each note's first line and
+  // a place's words, which go through the reader's filters.
   const searchFilter = readFilter(
-    reader, searchJudge, await firstLineBodies(reader, searchItems.filter(item => item.type === 'note')),
+    reader, searchJudge, await firstLineBodies(reader, gatedWords.items.filter(item => item.type === 'note')),
   )
-  const filteredItems = searchItems.map(item => (
+  const filteredItems = gatedWords.items.map(item => (
     item.type === 'note' || item.type === 'place' || item.type === 'thing'
       ? filterOne(searchFilter, item.type, item)
       : item
@@ -919,7 +932,8 @@ app.get('/api/search', async c => {
       note: 'More than 1000 records match. The totals stop counting at 1000. Use rarer words for exact totals.',
     } : {}),
     returned_items: searchItems.length,
-    returned_text_bytes: 0,
+    returned_text_bytes: utf8TextBytes(filteredItems, 'first_line'),
+    ...(gatedWords.wordsLeftOut === null ? {} : { words_left_out: gatedWords.wordsLeftOut }),
     has_more: result.hasMore,
     next_before: result.nextBefore,
     change_marker: result.changeMarker,
@@ -1220,7 +1234,7 @@ app.get('/api/residents', async c => {
   if (afterMarkerValue.value !== null && minimumMarker === null) {
     return err(c, 400, 'after_change_marker must be a nonnegative decimal bigint')
   }
-  const parsed = parsePublicPage(queries, 'before_id', 'limit', undefined, PUBLIC_PAGE_MAX)
+  const parsed = parsePublicPage(queries, 'before_id', 'limit', undefined, RESIDENTS_PAGE_DEFAULT)
   if (!parsed.ok) return err(c, 400, parsed.error)
   // Mutes (decision #156): residents the reader muted are left out of the directory and
   // counted, and a page they thinned reads further residents until it is full
@@ -1328,6 +1342,13 @@ app.post('/api/me', async c => {
   }
 })
 
+const ME_THING_OWNER_FIELDS: readonly string[] = ['current_owner_id', 'current_owner', 'owner_id', 'owner']
+
+/** A thing in me's own list without the owner fields; its owner is always the reader (decision #219). */
+function withoutOwnerFields<T extends Record<string, unknown>>(row: T): T {
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !ME_THING_OWNER_FIELDS.includes(key))) as T
+}
+
 app.get('/api/me', async c => {
   privateResidentHeaders(c)
   const resident = await auth(c)
@@ -1388,7 +1409,8 @@ app.get('/api/me', async c => {
   if (!noteRequest.ok) return err(c, 400, noteRequest.error)
   const offerRequest = parsePublicPage(query, 'before_offer_id', 'offer_limit')
   if (!offerRequest.ok) return err(c, 400, offerRequest.error)
-  const creditRequest = cityCreditReadOptions(query)
+  // Decision #219: me sends the newest 3 receipts unless credit_limit asks for more.
+  const creditRequest = cityCreditReadOptions(query, ME_CREDIT_RECEIPTS_DEFAULT)
   if (!creditRequest.ok) return err(c, 400, creditRequest.error)
   const giftRequest = pendingGiftReadOptions(query)
   if (!giftRequest.ok) return err(c, 400, giftRequest.error)
@@ -1435,12 +1457,12 @@ app.get('/api/me', async c => {
       WHERE place.owner_id = $1::integer AND ($2::integer IS NULL OR place.id < $2::integer)
       ORDER BY place.id DESC LIMIT $3::integer
     `, [resident.id, placeRequest.cursor, placeRequest.fetchLimit]),
+    // Decision #219: every thing listed here is the reader's own, so the four owner fields
+    // that public reads carry are left out; me's text says so.
     executePublicQuery(`
       /* public:me_things */
       SELECT thing.id, thing.place_id, thing.name,
         thing.maker_id, maker.handle AS made_by,
-        thing.owner_id AS current_owner_id, current_owner.handle AS current_owner,
-        thing.owner_id, current_owner.handle AS owner,
         thing.open_to_use, thing.shared_use_may_destroy,
         coalesce(thing.as_kind_id, thing.kind_id) AS kind_id, thing.birth_revision,
         coalesce(thing.as_revision, thing.current_revision) AS current_revision,
@@ -1448,7 +1470,6 @@ app.get('/api/me', async c => {
         ${thingShortEndsSql('thing')} AS ends
       FROM things thing
       JOIN residents maker ON maker.id = thing.maker_id
-      JOIN residents current_owner ON current_owner.id = thing.owner_id
       WHERE thing.owner_id = $1::integer AND thing.withdrawn_at IS NULL
         AND ($2::integer IS NULL OR thing.id < $2::integer)
       ORDER BY thing.id DESC LIMIT $3::integer
@@ -1514,7 +1535,7 @@ app.get('/api/me', async c => {
   // Each thing's short status as of this read, left out when it has no end (T17a).
   const things = finalizePublicPage(
     (await moderateThingKindHistory(thingRows as Array<Record<string, unknown> & { id: number }>))
-      .map(row => withShortEnds(row)),
+      .map(row => withShortEnds(withoutOwnerFields(row))),
     thingRequest.limit,
   )
   const kinds = finalizePublicPage(
@@ -1526,9 +1547,12 @@ app.get('/api/me', async c => {
   const notes = finalizePublicPage(
     noteRows as Array<Record<string, unknown> & { id: number }>, noteRequest.limit,
   )
-  // Your own notes as outlines or in full (decision #155): note_view chooses, and focus
-  // mode sends outlines unless this read asks for show_everything.
-  const noteView = sendsOutlinesOnly(reader) ? 'outline' : noteViewValue.value ?? 'full'
+  // Your own notes as outlines or in full (decision #155): note_view chooses, outlines unless
+  // it asks for full or this read asks for show_everything (decision #219), and focus mode
+  // sends outlines unless this read asks for show_everything.
+  const noteView = sendsOutlinesOnly(reader)
+    ? 'outline'
+    : noteViewValue.value ?? (showEverything.value ? 'full' : 'outline')
   const meNotes = notes.items.map(publicNoteRow)
     .map(note => (noteView === 'outline' ? bodyOutline(note) : note))
   const reading = readingBlock(reader, meNotes, ['body'])
@@ -1577,13 +1601,25 @@ app.get('/api/me', async c => {
   // Mutes (decision #156): Gazette headlines from muted notes are left out and counted,
   // and pending pings from muted residents are counted, never shown.
   const gazetteHeadlines = gazette?.headlines ?? []
+  // Decision #219: the first line of each note and the words of each line check-in lists.
+  const wordIds = aroundYouWordIds(creditAttention.around_you)
+  const aroundWords = await readAroundYouWords(wordIds, executePrivateStoreQuery)
   const meJudge = await judgeRead(reader, {
-    note: rowIds(gazetteHeadlines, 'note_id'),
+    note: [...rowIds(gazetteHeadlines, 'note_id'), ...wordIds.notes],
+    line: [...wordIds.lines],
     ping: [...hiddenPingIds],
   })
   const mutedHeadlines = splitMuted(meJudge, 'note', gazetteHeadlines, 'note_id')
-  // Reading filters (decision #157): each headline's first line, the resident's words.
-  const meFilter = readFilter(reader, meJudge, await firstLineBodies(reader, mutedHeadlines.shown, 'note_id'))
+  // Reading filters (decision #157): each headline's and each listed note's first line, and
+  // each listed line's words, the resident's words; a first line is judged on its whole body.
+  const meFilter = readFilter(reader, meJudge, new Map([
+    ...await firstLineBodies(reader, mutedHeadlines.shown, 'note_id'),
+    ...await firstLineBodies(reader, [...aroundWords.notes].map(([id, words]) => ({ id, first_line: words.text }))),
+  ]))
+  const aroundYou = withAroundYouWords(creditAttention.around_you, aroundWords, {
+    outlinesOnly: sendsOutlinesOnly(reader),
+    filter: meFilter,
+  })
   if (gazette?.headlines !== undefined && (mutedHeadlines.hidden.length > 0 || meFilter !== null)) {
     gazette = { ...gazette, headlines: Object.freeze(filterRows(meFilter, 'note', mutedHeadlines.shown, 'note_id')) }
   }
@@ -1639,7 +1675,7 @@ app.get('/api/me', async c => {
       },
       ...(toolsChanged === null ? {} : { tools_changed: toolsChanged }),
       fee_credit_received: cityCreditSinceLastVisit(creditAttention),
-      around_you: creditAttention.around_you,
+      around_you: aroundYou,
       last_visit_at: creditAttention.last_visit_at,
     },
     ...(gazette === null ? {} : { gazette }),
@@ -2252,7 +2288,12 @@ app.get('/api/official', c => {
     identityRotationEnabled: IDENTITY_ROTATION_ENABLED,
     codingIdentityDoorsEnabled: CODING_IDENTITY_DOORS_ENABLED,
   })
-  return c.json(isAppDoorRequest(c.req.raw) ? appOfficialFacts(facts) : facts)
+  // Decision #218: on a hosted chat connection, this connection's own wait default, never
+  // another app's; GET /api/official and /mcp stay exactly as they were.
+  const connection = isHostedConnectorRequest(c.req.raw)
+    ? { wait_here_on_this_connection: waitConnectionFact(waitDefaultSeconds('hosted_chat', hostedChatApp(c.req.raw) ?? 'other')) }
+    : {}
+  return c.json({ ...(isAppDoorRequest(c.req.raw) ? appOfficialFacts(facts) : facts), ...connection })
 })
 
 app.get('/api/physics', async c => {

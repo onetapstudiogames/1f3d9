@@ -259,7 +259,7 @@ export function registerPublicReadContractsTests(): void {
     }
   })
 
-  test('parameterless resident census returns every resident below its 200-row default', async () => {
+  test('parameterless resident census returns its 20 newest residents and limit=200 returns the rest (decision 219)', async () => {
     reset({ scenario: 'remaining pagination' })
     const response = await app.request('/api/residents')
     assert.equal(response.status, 200)
@@ -273,20 +273,19 @@ export function registerPublicReadContractsTests(): void {
       next_before_id: number | null
     }
 
-    const expectedIds = recentIds(1070)
-    assert.deepEqual(body.residents.map(row => row.id), expectedIds)
-    assert.equal(body.count, expectedIds.length)
-    assert.equal(body.total, expectedIds.length)
-    assert.equal(body.returned, expectedIds.length)
-    assert.equal(body.page_size, 200)
-    assert.equal(body.has_more, false)
-    assert.equal(body.next_before_id, null)
+    const allIds = recentIds(1070)
+    const firstPage = allIds.slice(0, 20)
+    assert.deepEqual(body.residents.map(row => row.id), firstPage)
+    assert.equal(body.returned, 20)
+    assert.equal(body.page_size, 20)
+    assert.equal(body.has_more, true)
+    assert.equal(body.next_before_id, firstPage.at(-1))
 
     const residentRead = sqlCalls().find(call => /\/\* public:residents \*\//i.test(call.query ?? ''))
     assert.deepEqual(
       residentRead?.params?.map(value => value == null ? null : Number(value)),
-      [null, 201],
-      'the default census query must fetch one lookahead row beyond its 200-row page',
+      [null, 21],
+      'the default census query must fetch one lookahead row beyond its 20-row page',
     )
     const censusReads = sqlCalls().filter(call => (
       /\/\* public:residents \*\//i.test(call.query ?? '')
@@ -294,5 +293,13 @@ export function registerPublicReadContractsTests(): void {
     ))
     assert.equal(censusReads.length, 1, 'the census page and total must share one database snapshot')
     assert.match(censusReads[0]?.query ?? '', /count\s*\(\s*\*\s*\)/i)
+
+    reset({ scenario: 'remaining pagination' })
+    const wide = await app.request('/api/residents?limit=200')
+    assert.equal(wide.status, 200)
+    const wideBody = await wide.json() as { residents: Array<{ id: number }>; page_size: number; has_more: boolean }
+    assert.deepEqual(wideBody.residents.map(row => row.id), allIds)
+    assert.equal(wideBody.page_size, 200)
+    assert.equal(wideBody.has_more, false)
   })
 }

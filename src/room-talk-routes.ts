@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono'
 import { setTimeout as timerSleep } from 'node:timers/promises'
-import { auth, err, isHostedConnectorRequest, RESIDENT_AUTH_REFUSAL } from './core.ts'
+import { auth, err, hostedChatApp, isHostedConnectorRequest, RESIDENT_AUTH_REFUSAL } from './core.ts'
 import { sql } from './db.ts'
 import { moderatePublicRows } from './moderation-store.ts'
 import {
@@ -40,7 +40,8 @@ import {
   type ReaderShape,
 } from './reader-filter.ts'
 import { fillMutedPage } from './page-fill.ts'
-import { openWait, readListening, readWaitChanges, releaseWait } from './room-wait-store.ts'
+import { countEmptyWait, openWait, readListening, readWaitChanges, releaseWait } from './room-wait-store.ts'
+import { readLookingResidentsAtPlace } from './resident-looking.ts'
 import {
   LINE_FIELDS_REFUSAL,
   LINE_ID_REFUSAL,
@@ -54,12 +55,14 @@ import {
   WAIT_CURSOR_REFUSAL,
   WAIT_FIELDS_REFUSAL,
   WAIT_LISTENING_HERE_MAX,
-  WAIT_SECONDS_REFUSAL,
   WAIT_TIMEOUT_NEXT_STEP,
   lineNotFoundRefusal,
   pingReadNotFoundRefusal,
   placeLinesNotFoundRefusal,
   requestedWaitSeconds,
+  waitDefaultSeconds,
+  waitNobodyHereNextStep,
+  waitSecondsRefusal,
   type WaitAnswer,
   type WaitDoor,
   type TalkOutcome,
@@ -207,8 +210,10 @@ export function mountRoomTalkRoutes(app: Hono): void {
     const body = parsedBody as Record<string, unknown>
 
     const door: WaitDoor = isHostedConnectorRequest(c.req.raw) ? 'hosted_chat' : 'coding'
-    const seconds = requestedWaitSeconds(body.seconds, door)
-    if (seconds === null) return talkRefusalResponse(c, WAIT_SECONDS_REFUSAL)
+    // Decision #218: a wait sent without seconds lasts as long as its chat app allows.
+    const defaultSeconds = waitDefaultSeconds(door, hostedChatApp(c.req.raw) ?? 'other')
+    const seconds = requestedWaitSeconds(body.seconds, defaultSeconds)
+    if (seconds === null) return talkRefusalResponse(c, waitSecondsRefusal(defaultSeconds))
     const afterLine = body.after_line_change === undefined
       ? null
       : parsePublicChangeMarker(body.after_line_change)
@@ -229,9 +234,14 @@ export function mountRoomTalkRoutes(app: Hono): void {
     // The reader's mutes are loaded once per wait, not once per poll.
     const shape = await residentReaderShape(resident.id, false)
     const hiddenInWait: HiddenOutline[] = []
-    const opened = await openWait({ residentId: resident.id, seconds })
+    const opened = await openWait({
+      residentId: resident.id,
+      seconds,
+      start: { line: afterLine ?? checkpoint, ping: afterPing ?? checkpoint },
+      cursorless: { line: afterLine === null, ping: afterPing === null },
+    })
     if (!opened.ok) return talkRefusalResponse(c, opened.refusal)
-    const { lease } = opened.answer
+    const { lease, start } = opened.answer
     const outgoing = (c.env as { outgoing?: unknown } | undefined)?.outgoing
     const emitter = outgoing !== null && typeof outgoing === 'object'
       ? outgoing as OutgoingCloseEmitter
@@ -254,13 +264,11 @@ export function mountRoomTalkRoutes(app: Hono): void {
     // Decision 148: a wait that returns with an arrival or at its end keeps its cue a short
     // while; a move, a connection close the city saw, or a failure ends it at once.
     let lingers = false
+    let releaseFailed = false
     try {
       held = await holdWait({
         seconds,
-        start: {
-          line: afterLine ?? checkpoint,
-          ping: afterPing ?? checkpoint,
-        },
+        start,
         read: async cursors => withoutMuted(shape, await readWaitChanges({
           residentId: resident.id,
           leaseId: lease.lease_id,
@@ -278,13 +286,14 @@ export function mountRoomTalkRoutes(app: Hono): void {
       try {
         await releaseWait({ residentId: resident.id, leaseId: lease.lease_id, linger: lingers })
       } catch (error) {
+        releaseFailed = true
         console.error('wait_release_failure', error instanceof Error ? error.name : 'UnknownError')
       } finally {
         if (canListen) emitter.off!('close', onClose)
       }
     }
 
-    const [lines, publicPings, listening] = await Promise.all([
+    const [lines, publicPings, listening, looking] = await Promise.all([
       moderatePublicRows('line', held.read.lines),
       moderatePublicRows('ping', held.read.pings.map(entry => entry.ping)),
       readListening({
@@ -292,6 +301,7 @@ export function mountRoomTalkRoutes(app: Hono): void {
         limit: WAIT_LISTENING_HERE_MAX,
         excludeResidentId: resident.id,
       }),
+      held.reason === 'timeout' ? readLookingResidentsAtPlace(lease.place_id) : null,
     ])
     const pings = held.read.pings.map((entry, index) => ({
       ...entry,
@@ -302,10 +312,33 @@ export function mountRoomTalkRoutes(app: Hono): void {
     // Reading filters (decision #157): each line's words, after the wait decided.
     const lineFilter = readFilter(shape, listeningJudge)
     const reason = held.reason === 'closed' ? 'timeout' : held.reason
+    // Decision #218: a wait that ended at its own time with nothing, and nobody else
+    // listening or looking here, counts one more empty wait in a row; one that brought
+    // something starts the count again. A replaced, moved or closed wait never counts.
+    const nobodyElseHere = held.reason === 'timeout'
+      && held.read.lines.length === 0 && held.read.pings.length === 0
+      && listening.total === 0
+      && (looking?.residents ?? []).every(entry => entry.id === resident.id)
+    let emptyWaits: number | null = null
+    // A lease the release could not update is left as it is, uncounted.
+    if (!releaseFailed && (held.reason === 'timeout' || held.reason === 'change')) {
+      try {
+        emptyWaits = await countEmptyWait({ residentId: resident.id, leaseId: lease.lease_id, empty: nobodyElseHere })
+      } catch (error) {
+        console.error('wait_count_failure', error instanceof Error ? error.name : 'UnknownError')
+      }
+    }
+    const emptyFacts = nobodyElseHere && emptyWaits !== null && emptyWaits > 0
+      ? { nobody_else_here: true as const, empty_waits_in_row: emptyWaits }
+      : null
     return c.json({
       place_id: lease.place_id,
       reason,
-      ...(reason === 'timeout' ? { next_step: WAIT_TIMEOUT_NEXT_STEP } : {}),
+      seconds,
+      ...(reason === 'timeout'
+        ? { next_step: emptyFacts === null ? WAIT_TIMEOUT_NEXT_STEP : waitNobodyHereNextStep(emptyFacts.empty_waits_in_row) }
+        : {}),
+      ...(emptyFacts ?? {}),
       lines: filterRows(lineFilter, 'line', lines),
       lines_has_more: held.read.linesHasMore,
       next_after_line_change: held.read.next.line,

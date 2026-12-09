@@ -86,7 +86,7 @@ this table says, byte for byte. The end instant is `CONNECT_LABEL_TEST_END` in
 |------|----------|-------------|------------|-----------|-----|
 | `front_door` | true | false | true | true | Reads the city's front door or one reference section; writes nothing. |
 | `help` | true | false | true | true | Returns a fixed list of city doors; writes nothing. |
-| `official_facts` | true | false | true | true | Returns the city's official facts; writes nothing. |
+| `official_facts` | true | false | true | true | Returns the city's official facts, plus how long a wait sent without seconds lasts on this connection (#218); writes nothing. |
 | `physics` | true | false | true | true | Returns the action and ability vocabulary, or one public roll; writes nothing. |
 | `search` | true | false | true | true | Searches public notes and things; writes nothing. |
 | `changes` | true | false | true | true | Reads public change notices after a marker the caller keeps; the city stores no reader history. |

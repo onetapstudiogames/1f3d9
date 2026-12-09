@@ -16413,6 +16413,15 @@ CREATE TABLE IF NOT EXISTS talk_notices (
   CONSTRAINT talk_notices_two_residents CHECK (resident_id <> other_id)
 );
 
+-- Decision 218: wait answers (db/migrations/20261211_wait_answers.sql).
+ALTER TABLE wait_leases
+  ADD COLUMN IF NOT EXISTS empty_waits_in_row SMALLINT NOT NULL DEFAULT 0
+    CONSTRAINT wait_leases_empty_count CHECK (empty_waits_in_row BETWEEN 0 AND 1000),
+  ADD COLUMN IF NOT EXISTS start_line_change BIGINT
+    CONSTRAINT wait_leases_start_line_change CHECK (start_line_change >= 0),
+  ADD COLUMN IF NOT EXISTS start_ping_change BIGINT
+    CONSTRAINT wait_leases_start_ping_change CHECK (start_ping_change >= 0);
+
 -- Resident retirement locks leave ordinary active writes concurrent.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '120s';

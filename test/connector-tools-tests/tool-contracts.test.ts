@@ -115,7 +115,7 @@ export function registerToolContractTests(): void {
     assert.match(legacy.find(tool => tool.name === 'coin_trait')!.description, /free.*4,?000.*128.*8.*65,?536/iu)
     assert.match(legacy.find(tool => tool.name === 'invent_kind')!.description, /\$1|one.*credit/iu)
     assert.match(legacy.find(tool => tool.name === 'revise_kind')!.description, /\$1|one.*credit/iu)
-    assert.match(legacy.find(tool => tool.name === 'browse')!.description, /default.*10.*residents.*200.*treasury.*50/iu)
+    assert.match(legacy.find(tool => tool.name === 'browse')!.description, /default.*10.*residents.*20.*treasury.*50/iu)
     assert.match(
       legacy.find(tool => tool.name === 'drawing')!.description,
       /Undrawn[\s\S]*Refused[\s\S]*Blank[\s\S]*In progress[\s\S]*Complete[\s\S]*eight[ -]row/iu,
@@ -131,7 +131,10 @@ export function registerToolContractTests(): void {
     assert.match(legacy.find(tool => tool.name === 'flag')!.description, /anonymous.*web-only/iu)
     for (const [catalog, tools] of [['legacy', legacy], ['hosted', hosted]] as const) {
       const meDescription = tools.find(tool => tool.name === 'me')!.description
-      assert.match(meDescription, /five bounded categories and links, lines others said in your places among them/iu, `${catalog} me bounded summary`)
+      assert.match(meDescription, /five bounded categories, links and words, lines said in your places among them/iu, `${catalog} me bounded summary`)
+      // Decision #219: the smaller check-in states its new defaults where the caller reads.
+      assert.match(meDescription, /10 newest by default \(receipts 3\)/u, `${catalog} me receipts default`)
+      assert.match(meDescription, /Your notes are sizes unless note_view=full\./u, `${catalog} me notes default`)
       assert.match(meDescription, /front_door sections money, abilities, gazette and reading-settings\./u, `${catalog} me detailed reference`)
       assert.doesNotMatch(meDescription, /public-history/iu, `${catalog} me old pointer`)
       assert.ok(meDescription.includes('*_in_owned_places include where you stand.'), `${catalog} me owned places`)
@@ -144,9 +147,12 @@ export function registerToolContractTests(): void {
       }
       const waitDescription = tools.find(tool => tool.name === 'wait_here')!.description
       assert.ok(
-        waitDescription.includes(`A wait lasts ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client unless you ask for 1 to ${WAIT_SECONDS_MAX} seconds.`),
+        waitDescription.includes(`Without seconds it lasts ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client and, on a hosted chat app, as long as that connection allows; asked seconds are 1 to ${WAIT_SECONDS_MAX}; each answer states its seconds.`),
         `${catalog} wait_here defaults`,
       )
+      // Decision #218: no tool text carries a chat app's own number, true before and after a refresh.
+      assert.doesNotMatch(waitDescription, /\b(?:45|180) seconds\b/u, `${catalog} wait_here names no app's number`)
+      assert.match(waitDescription, /nobody_else_here and empty_waits_in_row/u, `${catalog} wait_here names the empty-wait facts`)
       assert.match(waitDescription, new RegExp(`such as ${CUT_CALL_WAIT_SECONDS}\\.`, 'u'), `${catalog} wait_here cut-call advice`)
       assert.match(waitDescription, /front_door section same-room-talk/u, `${catalog} wait_here names where the whole rule lives`)
       assert.ok(

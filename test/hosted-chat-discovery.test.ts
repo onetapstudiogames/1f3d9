@@ -41,7 +41,7 @@ test('feature-off discovery keeps the path-free wait rule on the same-room talk 
 
   assert.match(
     output,
-    /A wait lasts 30 seconds by default on hosted chat and 10 seconds through a coding client unless you ask for 1 to 30 seconds; 30 seconds is the longest\./u,
+    /A wait sent without seconds lasts 10 seconds through a coding client, and on a hosted chat app as long as that connection allows, which official facts and every wait answer state\. Seconds you ask for are 1 to 30; 30 seconds is the longest\./u,
   )
   assert.doesNotMatch(output, /\/mcp\/connect/u)
 })

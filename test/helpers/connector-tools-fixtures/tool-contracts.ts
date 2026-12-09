@@ -350,7 +350,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         before_id: positiveIdSchema,
         limit: {
           type: 'integer', minimum: 1, maximum: 200,
-          description: 'defaults to 10, except residents defaults to 200 and treasury defaults to 50',
+          description: 'defaults to 10, except residents defaults to 20 and treasury defaults to 50',
         },
         party: handleSchema,
         open: { type: 'boolean' },

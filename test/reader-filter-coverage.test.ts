@@ -31,6 +31,7 @@ const MODERATION_READERS: Readonly<Record<string, string>> = Object.freeze({
   'src/gazette-store.ts': 'shaped in src/gazette-routes.ts: an issue read drops the entries of muted notes',
   'src/index.ts': 'shaped: search, changes, events, residents and me',
   'src/later-holder.ts': 'exempt: later_holder_items lists only your own things',
+  'src/list-words.ts': 'shaped in src/index.ts: me and search add words only to records left after mutes, then run the reading filters',
   'src/me-around-you.ts': 'shaped: around_you leaves muted notes and things out in its own SQL and counts them',
   'src/moderation-review.ts': 'exempt: review requests are moderation records about you, which always show',
   'src/moderation-store.ts': 'exempt: the moderation overlay itself; mutes run right after it',

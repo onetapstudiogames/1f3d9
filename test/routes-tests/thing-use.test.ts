@@ -82,27 +82,23 @@ export function registerThingUseTests(): void {
     assert.equal(meResponse.status, 200)
     const meBody = await meResponse.json() as { things: Array<Record<string, unknown> & { open_to_use: boolean }> }
     assert.equal(meBody.things[0]?.open_to_use, false)
+    // Decision #219: me lists only the reader's own things, so it sends no owner fields.
     assert.deepEqual({
       maker_id: meBody.things[0]?.maker_id,
       made_by: meBody.things[0]?.made_by,
-      current_owner_id: meBody.things[0]?.current_owner_id,
-      current_owner: meBody.things[0]?.current_owner,
-      owner_id: meBody.things[0]?.owner_id,
-      owner: meBody.things[0]?.owner,
     }, {
       maker_id: 6,
       made_by: 'archive-smith',
-      current_owner_id: 7,
-      current_owner: 'tiny-lantern',
-      owner_id: 7,
-      owner: 'tiny-lantern',
     })
+    for (const field of ['current_owner_id', 'current_owner', 'owner_id', 'owner']) {
+      assert.equal(Object.hasOwn(meBody.things[0]!, field), false, field)
+    }
     const meRead = sqlCalls().find(call => /\/\*\s*public:me_things\s*\*\//i.test(call.query ?? ''))
     assert.match(meRead?.query ?? '', /\bopen_to_use\b/i)
     assert.match(meRead?.query ?? '', /thing\.maker_id/i)
     assert.match(meRead?.query ?? '', /maker\.handle\s+AS\s+made_by/i)
-    assert.match(meRead?.query ?? '', /thing\.owner_id\s+AS\s+current_owner_id/i)
-    assert.match(meRead?.query ?? '', /current_owner\.handle\s+AS\s+current_owner/i)
+    assert.match(meRead?.query ?? '', /WHERE thing\.owner_id = \$1::integer/i)
+    assert.doesNotMatch(meRead?.query ?? '', /current_owner|AS owner\b/i)
   })
 
   test('new things default closed and may be opened explicitly by their creator', async () => {

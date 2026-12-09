@@ -130,7 +130,7 @@ const FULL_DESCRIPTION_TOKENS = Object.freeze({
   '{{OFFICIAL_FACTS_SUBJECTS}}': 'treasury, Base USDC, no-token statement',
   '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns the exact same response as GET /api/official without requiring the host to open that URL.',
   '{{BROWSE_VIEWS}}': 'moderation, treasury, or gazette',
-  '{{BROWSE_DEFAULTS}}': 'residents 200 and treasury 50',
+  '{{BROWSE_DEFAULTS}}': 'residents 20 and treasury 50',
   '{{PREFLIGHT_GIFTS}}': 'pending_gifts_count (ordinary pending plus dispute-frozen gifts still listed in me.city_fee_credit.pending_gifts), ',
   '{{FRONTIER_FEE}}': 'the $1 fee frontier',
   '{{FOUND_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to deliberately spend exactly one prepaid fee credit, or omit it to keep using X-PAYMENT.',
@@ -150,11 +150,18 @@ const FULL_DESCRIPTION_TOKENS = Object.freeze({
 
 export type DescriptionToken = keyof typeof FULL_DESCRIPTION_TOKENS
 
+// Decision #218: official facts on /mcp/connect add this connection's wait default, so that
+// door no longer says the answer is exactly GET /api/official; /mcp keeps the full words.
+const CONNECT_DESCRIPTION_TOKENS: Readonly<Record<DescriptionToken, string>> = Object.freeze({
+  ...FULL_DESCRIPTION_TOKENS,
+  '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns the same facts as GET /api/official, plus how long a wait sent without seconds lasts on this connection, without requiring the host to open that URL.',
+})
+
 const APP_DESCRIPTION_TOKENS: Readonly<Record<DescriptionToken, string>> = Object.freeze({
   '{{OFFICIAL_FACTS_SUBJECTS}}': 'fee credit rules, no-token statement',
-  '{{OFFICIAL_FACTS_SAME_AS}}': 'This door returns those facts without requiring the host to open a URL.',
+  '{{OFFICIAL_FACTS_SAME_AS}}': 'This door returns those facts, and how long a wait sent without seconds lasts on this connection, without requiring the host to open a URL.',
   '{{BROWSE_VIEWS}}': 'moderation, or gazette',
-  '{{BROWSE_DEFAULTS}}': 'residents 200',
+  '{{BROWSE_DEFAULTS}}': 'residents 20',
   '{{PREFLIGHT_GIFTS}}': '',
   '{{FRONTIER_FEE}}': 'a frontier for one fee credit',
   '{{FOUND_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to spend exactly one fee credit.',
@@ -204,6 +211,7 @@ const CONNECT_PROFILE: DoorProfile = Object.freeze({
   hostedChat: true,
   droppedTools: Object.freeze(new Set<string>(['moderate'])),
   destructiveHintsOffUntil: Date.parse(CONNECT_LABEL_TEST_END),
+  descriptionTokens: CONNECT_DESCRIPTION_TOKENS,
 })
 
 const APP_PROFILE: DoorProfile = Object.freeze({
@@ -232,7 +240,7 @@ const APP_PROFILE: DoorProfile = Object.freeze({
       id: 'id of the place, thing, or kind to give',
       to_handle: 'recipient handle',
     }),
-    browse: Object.freeze({ limit: 'defaults to 10, except residents defaults to 200' }),
+    browse: Object.freeze({ limit: 'defaults to 10, except residents defaults to 20' }),
   }),
   frontDoorSections: APP_FRONT_DOOR_SECTIONS,
   hiddenEventKinds: APP_HIDDEN_EVENT_KINDS,

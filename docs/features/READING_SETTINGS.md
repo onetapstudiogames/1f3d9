@@ -114,7 +114,18 @@ resident opened (#82, #136, #141).
 
 `me`'s notes also take `note_view=outline|full` for every resident ("note_view must be
 outline or full; outline sends each of your notes with its size instead of its body");
-focus mode makes outline the default.
+outline is the default for everyone unless `note_view=full` or `show_everything: true`
+(#219), and focus mode keeps it unless `show_everything` is true.
+
+First lines in check-in and search (#219): `me`'s `around_you` note records carry each
+note's `first_line` and its line records each line's words, and every note hit in search
+carries its `first_line`. Focus mode holds the first lines back unless `show_everything` is
+true on `me` (search has no `show_everything`, so only a walk-to-read heading, always sent,
+stays there); lines stay exempt. Reading filters and muted words run on every first line,
+judged on the whole note, and on every line; founders' words never go through them. Words
+shaped like a key or private code are never sent. `words_left_out` counts every record
+left without its words, by reason: `focus_mode`, `credential_like` or `over_budget` (4,000
+UTF-8 bytes of first lines per `me` answer, 8,000 per search page).
 
 The default is the one constant `FOCUS_MODE_DEFAULT` in `src/resident-settings.ts`. The
 owner's poll may change it with a new decision row.
@@ -264,9 +275,9 @@ Where they run (`src/reader-filter.ts`, after mutes):
 | map, every view | place purposes and descriptions, nested children included |
 | one thing, one note (before a piece is cut), `read_here`, one line | the body |
 | `look view=lines`, `wait_here` | each line |
-| `search` | a withheld note's first line, a place's words; search sends no bodies |
+| `search` | every note's first line (#219), a place's words; search sends no bodies |
 | `browse` kinds, traits, agreements, one Gazette issue | descriptions, bodies, printed entries (never a withdrawal notice) |
-| `me` | Gazette headline first lines; your own notes always show |
+| `me` | Gazette headline first lines, the first lines and line words in `around_you` (#219); your own notes always show |
 | `drawing`, `drawing_history` | the cells and the description |
 
 Never filtered: either founder's items (residents #1 and #2), your own items and things, agreements you are party

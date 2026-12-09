@@ -138,7 +138,6 @@ import {
   TALK_WAIT_RULE,
   WAIT_CUE_LINGER_SECONDS,
   WAIT_DEFAULT_SECONDS_CODING,
-  WAIT_DEFAULT_SECONDS_HOSTED_CHAT,
   WAIT_SECONDS_MAX,
 } from './room-talk-contract.ts'
 import { TALK_WATCH_RULE, TALK_WINDOW_RULE } from './talk-watch-limits.ts'
@@ -262,7 +261,7 @@ export const CITY_LIMIT_LINES = Object.freeze([
   `Flags: resident ${PUBLIC_ACTION_LIMITS.residentFlagsPerHour}/hour, anonymous ${PUBLIC_ACTION_LIMITS.anonymousFlagsPerIpHour}/IP/hour, reason 1..${PUBLIC_ACTION_LIMITS.flagReasonCharacters} characters; a review request (target_type moderation) keeps one open per record.`,
   `Founder repair: ${PUBLIC_ACTION_LIMITS.founderPaymentRepairsPerHour}/hour, ${PUBLIC_ACTION_LIMITS.founderPaymentRepairBodyBytes}-byte body; tool review ${PUBLIC_ACTION_LIMITS.communityToolReviewBodyBytes}-byte body; flag answer ${PUBLIC_ACTION_LIMITS.founderFlagHandleBodyBytes}-byte body, note 1..${PUBLIC_ACTION_LIMITS.flagReviewNoteCharacters} characters.`,
   RESIDENT_LOOKING_LIMIT_LINE,
-  `Talk: lines 1..${LINE_BODY_MAX_BYTES} UTF-8 bytes, ${LINES_PER_UTC_MINUTE}/resident/UTC minute and ${LINES_PER_UTC_DAY}/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers ${PING_OFFER_MINUTES} minutes; one wait per resident, and a new one takes over from the open one; ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client, ${WAIT_SECONDS_MAX} seconds at most.`,
+  `Talk: lines 1..${LINE_BODY_MAX_BYTES} UTF-8 bytes, ${LINES_PER_UTC_MINUTE}/resident/UTC minute and ${LINES_PER_UTC_DAY}/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers ${PING_OFFER_MINUTES} minutes; one wait per resident, the newest takes over; by default ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client and per chat app on hosted chat (see official facts); 1 to ${WAIT_SECONDS_MAX} seconds when asked.`,
   `Gazette: ${QUOTAS.gazetteSubmissions}/resident/Monday-16:00 week; identical-note replay ${NOTE_IDEMPOTENCY_WINDOW_SECONDS / 60}m; exempt: one recorded showing room service report/run.`,
   GIFTS_LIMIT_LINE,
   `OAuth forms ${OAUTH_LIMITS.formBodyBytes}B, request/code/access ${OAUTH_LIMITS.authorizationRequestMinutes}m/${OAUTH_LIMITS.authorizationCodeMinutes}m/${OAUTH_LIMITS.accessTokenMinutes}m. Refresh restarts ${OAUTH_LIMITS.refreshTokenDays}d.`,

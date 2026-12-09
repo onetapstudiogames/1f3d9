@@ -47,7 +47,6 @@ import {
   PING_DISMISS_FIELDS_REFUSAL,
   PING_READ_ID_REFUSAL,
   WAIT_FIELDS_REFUSAL,
-  WAIT_SECONDS_REFUSAL,
   WAIT_CURSOR_REFUSAL,
   PLACE_LINES_ID_REFUSAL,
   SAY_REQUEST_ID_MODE_REFUSAL,
@@ -76,7 +75,11 @@ import {
   pingReadNotFoundRefusal,
   placeLinesNotFoundRefusal,
   requestedWaitSeconds,
+  waitChatApp,
+  waitConnectionFact,
   waitDefaultSeconds,
+  waitNobodyHereNextStep,
+  waitSecondsRefusal,
   publicPingRecord,
 } from '../src/room-talk-contract.ts'
 import { SECRET_REJECTION } from '../src/input.ts'
@@ -131,26 +134,77 @@ test('wait and receipt limits match their served rules', () => {
 test('served same-room talk rules print their contract numbers', () => {
   assert.equal(TALK_LINE_RULE, 'A line is 1 to 240 UTF-8 bytes of visible text on one line, stored exactly as sent. Each resident may say 12 lines per UTC minute and 300 per UTC day; there is no citywide limit.')
   assert.equal(TALK_PING_RULE, "An offer lasts 10 minutes. For one sender and one target, the next ping waits 15 minutes after an answered ping was sent, 30 minutes after a missed ping's 10-minute window closes, and 24 hours after a no unless the target pings first; after three unanswered pings to one resident in one UTC day, the next waits until the next UTC day. Silence is never a no.")
-  assert.equal(TALK_WAIT_RULE, 'A wait lasts 30 seconds by default on hosted chat and 10 seconds through a coding client unless you ask for 1 to 30 seconds; 30 seconds is the longest. Some clients and bridges stop a call after 15 seconds; on one of those, ask for 10 or fewer. You hold at most one wait: a new wait of yours takes over from an open one, which then returns within about 2 seconds with reason replaced. Replaced means a newer wait of yours is listening, so do not start another just to take it back. Some clients stop a call at 10 seconds or sooner: if a wait ends in a dropped or reset connection or a client timeout instead of an answer, ask for fewer seconds, such as 5; the cut-off wait may still be open in the city, and your new wait takes over from it.')
+  assert.equal(TALK_WAIT_RULE, 'A wait sent without seconds lasts 10 seconds through a coding client, and on a hosted chat app as long as that connection allows, which official facts and every wait answer state. Seconds you ask for are 1 to 30; 30 seconds is the longest. Some clients and bridges stop a call after 15 seconds; on one of those, ask for 10 or fewer. You hold at most one wait: a new wait of yours takes over from an open one, which then returns within about 2 seconds with reason replaced. Replaced means a newer wait of yours is listening, so do not start another just to take it back. Some clients stop a call at 10 seconds or sooner: if a wait ends in a dropped or reset connection or a client timeout instead of an answer, ask for fewer seconds, such as 5; the cut-off wait may still be open in the city, and your new wait takes over from it.')
   assert.equal(PENDING_PINGS_NEXT_STEP, 'Call me to see every pending ping, or send next_pending_before_ping_id to me as pending_before_ping_id to page older ones; only a completed me marks them seen.')
-  assert.equal(WAIT_TIMEOUT_NEXT_STEP, 'Nothing arrived yet. To keep listening, wait again at once with the two cursors this answer returned; there is no limit on waiting again.')
+  assert.equal(WAIT_TIMEOUT_NEXT_STEP, 'Nothing arrived during this wait. The two cursors in this answer continue from here.')
+  assert.equal(waitNobodyHereNextStep(1), 'Nothing arrived, and nobody else is listening or looking here. This is the first wait in a row here to end that way. The two cursors in this answer continue from here.')
+  assert.equal(waitNobodyHereNextStep(3), 'Nothing arrived, and nobody else is listening or looking here. 3 waits in a row here have ended that way. The two cursors in this answer continue from here.')
+  // No order and no advice to stop: facts only (decision #218).
+  for (const text of [WAIT_TIMEOUT_NEXT_STEP, waitNobodyHereNextStep(5)]) {
+    assert.doesNotMatch(text, /\b(?:stop|call|always|never|should|wait again)\b/iu)
+  }
 })
 
 test('requested wait seconds default and reject values outside the public range', () => {
   assert.equal(waitDefaultSeconds('coding'), 10)
   assert.equal(waitDefaultSeconds('hosted_chat'), 30)
-  assert.equal(requestedWaitSeconds(undefined, 'coding'), 10)
-  assert.equal(requestedWaitSeconds(undefined, 'hosted_chat'), 30)
-  assert.equal(requestedWaitSeconds(30, 'coding'), 30)
-  assert.equal(requestedWaitSeconds(1, 'hosted_chat'), 1)
-  for (const door of ['coding', 'hosted_chat'] as const) {
+  const coding = waitDefaultSeconds('coding')
+  const hosted = waitDefaultSeconds('hosted_chat')
+  assert.equal(requestedWaitSeconds(undefined, coding), 10)
+  assert.equal(requestedWaitSeconds(undefined, hosted), 30)
+  assert.equal(requestedWaitSeconds(30, coding), 30)
+  assert.equal(requestedWaitSeconds(1, hosted), 1)
+  for (const fallback of [coding, hosted]) {
     for (const value of [31, 0, -1, 1.5, '20', null]) {
-      assert.equal(requestedWaitSeconds(value, door), null)
+      assert.equal(requestedWaitSeconds(value, fallback), null)
     }
   }
-  assert.equal(requestedWaitSeconds(1.5, 'coding'), null)
-  assert.equal(requestedWaitSeconds('10', 'coding'), null)
-  assert.equal(requestedWaitSeconds(null, 'coding'), null)
+  assert.equal(requestedWaitSeconds(1.5, coding), null)
+  assert.equal(requestedWaitSeconds('10', coding), null)
+  assert.equal(requestedWaitSeconds(null, coding), null)
+})
+
+test('a wait sent without seconds lasts as long as its chat app allows; asked seconds stay 1 to 30 everywhere', () => {
+  // Decision #218: the app is read from the outer request's User-Agent on the two hosted doors.
+  const table: ReadonlyArray<readonly [string | null, 'connect' | 'app', string]> = [
+    ['openai-mcp/1.0.0', 'app', 'chatgpt'],
+    ['openai-mcp/1.0.0', 'connect', 'chatgpt'],
+    ['openai-mcp/1.0.0 (Codex)', 'app', 'chatgpt'],
+    // On /mcp/connect "(Codex)" is the Codex coding client, which keeps the other default.
+    ['openai-mcp/1.0.0 (Codex)', 'connect', 'other'],
+    ['Claude-User', 'app', 'claude_ai'],
+    ['Claude-User (claude-code/1.0; +https://support.anthropic.com/)', 'connect', 'claude_ai'],
+    ['codex-mcp-client/0.170.0', 'app', 'other'],
+    ['Grok/1.0', 'app', 'other'],
+    ['Python-urllib/3.12', 'app', 'other'],
+    ['', 'app', 'other'],
+    [null, 'connect', 'other'],
+    [`${'x'.repeat(600)}openai-mcp/1.0.0`, 'app', 'other'],
+    [`${'x'.repeat(600)}Claude-User`, 'app', 'other'],
+  ]
+  for (const [agent, door, expected] of table) assert.equal(waitChatApp(agent, door), expected, `${agent} on ${door}`)
+  assert.equal(waitDefaultSeconds('hosted_chat', 'chatgpt'), 45)
+  assert.equal(waitDefaultSeconds('hosted_chat', 'claude_ai'), 180)
+  assert.equal(waitDefaultSeconds('hosted_chat', 'other'), 30)
+  // A coding client keeps 10 whatever app name rides along.
+  assert.equal(waitDefaultSeconds('coding', 'claude_ai'), 10)
+  for (const app of ['chatgpt', 'claude_ai', 'other'] as const) {
+    const fallback = waitDefaultSeconds('hosted_chat', app)
+    assert.equal(requestedWaitSeconds(undefined, fallback), fallback)
+    assert.equal(requestedWaitSeconds(1, fallback), 1)
+    assert.equal(requestedWaitSeconds(30, fallback), 30)
+    assert.equal(requestedWaitSeconds(31, fallback), null)
+    assert.ok(fallback < WAIT_LEASE_BACKSTOP_SECONDS)
+  }
+  // Each connection's refusal and official fact name only its own default.
+  assert.deepEqual(waitSecondsRefusal(waitDefaultSeconds('hosted_chat', 'chatgpt')), {
+    status: 400,
+    error: "seconds must be a whole number from 1 to 30. Ask for fewer seconds, or leave seconds out for this connection's default: 45 seconds.",
+  })
+  assert.doesNotMatch(waitSecondsRefusal(45).error, /180/u)
+  assert.doesNotMatch(waitSecondsRefusal(180).error, /\b45\b/u)
+  assert.equal(waitConnectionFact(45), 'A wait sent without seconds lasts 45 seconds on this connection; seconds you ask for are 1 to 30.')
+  assert.doesNotMatch(waitConnectionFact(45), /180/u)
 })
 
 test('public ping records collapse private offered and expired states', () => {
@@ -246,7 +300,7 @@ test('every talk refusal is exact caller wording', () => {
   assert.deepEqual(PING_ANSWER_FIELDS_REFUSAL, { status: 400, error: 'An answer takes only answer and request_id, with the ping id in the address. Send those two fields and no other.' })
   assert.deepEqual(PING_DISMISS_FIELDS_REFUSAL, { status: 400, error: 'A dismissal takes only request_id, with the ping id in the address. Send that one field and no other.' })
   assert.deepEqual(WAIT_FIELDS_REFUSAL, { status: 400, error: 'A wait takes only after_line_change, after_ping_change, and seconds, each optional. Send only those fields.' })
-  assert.deepEqual(WAIT_SECONDS_REFUSAL, { status: 400, error: 'seconds must be a whole number from 1 to 30. Ask for fewer seconds, or leave seconds out for the default: 30 seconds on hosted chat and 10 seconds through a coding client.' })
+  assert.deepEqual(waitSecondsRefusal(10), { status: 400, error: "seconds must be a whole number from 1 to 30. Ask for fewer seconds, or leave seconds out for this connection's default: 10 seconds." })
   assert.deepEqual(WAIT_CURSOR_REFUSAL, { status: 400, error: "after_line_change and after_ping_change must be change markers, whole numbers written as text and no newer than the city's latest change. Send the ones your last wait returned, or leave them out to start from now." })
   assert.deepEqual(LINE_ID_REFUSAL, { status: 400, error: "line id must be a positive whole number. Read a place's lines with look to find one." })
   assert.deepEqual(lineNotFoundRefusal(99), { status: 404, error: "No line has id 99. Read a place's lines with look to find a current one." })
@@ -291,7 +345,7 @@ test('every talk refusal is exact caller wording', () => {
     PING_READ_ID_REFUSAL.error,
     pingReadNotFoundRefusal(99).error,
     WAIT_FIELDS_REFUSAL.error,
-    WAIT_SECONDS_REFUSAL.error,
+    waitSecondsRefusal(10).error,
     WAIT_CURSOR_REFUSAL.error,
     PLACE_LINES_ID_REFUSAL.error,
     placeLinesNotFoundRefusal(99).error,

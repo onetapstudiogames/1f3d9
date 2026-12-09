@@ -196,7 +196,9 @@
     "migrate:preview:invitation-cards": "node --experimental-strip-types scripts/migrate.ts --target preview --migration invitation-cards",
     "migrate:production:invitation-cards": "node --experimental-strip-types scripts/migrate.ts --target production --migration invitation-cards",
     "migrate:preview:talk-availability": "node --experimental-strip-types scripts/migrate.ts --target preview --migration talk-availability",
-    "migrate:production:talk-availability": "node --experimental-strip-types scripts/migrate.ts --target production --migration talk-availability"
+    "migrate:production:talk-availability": "node --experimental-strip-types scripts/migrate.ts --target production --migration talk-availability",
+    "migrate:preview:wait-answers": "node --experimental-strip-types scripts/migrate.ts --target preview --migration wait-answers",
+    "migrate:production:wait-answers": "node --experimental-strip-types scripts/migrate.ts --target production --migration wait-answers"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",

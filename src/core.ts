@@ -47,6 +47,7 @@ let passiveOAuthResidentResolver: OAuthResidentResolver | null = null
 const hostedConnectorRequests = new WeakSet<Request>()
 const doorProfileRequests = new WeakMap<Request, DoorName>()
 const authenticatedResidentRequests = new WeakMap<Request, number>()
+const hostedChatAppRequests = new WeakMap<Request, 'chatgpt' | 'claude_ai' | 'other'>()
 
 export function setOAuthResidentResolver(resolver: OAuthResidentResolver | null): void {
   oauthResidentResolver = resolver
@@ -78,6 +79,19 @@ export function bindDoorProfile(request: Request, door: DoorName): void {
 
 export function requestDoor(request: Request): DoorName | null {
   return doorProfileRequests.get(request) ?? null
+}
+
+/**
+ * Names the hosted chat app behind one in-process backing request (decision #218), read
+ * by the hosted MCP adapter from the outer request. Object identity, like the door mark:
+ * the wait route reads it for the default length of a wait sent without seconds.
+ */
+export function bindHostedChatApp(request: Request, app: 'chatgpt' | 'claude_ai' | 'other'): void {
+  hostedChatAppRequests.set(request, app)
+}
+
+export function hostedChatApp(request: Request): 'chatgpt' | 'claude_ai' | 'other' | null {
+  return hostedChatAppRequests.get(request) ?? null
 }
 
 export function isAppDoorRequest(request: Request): boolean {

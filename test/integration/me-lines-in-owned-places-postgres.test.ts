@@ -125,7 +125,12 @@ test('me lists lines others said in your places since your last visit', { timeou
         count: 1, place_ids: [feedRoom], read: (around.left_out_feed_rooms as Json).read,
       })
       assert.equal(around.hidden_by_your_mutes, 2)
-      assert.doesNotMatch(JSON.stringify(around), /hello at your desk|"body"/u)
+      // Decision #219: each listed line carries its words; what is left out carries none.
+      assert.deepEqual(
+        (summary.records as unknown as Json[]).map(record => record.body),
+        ['the founder is never hidden', 'a line where you stand', 'hello at your desk'],
+      )
+      assert.doesNotMatch(JSON.stringify(around), /founder removed|feed room while|resident you muted|place you muted|neither own|my own line/u)
       for (const record of summary.records) {
         const linked = await call(app, NEIGHBOUR.secret, 'GET', record.href)
         assert.equal(linked.status, 200, JSON.stringify(linked.json))

@@ -194,11 +194,11 @@ export function registerToolDescriptionTests(): void {
       assert.equal(waitSeconds.maximum, 30, `${path}: wait seconds maximum`)
       assert.equal(Object.hasOwn(waitSeconds, 'default'), false, `${path}: wait seconds has no default`)
       assert.ok(
-        waitHere.description.startsWith(`Wait once in the place where you stand for the next line there or a ping that names you: an invitation to you or an answer to yours. ${WAIT_ONLY_LISTENS} A wait lasts `),
+        waitHere.description.startsWith(`Wait once in the place where you stand for the next line there or a ping that names you: an invitation to you or an answer to yours. ${WAIT_ONLY_LISTENS} Without seconds it lasts `),
         `${path}: wait says first that it only listens`,
       )
       assert.ok(
-        waitHere.description.includes(`or leave both out to start from now. ${WAIT_AGAIN} While it is open and for 20 seconds after it returns with an arrival or at its end,`),
+        waitHere.description.includes(`or leave both out to start from now. ${WAIT_AGAIN} When nobody else was listening or looking here, it adds nobody_else_here and empty_waits_in_row. While it is open and for 20 seconds after it returns with an arrival or at its end,`),
         `${path}: wait says an empty timeout means wait again`,
       )
       assert.ok(

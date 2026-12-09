@@ -188,6 +188,40 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the wait answers migration adds three guarded columns to wait_leases and nothing else (decision 218)', () => {
+    const file = 'db/migrations/20261211_wait_answers.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-wait-answers-20261211',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'wait-answers'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    assert.doesNotMatch(ddl, /DROP |CREATE TABLE|CREATE INDEX|UPDATE |DELETE |INSERT |\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    const altered = splitSqlStatements(ddl).find(statement => statement.includes('ALTER TABLE wait_leases'))
+    assert.ok(altered)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const schemaText = readFileSync(new URL('../../db/schema.sql', import.meta.url), 'utf8')
+    assert.ok(schemaText.includes(withoutComments(altered)), 'db/schema.sql carries the same ALTER TABLE')
+    for (const column of ['empty_waits_in_row SMALLINT NOT NULL DEFAULT 0', 'start_line_change BIGINT', 'start_ping_change BIGINT']) {
+      assert.match(withoutComments(altered), new RegExp(`ADD COLUMN IF NOT EXISTS ${column}`, 'u'))
+    }
+    assert.match(ddl, /CHECK \(empty_waits_in_row BETWEEN 0 AND 1000\)/u)
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:wait-answers`] ?? '',
+        new RegExp(`--target ${target} --migration wait-answers$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

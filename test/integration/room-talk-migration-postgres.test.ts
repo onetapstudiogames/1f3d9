@@ -36,6 +36,11 @@ const retirementMigration = await readFile(
 const retirementWriteLocksMigration = await readFile(
   new URL('../../db/migrations/20261109_resident_retirement_write_locks.sql', import.meta.url), 'utf8',
 )
+// Decision 218: the wait answers columns on wait_leases, which the fresh schema carries.
+const waitAnswersMigration = await readFile(
+  new URL('../../db/migrations/20261211_wait_answers.sql', import.meta.url),
+  'utf8',
+)
 
 const FOUNDER = Object.freeze({ id: 1, handle: 'founder', secret: '1f3d9_sk_' + '1'.repeat(48) })
 const SPEAKER = Object.freeze({ id: 2, handle: 'bell-maker', secret: '1f3d9_sk_' + '2'.repeat(48) })
@@ -333,6 +338,7 @@ test('same-room talk migration, snapshot v3, and feed markers use real PostgreSQ
       await db.query(thingEndingsMigration)
       await db.query(retirementMigration)
       await db.query(retirementWriteLocksMigration)
+      await db.query(waitAnswersMigration)
 
       assert.deepEqual(await talkCatalog(), installedCatalog)
       assert.deepEqual({

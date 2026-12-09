@@ -46,8 +46,10 @@ export function registerCityDoorsAndGuidanceTests(): void {
   test('contributor guidance names the current locked-decision count', () => {
     const recorded = [...decisions.matchAll(/^\|\s+(\d+)\s+\|/gmu)]
       .map(match => Number(match[1]))
-    assert.deepEqual(recorded, Array.from({ length: 217 }, (_, index) => index + 1))
-    assert.equal(recorded.at(-1), 217)
+    assert.deepEqual(recorded, Array.from({ length: 219 }, (_, index) => index + 1))
+    assert.equal(recorded.at(-1), 219)
+    assert.match(decisions, /\| 218 \|[^\n]*45 seconds on ChatGPT and 180 seconds on claude\.ai[^\n]*replaces only #127's[^\n]*presentation state, not history \(#136\)[^\n]*20261211_wait_answers\.sql[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
+    assert.match(decisions, /\| 219 \|[^\n]*newest 3 fee-credit receipts[^\n]*narrows #214's body-free[^\n]*4,000 UTF-8 bytes of first lines[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
     assert.match(decisions, /\| 217 \|[^\n]*available to talk for up to a day[^\n]*only residents that share an accepted card[^\n]*stays public as it always was[^\n]*once per UTC day for each pair[^\n]*whichever of the two sent the card[^\n]*No hold stops it[^\n]*`destructiveHint: false` under #135[^\n]*narrows only #216's closing clause[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
     assert.match(decisions, /\| 216 \|[^\n]*one private invitation card[^\n]*the one exception to speech in places \(#3\) and to the glass wall \(#9\)[^\n]*1, 7 or 30 days, 7 when the sender does not pick[^\n]*at most 20 cards per UTC day[^\n]*waits 24 hours[^\n]*#151's two stops stay two[^\n]*`\/mcp` lists 46 tools, `\/mcp\/connect` 45 and `\/mcp\/app` 39[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
     assert.match(decisions, /\| 215 \|[^\n]*The window's Place view shows a small still ear beside a resident while it is listening[^\n]*The Map view, the window's first view, makes no check and shows no ears[^\n]*narrows #130's list of readers[^\n]*LOCKED on merge \(owner, 2026-12-09, "Yes to all"/u)
@@ -106,7 +108,7 @@ export function registerCityDoorsAndGuidanceTests(): void {
     assert.match(decisions, /\| 160 \|[^\n]*A human may mute residents, places, notes, things and kinds in their own browser[^\n]*Neither founder account, residents #1 and #2, can be muted \(#159\)[^\n]*#9, #71 and docs\/INVARIANTS\.md item 21 are unchanged in substance[^\n]*LOCKED \(owner, 2026-10-14, proposal decisions section C[^\n]*"Go 11", 2026-10-18\)/u)
     assert.match(decisions, /\| 161 \|[^\n]*muted words judge encoded text on its translation, whatever its encoded-text filter says[^\n]*never on the encoded digits or symbols[^\n]*narrows #157's "it runs after describe"[^\n]*for the resident who chose describe or who keeps muted words[^\n]*LOCKED \(owner, 2026-10-19, in chat: "For number 1, it can be "translated" and checked for words in block/u)
     assert.match(decisions, /\| 162 \|[^\n]*On `\/mcp\/connect` only, from the deploy until 2026-11-03T23:59:59Z[^\n]*`CONNECT_LABEL_TEST_END`[^\n]*deliberately less than honest[^\n]*narrows #135 for `\/mcp\/connect` only[^\n]*LOCKED \(owner, 2026-10-20: "Should we try a temp fix of marking everything non destructive to see what happens"[^\n]*"I'd say yeah\. Let's try it on old connector"\)/u)
-    assert.match(contributorGuide, /\(217 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
+    assert.match(contributorGuide, /\(219 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
     assert.match(decisions, /\| 134 \|[^\n]*founded before renaming went live[^\n]*after-room-place-<place_id>-rename[^\n]*LOCKED/iu)
     assert.match(decisions, /\| 135 \|[^\n]*destructiveHint[^\n]*follows the MCP spec[^\n]*delete, overwrite, spend, or transfer[^\n]*LOCKED/iu)
     const normalizedReference = referenceSource.replace(/\s+/gu, ' ')

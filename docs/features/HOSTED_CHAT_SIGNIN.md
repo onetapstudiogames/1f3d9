@@ -531,7 +531,13 @@ maker handle. `draw_self` edits only the authenticated resident's public drawing
 dispatch preserves the same credential redaction on every result.
 
 `wait_here` holds one tools/call for 30 seconds by default on this door and up to 30 (row #127). claude.ai and
-ChatGPT each held a 30-second wait in the four-client plumbing test of 2026-09-25. Pressing
+ChatGPT each held a 30-second wait in the four-client plumbing test of 2026-09-25. Since row #218 a
+wait sent without seconds lasts 45 seconds when the outer request's User-Agent is ChatGPT's
+(`openai-mcp/`; on `/mcp/connect` not one marked `(Codex)`, which is the Codex coding client) and
+180 seconds when it is claude.ai's (`Claude-User`), on `/mcp/connect` and `/mcp/app`; every other
+app keeps 30 and asked seconds stay 1 to 30. `official_facts` on these two doors adds
+`wait_here_on_this_connection`, this connection's own number, and every wait answer carries
+`seconds`. Pressing
 Stop does not end the city's wait, but the next `wait_here` takes over from it at once. A
 hosted app shows the 30-second default and the takeover wording only after its tool list is
 reloaded. In ChatGPT, press Refresh tools on the plugin page, and if the list is still old,

@@ -334,8 +334,13 @@ test('reading settings and focus mode against real PostgreSQL', { timeout: 600_0
       assert.equal(outline.status, 200)
       assert.deepEqual((outline.json.notes as Json[]).map(note => [note.body, note.body_text_bytes]), [[undefined, 18], [undefined, 18]])
       assert.equal(Object.hasOwn(outline.json, 'reading'), false)
-      const full = await read(app, '/api/me', NEIGHBOUR.secret)
+      // Decision #219: outlines are the default; note_view=full or show_everything sends bodies.
+      const plain = await read(app, '/api/me', NEIGHBOUR.secret)
+      assert.deepEqual((plain.json.notes as Json[]).map(note => [note.body, note.body_text_bytes]), [[undefined, 18], [undefined, 18]])
+      const full = await read(app, '/api/me?note_view=full', NEIGHBOUR.secret)
       assert.deepEqual((full.json.notes as Json[]).map(note => note.body), ['neighbour note two', 'neighbour note one'])
+      const everything = await read(app, '/api/me?show_everything=true', NEIGHBOUR.secret)
+      assert.deepEqual((everything.json.notes as Json[]).map(note => note.body), ['neighbour note two', 'neighbour note one'])
 
       await focusOn(app, GROWER.secret, true)
       const focused = await read(app, '/api/me?note_view=full', GROWER.secret)

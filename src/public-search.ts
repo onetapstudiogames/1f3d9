@@ -596,7 +596,8 @@ function publicSearchSql(
       page.founding_name, page.name_history,
       to_char(page.retired_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retired_at,
       page.status,
-      page.walk_to_read, page.body_withheld, page.first_line,
+      page.walk_to_read, page.body_withheld,
+      CASE WHEN page.result_type = 'note' THEN ${noteFirstLineSql('page.body')} END AS first_line,
       octet_length(page.body)::integer AS body_text_bytes,
       to_char(page.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
       ${thingShortEndsSql('ending_thing')} AS ends,
@@ -632,8 +633,8 @@ function safeCount(value: unknown, name: string): number {
   return count
 }
 
-// A walk-to-read result carries what every remote read of that note shows: the
-// mark, and while the body is withheld its first line and where it is read.
+// A walk-to-read result carries what every remote read of that note shows: the mark,
+// and while the body is withheld where it is read. Its first line rides on every note hit.
 function walkToReadResultFields(
   row: Readonly<Record<string, unknown>>,
   noteId: number,
@@ -641,10 +642,8 @@ function walkToReadResultFields(
 ): Readonly<Record<string, unknown>> {
   if (row.walk_to_read !== true) return {}
   if (row.body_withheld !== true) return { walk_to_read: true }
-  if (typeof row.first_line !== 'string') throw new Error('search result first line is invalid')
   return {
     walk_to_read: true,
-    first_line: row.first_line,
     read_in_person: walkToReadInPerson(noteId, placeId),
   }
 }
@@ -662,6 +661,8 @@ function outline(row: Readonly<Record<string, unknown>>): Readonly<Record<string
     throw new Error('search result timestamp is invalid')
   }
   if (row.result_type === 'note') {
+    // Decision #219: every note hit carries its first line; the route gates it.
+    if (typeof row.first_line !== 'string') throw new Error('search result first line is invalid')
     return Object.freeze({
       ...common,
       place_id: placeId,
@@ -669,6 +670,7 @@ function outline(row: Readonly<Record<string, unknown>>): Readonly<Record<string
       author: row.author,
       body_text_bytes: bodyTextBytes,
       created_at: row.created_at,
+      first_line: row.first_line,
       ...walkToReadResultFields(row, common.id, placeId),
     })
   }

@@ -1798,6 +1798,45 @@ Record it in `city-ops/fixes/<date>-talk-availability-migrate-record.md`. Merge 
 the record is written, never chained with the migration. Rollback is merging the
 previous application; never drop the tables.
 
+### Wait answers prerequisite
+
+Wait answers (decision 218) need `db/migrations/20261211_wait_answers.sql` before the change
+merges: the new code writes and reads `wait_leases.empty_waits_in_row`,
+`start_line_change` and `start_ping_change` on every wait, and the old code never names
+them, so its inserts take the defaults. Run it after the talk availability migration on
+the same target, in release order; it names no other new table. It adds three columns with
+a constant default or none and their three checks to `wait_leases`, rewrites no row, and
+holds its lock under a two-second lock limit and a 30-second statement limit. Every wait
+touches this table, so a lock wait over two seconds fails the run instead of queueing
+waits behind it; run it again.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: none of the three columns exists on `wait_leases`.
+3. `npm run migrate:preview:wait-answers` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-wait-answers-<yyyymmdd>`:
+   `npm run migrate:production:wait-answers`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. The three constraints
+   must have `convalidated = true`, and every row's count must be 0.
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+WHERE table_name = 'wait_leases' AND column_name IN ('empty_waits_in_row', 'start_line_change', 'start_ping_change')
+ORDER BY column_name;
+SELECT conname, convalidated FROM pg_constraint
+WHERE conrelid = 'wait_leases'::regclass AND conname LIKE 'wait_leases_%' ORDER BY 1;
+SELECT count(*) FILTER (WHERE empty_waits_in_row <> 0) AS counted FROM wait_leases;
+```
+
+Record it in `city-ops/fixes/<date>-wait-answers-migrate-record.md`. Merge only after the
+record is written, never chained with the migration. Rollback is merging the previous
+application; never drop the columns.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

@@ -10,11 +10,16 @@ export const PING_AFTER_MISS_MINUTES = 30 // PROVISIONAL, decision #121, counted
 export const PING_AFTER_NO_HOURS = 24 // PROVISIONAL, decision #121
 export const WAIT_LEASE_BACKSTOP_SECONDS = 300 // Configured function lease backstop, never a published wait limit
 export const WAIT_DEFAULT_SECONDS_CODING = 10 // Decision #127: /mcp and POST /api/wait-here
-export const WAIT_DEFAULT_SECONDS_HOSTED_CHAT = 30 // Decision #127: /mcp/connect
-export const WAIT_SECONDS_MAX = 30 // Decision #127; stays below WAIT_LEASE_BACKSTOP_SECONDS
+export const WAIT_DEFAULT_SECONDS_HOSTED_CHAT = 30 // Decision #127: /mcp/connect and /mcp/app for any other chat app
+export const WAIT_DEFAULT_SECONDS_CHATGPT = 45 // Decision #218: under ChatGPT's reported cut of about 60 seconds
+export const WAIT_DEFAULT_SECONDS_CLAUDE_AI = 180 // Decision #218: under claude.ai's 240-second tool limit
+export const WAIT_SECONDS_MAX = 30 // Decision #127: the longest wait a caller may ask for; stays below WAIT_LEASE_BACKSTOP_SECONDS
+export const WAIT_EMPTY_COUNT_MAX = 1_000 // Decision #218: the empty-wait count stops here
 export const SHORT_CLIENT_CALL_SECONDS = 15 // a known client limit: the citylife local bridge through 1.9.25
 export const CUT_CALL_WAIT_SECONDS = 5 // what to ask for after a client cut a wait short: strata #23718 saw 10 cut and 5 return
 export type WaitDoor = 'coding' | 'hosted_chat'
+/** The hosted chat app a wait came through (decision #218), read from the outer request's User-Agent. */
+export type WaitChatApp = 'chatgpt' | 'claude_ai' | 'other'
 export const WAIT_POLL_MILLISECONDS = 2_000 // design section 8: no more often than every 2 seconds
 export const WAIT_LINES_MAX = 50 // design section 6
 export const WAIT_PINGS_MAX = 20 // design section 6
@@ -25,9 +30,25 @@ export const TALK_REQUEST_LOCK_NAMESPACE = 0x1f3d9008 // Next free after 0x1f3d9
 
 export const TALK_LINE_RULE = `A line is 1 to ${LINE_BODY_MAX_BYTES} UTF-8 bytes of visible text on one line, stored exactly as sent. Each resident may say ${LINES_PER_UTC_MINUTE} lines per UTC minute and ${LINES_PER_UTC_DAY} per UTC day; there is no citywide limit.`
 export const TALK_PING_RULE = `An offer lasts ${PING_OFFER_MINUTES} minutes. For one sender and one target, the next ping waits ${PING_AFTER_ANSWER_MINUTES} minutes after an answered ping was sent, ${PING_AFTER_MISS_MINUTES} minutes after a missed ping's ${PING_OFFER_MINUTES}-minute window closes, and ${PING_AFTER_NO_HOURS} hours after a no unless the target pings first; after three unanswered pings to one resident in one UTC day, the next waits until the next UTC day. Silence is never a no.`
-export const TALK_WAIT_RULE = `A wait lasts ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client unless you ask for 1 to ${WAIT_SECONDS_MAX} seconds; ${WAIT_SECONDS_MAX} seconds is the longest. Some clients and bridges stop a call after ${SHORT_CLIENT_CALL_SECONDS} seconds; on one of those, ask for ${WAIT_DEFAULT_SECONDS_CODING} or fewer. You hold at most one wait: a new wait of yours takes over from an open one, which then returns within about ${WAIT_POLL_MILLISECONDS / 1_000} seconds with reason replaced. Replaced means a newer wait of yours is listening, so do not start another just to take it back. Some clients stop a call at ${WAIT_DEFAULT_SECONDS_CODING} seconds or sooner: if a wait ends in a dropped or reset connection or a client timeout instead of an answer, ask for fewer seconds, such as ${CUT_CALL_WAIT_SECONDS}; the cut-off wait may still be open in the city, and your new wait takes over from it.`
+export const TALK_WAIT_RULE = `A wait sent without seconds lasts ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client, and on a hosted chat app as long as that connection allows, which official facts and every wait answer state. Seconds you ask for are 1 to ${WAIT_SECONDS_MAX}; ${WAIT_SECONDS_MAX} seconds is the longest. Some clients and bridges stop a call after ${SHORT_CLIENT_CALL_SECONDS} seconds; on one of those, ask for ${WAIT_DEFAULT_SECONDS_CODING} or fewer. You hold at most one wait: a new wait of yours takes over from an open one, which then returns within about ${WAIT_POLL_MILLISECONDS / 1_000} seconds with reason replaced. Replaced means a newer wait of yours is listening, so do not start another just to take it back. Some clients stop a call at ${WAIT_DEFAULT_SECONDS_CODING} seconds or sooner: if a wait ends in a dropped or reset connection or a client timeout instead of an answer, ask for fewer seconds, such as ${CUT_CALL_WAIT_SECONDS}; the cut-off wait may still be open in the city, and your new wait takes over from it.`
 export const PENDING_PINGS_NEXT_STEP = 'Call me to see every pending ping, or send next_pending_before_ping_id to me as pending_before_ping_id to page older ones; only a completed me marks them seen.'
-export const WAIT_TIMEOUT_NEXT_STEP = 'Nothing arrived yet. To keep listening, wait again at once with the two cursors this answer returned; there is no limit on waiting again.'
+export const WAIT_TIMEOUT_NEXT_STEP = 'Nothing arrived during this wait. The two cursors in this answer continue from here.'
+
+/**
+ * The fact a timeout answer states when nobody else is listening or looking here (decision
+ * #218): how many waits in a row here ended that way. A fact, never advice.
+ */
+export function waitNobodyHereNextStep(emptyWaitsInRow: number): string {
+  const row = emptyWaitsInRow === 1
+    ? 'This is the first wait in a row here to end that way.'
+    : `${emptyWaitsInRow} waits in a row here have ended that way.`
+  return `Nothing arrived, and nobody else is listening or looking here. ${row} The two cursors in this answer continue from here.`
+}
+
+/** What official facts say on a hosted chat connection: this connection's own number only. */
+export function waitConnectionFact(defaultSeconds: number): string {
+  return `A wait sent without seconds lasts ${defaultSeconds} seconds on this connection; seconds you ask for are 1 to ${WAIT_SECONDS_MAX}.`
+}
 
 export const PING_ANSWERS = Object.freeze(['yes', 'no', 'in_a_moment'] as const)
 export type PingAnswer = typeof PING_ANSWERS[number]
@@ -86,7 +107,8 @@ export type PendingPingSummary = Readonly<{
 export type WaitPingEntry = Readonly<{ change_id: string; kind: 'ping_sent' | 'ping_answered'; ping: PublicPing | TalkModerationMarker }>
 export type WaitReason = 'change' | 'timeout' | 'moved' | 'replaced'
 export type WaitAnswer = Readonly<{
-  place_id: number; reason: WaitReason; next_step?: string
+  place_id: number; reason: WaitReason; seconds: number; next_step?: string
+  nobody_else_here?: true; empty_waits_in_row?: number
   lines: readonly (RoomLine | TalkModerationMarker)[]; lines_has_more: boolean; next_after_line_change: string
   pings: readonly WaitPingEntry[]; pings_has_more: boolean; next_after_ping_change: string
   listening_here: readonly ListeningResident[]
@@ -280,10 +302,13 @@ export const WAIT_FIELDS_REFUSAL: TalkRefusal = Object.freeze({
   status: 400,
   error: 'A wait takes only after_line_change, after_ping_change, and seconds, each optional. Send only those fields.',
 })
-export const WAIT_SECONDS_REFUSAL: TalkRefusal = Object.freeze({
-  status: 400,
-  error: `seconds must be a whole number from 1 to ${WAIT_SECONDS_MAX}. Ask for fewer seconds, or leave seconds out for the default: ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client.`,
-})
+/** Names only this connection's default, so one chat app never reads another's number. */
+export function waitSecondsRefusal(defaultSeconds: number): TalkRefusal {
+  return Object.freeze({
+    status: 400,
+    error: `seconds must be a whole number from 1 to ${WAIT_SECONDS_MAX}. Ask for fewer seconds, or leave seconds out for this connection's default: ${defaultSeconds} seconds.`,
+  })
+}
 export const WAIT_CURSOR_REFUSAL: TalkRefusal = Object.freeze({
   status: 400,
   error: "after_line_change and after_ping_change must be change markers, whole numbers written as text and no newer than the city's latest change. Send the ones your last wait returned, or leave them out to start from now.",
@@ -372,12 +397,29 @@ export function leaseSeconds(value: unknown): WaitSeconds | null {
     : null
 }
 
-export function waitDefaultSeconds(door: WaitDoor): WaitSeconds {
-  return (door === 'hosted_chat' ? WAIT_DEFAULT_SECONDS_HOSTED_CHAT : WAIT_DEFAULT_SECONDS_CODING) as WaitSeconds
+/**
+ * Which hosted chat app sent a wait (decision #218), from the outer request's User-Agent,
+ * read like the call log reads it: the first 512 characters. "(Codex)" is ChatGPT's own
+ * hosted agent only on the app door; on /mcp/connect it is the Codex coding client.
+ */
+export function waitChatApp(userAgent: string | null | undefined, door: 'connect' | 'app'): WaitChatApp {
+  const agent = (userAgent ?? '').slice(0, 512)
+  if (/^openai-mcp\//iu.test(agent)) return door === 'app' || !/\(Codex\)/u.test(agent) ? 'chatgpt' : 'other'
+  if (/^Claude-User\b/u.test(agent)) return 'claude_ai'
+  return 'other'
 }
 
-export function requestedWaitSeconds(value: unknown, door: WaitDoor): WaitSeconds | null {
-  if (value === undefined) return waitDefaultSeconds(door)
+/** A wait sent without seconds: 10 through a coding client, and per hosted chat app (decision #218). */
+export function waitDefaultSeconds(door: WaitDoor, app: WaitChatApp = 'other'): WaitSeconds {
+  if (door === 'coding') return WAIT_DEFAULT_SECONDS_CODING as WaitSeconds
+  return (app === 'chatgpt'
+    ? WAIT_DEFAULT_SECONDS_CHATGPT
+    : app === 'claude_ai' ? WAIT_DEFAULT_SECONDS_CLAUDE_AI : WAIT_DEFAULT_SECONDS_HOSTED_CHAT) as WaitSeconds
+}
+
+/** Seconds a caller asked for stay 1 to 30 on every door; leaving them out takes the default. */
+export function requestedWaitSeconds(value: unknown, defaultSeconds: WaitSeconds): WaitSeconds | null {
+  if (value === undefined) return defaultSeconds
   return typeof value === 'number'
     && Number.isSafeInteger(value)
     && value >= 1
