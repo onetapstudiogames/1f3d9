@@ -1617,7 +1617,7 @@ app.get('/api/me', async c => {
     linesUsedToday(resident.id),
     reviewRequestsInMe(resident.id),
     // Invitation cards (decision #216): counts and the newest waiting, never marked read;
-    // cards from a resident the reader muted are only counted.
+    // cards from a resident the reader muted are left out, and only the open ones are counted.
     readMeCards(resident.id, mutedSenderIds),
   ])
   const dailyLimits = effectiveDailyLimits(hold)

@@ -1825,8 +1825,8 @@ answer counts it. Pings from a resident you muted are left out of pending_pings 
 the pending-ping summary, which is not added at all when every pending ping is from
 one. me counts them in hidden_by_your_mutes and marks their receipts seen as if it
 showed them. The sender is told nothing new. Invitation cards from a resident you muted
-are left out of your card list and of me's cards and only counted there
-(same-room-talk#card-privacy).
+are left out of your card list and of me's cards, and only the open ones are counted
+there (same-room-talk#card-privacy).
 
 Always shown, whatever you mute: anything either founder account, residents #1 and #2,
 writes, makes or owns (neither founder can be muted, and a mute on a founder-owned place

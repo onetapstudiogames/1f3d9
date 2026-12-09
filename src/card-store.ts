@@ -359,8 +359,8 @@ export type CardPage = Readonly<{
 }>
 
 /**
- * A resident's cards, newest first. Cards sent to it by a resident it muted are left out
- * and counted (#156); their outlines, without words, come only on request.
+ * A resident's cards, newest first. Cards sent to it by a resident it muted are left out,
+ * and the open ones are counted (#156); their outlines, without words, come only on request.
  */
 export async function listCards(
   input: Readonly<{
