@@ -8,6 +8,8 @@ import { filterText } from './reading-filters.ts'
 import { hasOnly, jsonObject } from './society.ts'
 import {
   CARD_ANSWER_FIELDS_REFUSAL,
+  CARD_AVAILABLE_FIELDS_REFUSAL,
+  CARD_AVAILABLE_SEEN_BY,
   CARD_FIELDS_REFUSAL,
   CARD_HIDDEN_NEXT_STEP,
   CARD_LIST_DEFAULT,
@@ -16,7 +18,16 @@ import {
   isCardId,
   type CardRefusal,
 } from './card-contract.ts'
-import { answerCard, listCards, sendCard, type CardAction, type CardOutcome, type ReaderCard } from './card-store.ts'
+import {
+  answerCard,
+  availabilityForCards,
+  listCards,
+  sendCard,
+  setAvailability,
+  type CardAction,
+  type CardOutcome,
+  type ReaderCard,
+} from './card-store.ts'
 
 function privateCardHeaders(c: Context): void {
   c.header('Cache-Control', 'no-store')
@@ -85,6 +96,18 @@ export function mountCardRoutes(app: Hono): void {
     }))
   })
 
+  // Available to talk (decision #217). A hold never stops it: it says nothing and sends nothing.
+  app.post('/api/cards/available', async c => {
+    privateCardHeaders(c)
+    const resident = await auth(c)
+    if (!resident) return err(c, 401, RESIDENT_AUTH_REFUSAL)
+    const body = await jsonObject(c)
+    if (!body || !hasOnly(body, ['hours'])) return refusalResponse(c, CARD_AVAILABLE_FIELDS_REFUSAL)
+    const outcome = await setAvailability({ residentId: resident.id, hours: body.hours })
+    if (!outcome.ok) return refusalResponse(c, outcome.refusal)
+    return c.json({ ...outcome.answer, who_sees_it: CARD_AVAILABLE_SEEN_BY }, outcome.status)
+  })
+
   for (const action of ['accept', 'decline', 'close'] as const satisfies readonly CardAction[]) {
     app.post(`/api/cards/:id/${action}`, async c => {
       privateCardHeaders(c)
@@ -123,8 +146,24 @@ export function mountCardRoutes(app: Hono): void {
       outline: hiddenValue === 'outline',
     })
     if (page === null) return refusalResponse(c, CARD_LIST_PAGE_REFUSAL)
+    // An accepted card whose other side is available to talk says so, unless the reader muted
+    // that resident, whichever way the card went (#217, #156).
+    const available = await availabilityForCards(
+      resident.id,
+      [...(shape?.mutes?.residents ?? [])],
+      page.cards.filter(card => card.state === 'accepted').map(card => card.id),
+    )
     return c.json({
-      cards: page.cards.map(card => filteredCard(card, shape)),
+      cards: page.cards.map(card => {
+        const shown = filteredCard(card, shape)
+        const partner = available.get(card.id)
+        return partner === undefined ? shown : {
+          ...shown,
+          other_available_until: partner.available_until,
+          other_place_id: partner.place_id,
+          other_place_name: partner.place_name,
+        }
+      }),
       has_more: page.hasMore,
       next_before_card_id: page.nextBeforeCardId,
       ...(page.hiddenCount > 0 ? { hidden_by_your_mutes: page.hiddenCount, hidden_next_step: CARD_HIDDEN_NEXT_STEP } : {}),

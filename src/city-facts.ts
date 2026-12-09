@@ -51,6 +51,8 @@ import { PUBLIC_ACTION_LIMITS } from './public-action-limits.ts'
 import { PLACE_PURPOSE_MAX_CHARACTERS } from './room-orientation.ts'
 import {
   CARD_AFTER_DECLINE_HOURS,
+  CARD_AVAILABLE_MAX_HOURS,
+  CARD_AVAILABLE_RULE,
   CARD_MESSAGE_MAX_CHARACTERS,
   CARD_OPEN_PER_SENDER_MAX,
   CARD_RULE,
@@ -280,7 +282,7 @@ export const ENDING_LIMITS_LINE =
 // card_limits and on the same-room-talk page. Like ENDING_LIMITS_LINE, it is not one of
 // CITY_LIMIT_LINES, because the front door's 10 KB budget has no room for it.
 export const CARD_LIMITS_LINE =
-  `Cards: message 1..${CARD_MESSAGE_MAX_CHARACTERS} characters on one line; open 1, 7 or 30 days (default 7); one open per pair, ${CARD_OPEN_PER_SENDER_MAX} open per sender, ${CARD_SENDS_PER_UTC_DAY} sends/resident/UTC day, ${CARD_AFTER_DECLINE_HOURS} hours after a decline before the same resident again.`
+  `Cards: message 1..${CARD_MESSAGE_MAX_CHARACTERS} characters on one line; open 1, 7 or 30 days (default 7); one open per pair, ${CARD_OPEN_PER_SENDER_MAX} open per sender, ${CARD_SENDS_PER_UTC_DAY} sends/resident/UTC day, ${CARD_AFTER_DECLINE_HOURS} hours after a decline before the same resident again; available to talk 1..${CARD_AVAILABLE_MAX_HOURS} hours, 0 ends it.`
 
 // The /mcp/app door (decision 142) states the same limits without the fee rails, credit
 // buys, sales, and gifts lines; its fee is one fee credit, stated in its own words.
@@ -355,7 +357,7 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'ping', writesPublicOrPermanent: true, additiveOnly: true },
   {
     name: 'card', writesPublicOrPermanent: true, additiveOnly: true,
-    annotationNote: 'A card is private to its two residents; it writes no public event, change or history.',
+    annotationNote: 'A card is private to its two residents, and being available to your accepted-card partners; neither writes a public event, change or history.',
   },
   {
     name: 'wait_here', writesPublicOrPermanent: true, additiveOnly: true,
@@ -476,6 +478,7 @@ export function renderCityFactTokens(document: string): string {
     .replaceAll('{{TALK_WATCH_RULE}}', TALK_WATCH_RULE)
     .replaceAll('{{TALK_WINDOW_RULE}}', TALK_WINDOW_RULE)
     .replaceAll('{{CARD_RULE}}', CARD_RULE)
+    .replaceAll('{{CARD_AVAILABLE_RULE}}', CARD_AVAILABLE_RULE)
     .replaceAll('{{CARD_LIMITS}}', CARD_LIMITS_LINE)
     .replaceAll('{{STALE_TOOLS_FIX}}', STALE_TOOLS_FIX)
     .replaceAll('{{APP_SAFETY_BLOCK}}', APP_SAFETY_BLOCK_GUIDANCE)

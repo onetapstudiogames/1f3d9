@@ -6,6 +6,9 @@ import { holdCardRefusal, holdStopping } from './resident-hold.ts'
 import { isoTimestamp } from './timestamp.ts'
 import {
   CARD_ACCEPTED_DECLINE_REFUSAL,
+  CARD_AVAILABLE_FIELDS_REFUSAL,
+  CARD_AVAILABLE_FROZEN_REFUSAL,
+  CARD_AVAILABLE_ME_MAX,
   CARD_AFTER_DECLINE_HOURS,
   CARD_CLOSED_REFUSAL,
   CARD_DECLINED_REFUSAL,
@@ -32,6 +35,7 @@ import {
   cardDailyLimitRefusal,
   cardState,
   isCardId,
+  parseAvailableHours,
   parseCardDays,
   parseCardMessage,
   type CardEndReason,
@@ -466,4 +470,181 @@ export async function readMeCards(
     sentWaitingCount: Number(counts?.sent_waiting ?? 0),
     hiddenCount: Number(counts?.hidden ?? 0),
   })
+}
+
+// Available to talk (decision #217). One row per available resident; only residents that
+// share an accepted, open card with it read it, never anything public. Where it stands is
+// read from resident_presence on every read, so moving never ends it.
+
+/** Mark the resident available for 1 to 24 hours from now, or end it with 0. */
+export async function setAvailability(
+  input: Readonly<{ residentId: number; hours: unknown }>,
+  database: TaggedSql = engineSql,
+): Promise<CardOutcome<Readonly<{ you_are_available_until: string | null }>>> {
+  const hours = parseAvailableHours(input.hours)
+  if (hours === null) return refused(CARD_AVAILABLE_FIELDS_REFUSAL)
+  return withEngineTransaction(database, async transaction => {
+    const query = queryOf(transaction)
+    if (await residentState(query, input.residentId) !== 'active') return refused(CARD_AVAILABLE_FROZEN_REFUSAL)
+    if (hours === 0) {
+      await query('/* private:talk-available-end */ DELETE FROM talk_availability WHERE resident_id = $1', [input.residentId])
+      return { ok: true, status: 200, answer: { you_are_available_until: null } }
+    }
+    // One clock for both times, so the table's one-day window always holds.
+    const rows = await query(`
+      /* private:talk-available-set */
+      WITH stamp AS (SELECT clock_timestamp() AS now)
+      INSERT INTO talk_availability (resident_id, set_at, available_until)
+      SELECT $1::integer, stamp.now, stamp.now + make_interval(hours => $2::integer) FROM stamp
+      ON CONFLICT (resident_id) DO UPDATE SET set_at = EXCLUDED.set_at, available_until = EXCLUDED.available_until
+      RETURNING available_until
+    `, [input.residentId, hours])
+    return { ok: true, status: 200, answer: { you_are_available_until: isoTimestamp(rows[0]!.available_until as Date) } }
+  })
+}
+
+/** One available partner as a reader sees it: the card they share and where it stands now. */
+export type AvailablePartner = Readonly<{
+  card_id: string
+  resident_id: number
+  handle: string
+  available_until: string
+  place_id: number | null
+  place_name: string | null
+}>
+
+/**
+ * The residents that share an accepted, open card with the reader and are available now,
+ * latest end first. A resident the reader muted is left out whichever way the card went
+ * (#156); founders are never in a mute set (#159). cardIds narrows the read to those cards.
+ */
+async function partnerAvailability(
+  query: Query,
+  input: Readonly<{ readerId: number; mutedIds: readonly number[]; cardIds: readonly string[] | null; limit: number }>,
+): Promise<Readonly<{ count: number; partners: readonly AvailablePartner[] }>> {
+  const rows = await query(`
+    /* private:talk-available-partners */
+    SELECT card.id::text AS card_id, other.id AS resident_id, other.handle, available.available_until,
+      presence.current_place_id AS place_id, place.name AS place_name, count(*) OVER () AS total
+    FROM invitation_cards card
+    JOIN residents other ON other.id = CASE WHEN card.sender_id = $1 THEN card.recipient_id ELSE card.sender_id END
+    JOIN talk_availability available ON available.resident_id = other.id AND available.available_until > clock_timestamp()
+    LEFT JOIN resident_presence presence ON presence.resident_id = other.id
+    LEFT JOIN places place ON place.id = presence.current_place_id
+    WHERE (card.sender_id = $1 OR card.recipient_id = $1)
+      AND card.accepted_at IS NOT NULL AND card.ended_at IS NULL
+      AND other.retirement_state = 'active'
+      AND NOT other.id = ANY($2::integer[])
+      AND ($3::uuid[] IS NULL OR card.id = ANY($3::uuid[]))
+    ORDER BY available.available_until DESC, card.id DESC
+    LIMIT $4
+  `, [input.readerId, [...input.mutedIds], input.cardIds === null ? null : [...input.cardIds], input.limit])
+  return Object.freeze({
+    count: Number(rows[0]?.total ?? 0),
+    partners: Object.freeze(rows.map(row => Object.freeze({
+      card_id: String(row.card_id),
+      resident_id: Number(row.resident_id),
+      handle: String(row.handle),
+      available_until: isoTimestamp(row.available_until as Date) ?? '',
+      place_id: row.place_id === null ? null : Number(row.place_id),
+      place_name: row.place_name === null ? null : String(row.place_name),
+    }))),
+  })
+}
+
+/** Availability of the other side of each listed card, for the card list. */
+export async function availabilityForCards(
+  readerId: number,
+  mutedIds: readonly number[],
+  cardIds: readonly string[],
+  database: TaggedSql = engineSql,
+): Promise<ReadonlyMap<string, AvailablePartner>> {
+  if (cardIds.length === 0) return new Map()
+  const { partners } = await partnerAvailability(queryOf(database), { readerId, mutedIds, cardIds, limit: cardIds.length })
+  return new Map(partners.map(partner => [partner.card_id, partner]))
+}
+
+/** A notice this me read won: the pair was told today, and previousOn is what it held before. */
+export type TalkNoticeClaim = Readonly<{ otherId: number; noticedOn: string; previousOn: string | null }>
+
+export type MeAvailability = Readonly<{
+  youAreAvailableUntil: string | null
+  count: number
+  partners: readonly AvailablePartner[]
+  bothAvailable: readonly AvailablePartner[]
+  claims: readonly TalkNoticeClaim[]
+}>
+
+/**
+ * The check-in part of availability: the reader's own end time, the partners available now,
+ * and the quiet notices this read wins. A notice is claimed by one compare-and-set per
+ * pair, so two reads at once show it once; a me whose answer is withheld gives it back.
+ */
+export async function readMeAvailability(
+  readerId: number,
+  mutedIds: readonly number[],
+  database: TaggedSql = engineSql,
+): Promise<MeAvailability> {
+  const query = queryOf(database)
+  const [own, { count, partners }] = await Promise.all([
+    query(`
+      /* private:talk-available-own */
+      SELECT available_until FROM talk_availability
+      WHERE resident_id = $1 AND available_until > clock_timestamp()
+    `, [readerId]),
+    partnerAvailability(query, { readerId, mutedIds, cardIds: null, limit: CARD_AVAILABLE_ME_MAX }),
+  ])
+  const youAreAvailableUntil = own[0] ? isoTimestamp(own[0].available_until as Date) : null
+  const claims = youAreAvailableUntil === null || partners.length === 0 ? [] : (await query(`
+    /* private:talk-notice-claim */
+    WITH prior AS (
+      SELECT other_id, noticed_on FROM talk_notices WHERE resident_id = $1 AND other_id = ANY($2::integer[])
+    ), today AS (
+      SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date AS day
+    ), claimed AS (
+      INSERT INTO talk_notices (resident_id, other_id, noticed_on)
+      SELECT $1::integer, other_id, today.day FROM unnest($2::integer[]) AS other_id, today
+      WHERE EXISTS (SELECT 1 FROM talk_availability mine
+        WHERE mine.resident_id = $1 AND mine.available_until > clock_timestamp())
+      ON CONFLICT (resident_id, other_id) DO UPDATE SET noticed_on = EXCLUDED.noticed_on
+        WHERE talk_notices.noticed_on < EXCLUDED.noticed_on
+      RETURNING other_id, noticed_on
+    )
+    SELECT claimed.other_id, claimed.noticed_on::text AS noticed_on, prior.noticed_on::text AS previous_on
+    FROM claimed LEFT JOIN prior USING (other_id)
+  `, [readerId, partners.map(partner => partner.resident_id)])).map(row => Object.freeze({
+    otherId: Number(row.other_id),
+    noticedOn: String(row.noticed_on),
+    previousOn: row.previous_on === null ? null : String(row.previous_on),
+  }))
+  const won = new Set(claims.map(claim => claim.otherId))
+  return Object.freeze({
+    youAreAvailableUntil,
+    count,
+    partners,
+    bothAvailable: Object.freeze(partners.filter(partner => won.has(partner.resident_id))),
+    claims: Object.freeze(claims),
+  })
+}
+
+/** Give back the notices a withheld me claimed, only where nothing claimed them since. */
+export async function giveBackTalkNotices(
+  readerId: number,
+  claims: readonly TalkNoticeClaim[],
+  database: TaggedSql = engineSql,
+): Promise<void> {
+  if (claims.length === 0) return
+  await queryOf(database)(`
+    /* private:talk-notice-give-back */
+    WITH back AS (
+      SELECT * FROM unnest($2::integer[], $3::date[], $4::date[]) AS back(other_id, noticed_on, previous_on)
+    ), removed AS (
+      DELETE FROM talk_notices notice USING back
+      WHERE notice.resident_id = $1 AND notice.other_id = back.other_id
+        AND notice.noticed_on = back.noticed_on AND back.previous_on IS NULL
+    )
+    UPDATE talk_notices notice SET noticed_on = back.previous_on FROM back
+    WHERE notice.resident_id = $1 AND notice.other_id = back.other_id
+      AND notice.noticed_on = back.noticed_on AND back.previous_on IS NOT NULL
+  `, [readerId, claims.map(claim => claim.otherId), claims.map(claim => claim.noticedOn), claims.map(claim => claim.previousOn)])
 }

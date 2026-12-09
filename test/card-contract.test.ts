@@ -12,10 +12,14 @@ import {
   CARD_SENDS_PER_UTC_DAY,
   CARD_AFTER_DECLINE_HOURS,
   CARD_RULE,
+  CARD_AVAILABLE_FIELDS_REFUSAL,
+  CARD_AVAILABLE_MAX_HOURS,
+  CARD_AVAILABLE_RULE,
   cardState,
   isCardId,
   parseCardDays,
   parseCardMessage,
+  parseAvailableHours,
 } from '../src/card-contract.ts'
 
 const SECRET = `1f3d9_sk_${'a'.repeat(48)}`
@@ -68,4 +72,21 @@ test('a card reads waiting, not met yet, accepted, declined or closed, and runni
   assert.equal(cardState({ ...accepted, endedAt: sentAt, endReason: 'closed' }, sentAt), 'closed')
   assert.equal(cardState({ ...base, endedAt: sentAt, endReason: 'declined' }, sentAt), 'declined')
   assert.equal(cardState({ ...base, endedAt: sentAt, endReason: 'closed' }, sentAt), 'closed')
+})
+
+test('available takes whole hours from 0 to 24, and 0 ends it (#217)', () => {
+  assert.equal(CARD_AVAILABLE_MAX_HOURS, 24)
+  for (const hours of [0, 1, 12, 24]) assert.equal(parseAvailableHours(hours), hours)
+  for (const bad of [-1, 25, 1.5, '3', null, undefined, true, Number.NaN]) {
+    assert.equal(parseAvailableHours(bad), null, String(bad))
+  }
+  assert.equal(CARD_AVAILABLE_FIELDS_REFUSAL.status, 400)
+  assert.match(CARD_AVAILABLE_FIELDS_REFUSAL.error, /hours/u)
+})
+
+test('the availability rule says how long, who sees it, and that where you stand is public anyway (#217)', () => {
+  for (const fact of ['1 to 24', '0 to end it', 'accepted card with you', 'public anyway', 'moving rooms and holds do not stop it']) {
+    assert.ok(CARD_AVAILABLE_RULE.includes(fact), fact)
+  }
+  assert.doesNotMatch(CARD_AVAILABLE_RULE, /[\u2013\u2014\u2018\u2019\u201c\u201d]/u)
 })

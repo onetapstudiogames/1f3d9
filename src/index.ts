@@ -49,8 +49,8 @@ import { mountWorldMarketRoutes } from './world-market.ts'
 import { mountActionRoutes } from './actions.ts'
 import { mountModelLabelRoutes } from './model-label.ts'
 import { filteredCard, mountCardRoutes } from './card-routes.ts'
-import { readMeCards } from './card-store.ts'
-import { CARD_HIDDEN_NEXT_STEP, CARD_LIST_NEXT_STEP } from './card-contract.ts'
+import { giveBackTalkNotices, readMeAvailability, readMeCards } from './card-store.ts'
+import { CARD_HIDDEN_NEXT_STEP, CARD_LIST_NEXT_STEP, bothAvailableNotice } from './card-contract.ts'
 import { escapeHtml, mountIdentityRoutes } from './identity-browser.ts'
 import { jsonError, mountCodingIdentityDoorsDisabled, mountIdentityApiRoutes } from './identity-api.ts'
 import { mountPairDisabledRoute, mountPairRoutes } from './pair.ts'
@@ -1612,13 +1612,16 @@ app.get('/api/me', async c => {
     ? await readShowingRoomAttention(runtimeDatabase)
     : null
   // A founder hold lowers the daily numbers for its resident (decisions #150, #151).
-  const [hold, linesToday, reviewRequests, meCards] = await Promise.all([
+  const [hold, linesToday, reviewRequests, meCards, meAvailable] = await Promise.all([
     activeHold(resident.id),
     linesUsedToday(resident.id),
     reviewRequestsInMe(resident.id),
     // Invitation cards (decision #216): counts and the newest waiting, never marked read;
     // cards from a resident the reader muted are left out, and only the open ones are counted.
     readMeCards(resident.id, mutedSenderIds),
+    // Available to talk (decision #217): partners on accepted open cards only, never a resident
+    // the reader muted, and the quiet notices this read wins.
+    readMeAvailability(resident.id, mutedSenderIds),
   ])
   const dailyLimits = effectiveDailyLimits(hold)
   const answer = {
@@ -1648,6 +1651,14 @@ app.get('/api/me', async c => {
       accepted_open: meCards.acceptedCount,
       you_sent_unanswered: meCards.sentWaitingCount,
       ...(meCards.hiddenCount > 0 ? { hidden_by_your_mutes: meCards.hiddenCount } : {}),
+      you_are_available_until: meAvailable.youAreAvailableUntil,
+      available_to_talk: { count: meAvailable.count, residents: meAvailable.partners },
+      ...(meAvailable.bothAvailable.length === 0 ? {} : {
+        both_available: meAvailable.bothAvailable.map(partner => ({
+          ...partner,
+          notice: bothAvailableNotice(partner.handle),
+        })),
+      }),
       next_step: meCards.hiddenCount > 0 ? CARD_HIDDEN_NEXT_STEP : CARD_LIST_NEXT_STEP,
     },
     front_door_tool: 'front_door',
@@ -1695,7 +1706,14 @@ app.get('/api/me', async c => {
     },
   }
   const text = JSON.stringify(answer)
-  if (!safeguardToolResponse(text).withheld) {
+  if (safeguardToolResponse(text).withheld) {
+    // A withheld answer shows nothing, so the day's both-available notices stay unused (#217).
+    try {
+      await giveBackTalkNotices(resident.id, meAvailable.claims)
+    } catch (error) {
+      console.error('talk_notice_give_back_failure', error instanceof Error ? error.name : typeof error)
+    }
+  } else {
     try {
       // A hidden ping this answer counts is marked seen as if it showed it (decision #156).
       await markReceiptsSeen({

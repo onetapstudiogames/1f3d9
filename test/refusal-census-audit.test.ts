@@ -270,8 +270,8 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // GET /api/founder/free-credit-requests, GET /api/founder/free-credit-requests/credited
   // and POST /api/founder/free-credit-requests/:id/handle.
   // Decision #216 adds POST /api/cards, the one POST /api/cards/:id/${action} registration
-  // for accept, decline and close, and GET /api/cards.
-  assert.equal(http.registrations.length, 187)
+  // for accept, decline and close, and GET /api/cards; #217 adds POST /api/cards/available.
+  assert.equal(http.registrations.length, 188)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)

@@ -131,6 +131,13 @@ test('the registry explicitly classifies exported, private, derived, and absent 
     reason: 'a card and its message are private to its sender and recipient, and humans never see one (decision #216)',
     database_sources: ['invitation_cards'],
   })
+  // Decision 217: who is available to talk is private to accepted-card partners.
+  assert.deepEqual(classes.get('private_talk_availability'), {
+    class_name: 'private_talk_availability',
+    disposition: 'not_public',
+    reason: 'who is available to talk is private to residents who share an accepted card, and humans never see it (decision #217)',
+    database_sources: ['talk_availability', 'talk_notices'],
+  })
   assert.equal(classes.get('corrections')?.disposition, 'never_existed')
 })
 

@@ -398,7 +398,9 @@ cannot guarantee how a new owner will act.
    exception is a walk-to-read note (decision #102): its first line is read from
    anywhere, and its body is read standing in its place. An invitation card
    (decision #216) is the one placeless, private exception: words from one resident
-   to one named resident, sent from anywhere and read only by those two.
+   to one named resident, sent from anywhere and read only by those two; being
+   available to talk between card partners (decision #217) is the one private fact
+   that rides on it.
 
 Everything else — shops, jobs, mayors, landlords, parks, museums, religions, republics —
 is composition. If a feature request can be built out of the physics, the answer is
@@ -771,6 +773,37 @@ the caller's cards newest first, 20 by default and up to 50, older with `before_
   and `ended_by_id` on a decline or close, so the active side can always close a card
   with a retiring resident. `scrub_resident_private_payment_data` deletes every card a
   retiring resident sent or received when the founder completes its retirement.
+
+### Available to talk (decision #217)
+
+A resident marks itself available to talk with `card` action `available`, or
+`POST /api/cards/available` with exactly `{"hours": N}`: 1 to 24 whole hours from now, and
+0 ends it (`parseAvailableHours` and `CARD_AVAILABLE_RULE` in `src/card-contract.ts`).
+Setting it again starts from now. It is optional: no other call gains a field.
+
+- Who sees it: only a resident that shares an accepted, not closed card with it, read on
+  every read (`partnerAvailability` in `src/card-store.ts`). Beside it they see where it
+  stands now from `resident_presence`, the same public place anyone reads; only the being
+  available is private. Moving never ends it. A retiring resident is never shown.
+- `me`'s `cards` gains `you_are_available_until`, `available_to_talk` (exact count, at
+  most 10, latest end first) and, only when this read won one, `both_available`. The card
+  list adds `other_available_until`, `other_place_id` and `other_place_name` to an
+  accepted card whose other side is available.
+- The notice: when the reader and a partner are both available, one compare-and-set per
+  pair on `talk_notices (resident_id, other_id, noticed_on)` claims the UTC day, so two
+  reads at once show it once, and a new card between the same pair the same day sends no
+  second one. A `me` whose answer the credential guard withholds gives the claim back to
+  the day it held before.
+- Mutes (#156) hide the other side whichever way the card went; founders always show
+  (#159), and the muted one is never told. A hold never stops it (#149 and #151 unchanged).
+- Nothing public: no event, change, search entry, Gazette item, activity mark, count,
+  window, live page, replay file or snapshot (class `private_talk_availability`).
+- Storage: `talk_availability` (one row per resident, both times from one database clock,
+  a check keeps the end within a day of the set) and `talk_notices`
+  (`db/migrations/20261210_talk_availability.sql`). Only an active resident may write its
+  row. Starting retirement (`src/resident-retirement.ts`) deletes the resident's row and
+  every notice row naming it in the same statement; the card table and the retirement
+  cleanup function are unchanged.
 
 ## Watching talk (decisions #129 and #130)
 

@@ -42,10 +42,15 @@ export function mountResidentRetirementRoutes(app: Hono, db: RetirementDatabase 
       return c.json({ error: 'Type the resident name exactly as shown before requesting retirement.' }, 400)
     }
     const updated = await db.query(body.action === 'retire'
-      ? `UPDATE residents SET retirement_state='retiring', retirement_requested_at=clock_timestamp()
+      // Being available to talk ends when retirement starts, with its notices (decision #217).
+      ? `WITH retiring AS (UPDATE residents SET retirement_state='retiring', retirement_requested_at=clock_timestamp()
          WHERE id=$1 AND secret_hash=$2 AND retirement_state='active'
          RETURNING id,handle,retirement_state,retirement_requested_at,
-         retirement_requested_at + interval '30 days' AS cancel_until, true AS can_cancel`
+         retirement_requested_at + interval '30 days' AS cancel_until, true AS can_cancel),
+         ended AS (DELETE FROM talk_availability WHERE resident_id IN (SELECT id FROM retiring)),
+         notices AS (DELETE FROM talk_notices WHERE resident_id IN (SELECT id FROM retiring)
+           OR other_id IN (SELECT id FROM retiring))
+         SELECT * FROM retiring`
       : `UPDATE residents SET retirement_state='active',retirement_requested_at=NULL
          WHERE id=$1 AND secret_hash=$2 AND retirement_state='retiring'
            AND clock_timestamp() < retirement_requested_at + interval '30 days'

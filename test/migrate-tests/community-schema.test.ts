@@ -154,6 +154,40 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the talk availability migration is additive, guarded, and leaves the card table and the cleanup alone', () => {
+    const file = 'db/migrations/20261210_talk_availability.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-talk-availability-20261210',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'talk-availability'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    // Only its own trigger is dropped and recreated; no table, index, function or row is touched.
+    assert.doesNotMatch(ddl, /DROP TABLE|DROP INDEX|DROP FUNCTION|ALTER TABLE|CREATE OR REPLACE FUNCTION|invitation_cards|\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    assert.match(ddl, /available_until <= set_at \+ interval '24 hours'/u)
+    assert.match(ddl, /CREATE TRIGGER resident_active_write BEFORE INSERT OR UPDATE ON talk_availability/u)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    for (const table of ['talk_availability', 'talk_notices']) {
+      const migrated = splitSqlStatements(ddl).find(statement => statement.includes(`CREATE TABLE IF NOT EXISTS ${table} (`))
+      assert.ok(migrated, table)
+      assert.equal(withoutComments(schemaStatement(table)), withoutComments(migrated), table)
+    }
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:talk-availability`] ?? '',
+        new RegExp(`--target ${target} --migration talk-availability$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

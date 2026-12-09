@@ -115,6 +115,7 @@ type RemoteMigration =
   | 'events-room-keys-index'
   | 'free-credit-requests'
   | 'invitation-cards'
+  | 'talk-availability'
 
 export type MigrationFile =
   | 'db/schema.sql'
@@ -158,6 +159,7 @@ export type MigrationFile =
   | 'db/migrations/20261124_events_room_keys_index.sql'
   | 'db/migrations/20261207_free_credit_requests.sql'
   | 'db/migrations/20261209_invitation_cards.sql'
+  | 'db/migrations/20261210_talk_availability.sql'
   | 'db/migrations/20260816_payment_attempts.sql'
   | 'db/migrations/20260816_payment_response_replay.sql'
   | 'db/migrations/20260817_payment_response_body_replay.sql'
@@ -362,6 +364,7 @@ const REMOTE_MIGRATIONS: Readonly<Record<RemoteMigration, MigrationFile>> = {
   'events-room-keys-index': 'db/migrations/20261124_events_room_keys_index.sql',
   'free-credit-requests': 'db/migrations/20261207_free_credit_requests.sql',
   'invitation-cards': 'db/migrations/20261209_invitation_cards.sql',
+  'talk-availability': 'db/migrations/20261210_talk_availability.sql',
 }
 const EVENTS_PRESENCE_INDEX_MIGRATION_FILE: MigrationFile =
   'db/migrations/20260821_events_presence_index.sql'

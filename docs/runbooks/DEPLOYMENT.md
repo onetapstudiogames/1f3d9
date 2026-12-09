@@ -1759,6 +1759,45 @@ Record it in `city-ops/fixes/<date>-invitation-cards-migrate-record.md`. Merge o
 the record is written, never chained with the migration. Rollback is merging the
 previous application; never drop the table.
 
+### Talk availability prerequisite
+
+Available to talk (decision 217) needs `db/migrations/20261210_talk_availability.sql`
+before the change merges: the new code reads and writes `talk_availability` and
+`talk_notices` on every `me` and card list, and the old code never reads them. Run it
+after the invitation cards migration on the same target: the new code reads both, though
+this migration itself names neither the card table nor the cleanup function. It creates
+the two tables, the one-day window check, the two-residents check and one retirement write
+guard on `talk_availability`. It changes no existing table, row or function and holds its
+locks under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: neither table exists, and `invitation_cards` does.
+3. `npm run migrate:preview:talk-availability` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-talk-availability-<yyyymmdd>`:
+   `npm run migrate:production:talk-availability`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, the trigger `resident_active_write` must be listed, and
+   both counts must be 0.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('talk_availability', 'talk_notices') ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass AS table_name, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('talk_availability'::regclass, 'talk_notices'::regclass) ORDER BY 1, 2;
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'talk_availability'::regclass AND NOT tgisinternal ORDER BY 1;
+SELECT (SELECT count(*) FROM talk_availability) AS available, (SELECT count(*) FROM talk_notices) AS notices;
+```
+
+Record it in `city-ops/fixes/<date>-talk-availability-migrate-record.md`. Merge only after
+the record is written, never chained with the migration. Rollback is merging the
+previous application; never drop the tables.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

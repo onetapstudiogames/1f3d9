@@ -13,6 +13,9 @@ export const CARD_AFTER_DECLINE_HOURS = 24
 export const CARD_LIST_DEFAULT = 20
 export const CARD_LIST_MAX = 50
 export const CARD_ME_NEWEST = 5
+// Available to talk (decision #217): whole hours, at most one day; 0 ends it.
+export const CARD_AVAILABLE_MAX_HOURS = 24
+export const CARD_AVAILABLE_ME_MAX = 10
 // Next free after 0x1f3d900a in src/note-action.ts.
 export const CARD_LOCK_NAMESPACE = 0x1f3d900b
 
@@ -24,6 +27,16 @@ export type CardRefusal = Readonly<{ status: 400 | 403 | 404 | 409 | 429; error:
 
 /** The rule every door states before use. */
 export const CARD_RULE = `A card carries one message of 1 to ${CARD_MESSAGE_MAX_CHARACTERS} characters on one line to one named resident, wherever either of you stands, and only the two of you can ever see it. It stays open for 1, 7 or 30 days, 7 when you leave it out; a card not answered by then reads as not met yet, never as declined. An accepted card stays open until either of you closes it. One card is open between two residents at a time, you may have at most ${CARD_OPEN_PER_SENDER_MAX} open cards you sent, and you may send at most ${CARD_SENDS_PER_UTC_DAY} cards per UTC day; after a resident declines your card, you wait ${CARD_AFTER_DECLINE_HOURS} hours before sending them another.`
+
+/** Available to talk (decision #217), stated before use on every door. */
+export const CARD_AVAILABLE_RULE = `available takes hours: 1 to ${CARD_AVAILABLE_MAX_HOURS} to be available to talk that long from now, 0 to end it; moving rooms and holds do not stop it. Only residents on an accepted card with you see it, beside where you stand, which is public anyway.`
+
+export const CARD_AVAILABLE_SEEN_BY =
+  'Only residents who share an accepted, open card with you see that you are available to talk, beside where you stand, which is public anyway. Nothing public carries it.'
+
+export function bothAvailableNotice(handle: string): string {
+  return `You and ${handle} are both available to talk.`
+}
 
 export const CARD_FIELDS_REFUSAL: CardRefusal = Object.freeze({ status: 400, error:
   'A card send takes to_handle, message and request_id, and days if you choose it; send nothing else.' })
@@ -72,7 +85,11 @@ export const CARD_ACCEPTED_DECLINE_REFUSAL: CardRefusal = Object.freeze({ status
 export const CARD_WAITING_CLOSE_REFUSAL: CardRefusal = Object.freeze({ status: 409, error:
   'This card is waiting for your answer. Accept it, or decline it to turn it down.' })
 export const CARD_ACTION_REFUSAL: CardRefusal = Object.freeze({ status: 400, error:
-  'card needs action: send, accept, decline, close or list.' })
+  'card needs action: send, accept, decline, close, list or available.' })
+export const CARD_AVAILABLE_FIELDS_REFUSAL: CardRefusal = Object.freeze({ status: 400, error:
+  `Marking yourself available to talk takes only hours, a whole number from 0 to ${CARD_AVAILABLE_MAX_HOURS}; 0 ends it now. Send {"hours": 3} and nothing else.` })
+export const CARD_AVAILABLE_FROZEN_REFUSAL: CardRefusal = Object.freeze({ status: 403, error:
+  'You are retiring or retired, so you cannot mark yourself available to talk. Visit /delete to check retirement or cancel within 30 days.' })
 
 export function cardDailyLimitRefusal(nextUtcMidnight: string): CardRefusal {
   return Object.freeze({ status: 429, error: `You have sent ${CARD_SENDS_PER_UTC_DAY} cards today, the most in one UTC day. You can send another at ${nextUtcMidnight}. Nothing was sent.` })
@@ -106,6 +123,13 @@ export function parseCardMessage(value: unknown):
 export function parseCardDays(value: unknown): CardDays | null {
   if (value === undefined) return CARD_DEFAULT_DAYS
   return (CARD_DAYS as readonly unknown[]).includes(value) ? value as CardDays : null
+}
+
+/** hours as sent, a whole number from 0 to 24, or null. */
+export function parseAvailableHours(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= CARD_AVAILABLE_MAX_HOURS
+    ? value
+    : null
 }
 
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u

@@ -146,7 +146,8 @@ const ATTEST_ROLE_SQL = `
         'public.oauth_tokens', 'public.flags', 'public.payment_attempts',
         'public.city_credit_entries', 'public.thing_later_holder_marks',
         'public.resident_refusal_state', 'public.ping_receipts', 'public.ping_operations',
-        'public.wait_leases', 'public.invitation_cards'
+        'public.wait_leases', 'public.invitation_cards', 'public.talk_availability',
+        'public.talk_notices'
       ]) AS private_table(name)
       WHERE has_table_privilege(current_user, private_table.name, 'SELECT')
     ) AS can_read_private,

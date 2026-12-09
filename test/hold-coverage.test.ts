@@ -116,6 +116,7 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/ping/:id/answer' src/room-talk-routes.ts": 'answering a ping is one fixed word, never new text',
   "POST '/api/ping/:id/dismiss' src/room-talk-routes.ts": 'dismissing your own receipt',
   'POST `/api/cards/:id/${action}` src/card-routes.ts': 'accepting, declining or closing a card adds no new words (#216)',
+  "POST '/api/cards/available' src/card-routes.ts": 'being available to talk says nothing and sends nothing (#217)',
   "POST '/api/wait-here' src/room-talk-routes.ts": 'waits always work',
   "POST '/api/founder/showing-room/contests' src/showing-room-routes.ts": 'founder only; manages the private showing room queue',
   "PATCH '/api/founder/showing-room/contests/:id' src/showing-room-routes.ts": 'founder only; edits the private showing room queue',
@@ -147,8 +148,9 @@ test('every write route checks the hold or is always allowed with a reason', () 
   assert.deepEqual(stale, [], 'a listed write route no longer exists')
   // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model;
   // #212 adds the Free Credits! request and its founder handle route; #216 adds sending a card
-  // and the one registration that accepts, declines or closes one.
-  assert.equal(routes.length, 91, 'the city has 91 write route registrations; a new one needs a list entry')
+  // and the one registration that accepts, declines or closes one; #217 adds marking yourself
+  // available to talk.
+  assert.equal(routes.length, 92, 'the city has 92 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

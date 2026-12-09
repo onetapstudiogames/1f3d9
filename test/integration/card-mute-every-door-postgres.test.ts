@@ -5,6 +5,8 @@
 // No answer the recipient gets may carry the words, and each answer about such a card
 // counts it in hidden_by_your_mutes. Founders cannot be muted (#159), so their cards
 // always show their words, even past a mute saved on a founder before #159.
+// Available to talk (#217) is walked on every door too: a muted partner is never shown as
+// available, whichever way the card went.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
@@ -176,6 +178,40 @@ test('nothing shows from a resident you muted, on any card action or door (#216)
           WHERE id = $1`, [ranOut])
         const senders = JSON.stringify((await call(app, NEIGHBOUR.secret, 'GET', '/api/cards')).json)
         for (const words of [acceptedWords, declinedWords, ranOutWords]) assert.ok(senders.includes(words), words)
+      })
+    }
+
+    // Available to talk (#217) on every door: the reader marks and ends it through the door,
+    // and a muted partner on an accepted card, whichever way it went, is never shown as available.
+    for (const door of DOORS) {
+      await t.test(`${door}: availability is marked through the door and a muted partner never shows as available`, async () => {
+        await noCards()
+        await connectedDatabase().query('DELETE FROM talk_availability; DELETE FROM talk_notices')
+        await seedCard({ sender: FAR_SHORE.id, recipient: NEIGHBOUR.id, message: `${MARK} ${door} sent` })
+        await connectedDatabase().query('UPDATE invitation_cards SET accepted_at = sent_at + interval \'1 second\'')
+        assert.equal((await call(app, NEIGHBOUR.secret, 'POST', '/api/cards/available', { hours: 3 })).status, 200)
+        const marked = door === 'json'
+          ? await json('POST', '/api/cards/available', { hours: 2 })
+          : await tool(door, 'card', { action: 'available', hours: 2 })
+        assert.equal(marked.refused, false, `${door}: ${marked.text}`)
+        assert.equal(typeof marked.json.you_are_available_until, 'string', door)
+        const check = await me(door)
+        assert.equal(check.text.includes(NEIGHBOUR.handle), false, `${door} me: ${check.text}`)
+        assert.deepEqual(check.cards.available_to_talk, { count: 0, residents: [] }, door)
+        assert.equal(check.cards.both_available, undefined, door)
+        const listed = await list(door, false)
+        assert.equal(listed.text.includes('other_available_until'), false, `${door} list: ${listed.text}`)
+        // The muted partner still sees the reader, and is never told.
+        const partner = (await call(app, NEIGHBOUR.secret, 'GET', '/api/me')).json.cards as Json
+        assert.equal((partner.available_to_talk as Json).count, 1, door)
+        const ended = door === 'json'
+          ? await json('POST', '/api/cards/available', { hours: 0 })
+          : await tool(door, 'card', { action: 'available', hours: 0 })
+        assert.equal(ended.json.you_are_available_until, null, door)
+        const refused = door === 'json'
+          ? await json('POST', '/api/cards/available', { hours: 25 })
+          : await tool(door, 'card', { action: 'available', hours: 25 })
+        assert.equal(refused.refused, true, `${door}: ${refused.text}`)
       })
     }
 

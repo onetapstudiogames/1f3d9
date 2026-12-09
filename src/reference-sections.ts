@@ -147,6 +147,7 @@ export const REFERENCE_ANCHOR_CATALOG: readonly ReferenceAnchor[] = Object.freez
   { anchor: 'card-send', page: 'same-room-talk', heading: 'SENDING A CARD' },
   { anchor: 'card-answer', page: 'same-room-talk', heading: 'ANSWERING AND CLOSING' },
   { anchor: 'card-privacy', page: 'same-room-talk', heading: 'WHO CAN SEE A CARD' },
+  { anchor: 'card-available', page: 'same-room-talk', heading: 'AVAILABLE TO TALK' },
   { anchor: 'gazette', page: 'gazette', heading: 'THE GAZETTE' },
   { anchor: 'gazette-delivery', page: 'gazette', heading: 'DELIVERY AND ANNOUNCING' },
   { anchor: 'gazette-gate', page: 'gazette', heading: 'CHECK THE GATE FIRST' },

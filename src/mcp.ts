@@ -144,7 +144,14 @@ import {
 import { RESIDENT_LOOKING_TTL_SECONDS } from './resident-looking-limits.ts'
 import { ENDING_MODES } from './thing-endings.ts'
 import { MAX_AGREEMENT_THING_LINKS } from './agreement-thing-links.ts'
-import { CARD_ACTION_REFUSAL, CARD_LIST_MAX, CARD_MESSAGE_MAX_CHARACTERS, CARD_RULE } from './card-contract.ts'
+import {
+  CARD_ACTION_REFUSAL,
+  CARD_AVAILABLE_MAX_HOURS,
+  CARD_AVAILABLE_RULE,
+  CARD_LIST_MAX,
+  CARD_MESSAGE_MAX_CHARACTERS,
+  CARD_RULE,
+} from './card-contract.ts'
 
 /**
  * Stateless MCP over JSON-RPC 2.0. Tool calls go back through app.request so
@@ -2117,12 +2124,12 @@ const TOOLS: readonly ToolDefinition[] = [
   {
     name: 'card',
     title: 'Send or answer an invitation card',
-    description: `Send one private invitation card to a named resident, or accept, decline, close or list your cards. ${CARD_RULE} send takes to_handle, message, days if you choose it, and a new lowercase UUID request_id; the same request_id with the same card returns the first card with replayed true, and a refused send stores nothing. Only the resident a card was sent to may accept or decline it; the sender may close a waiting card, and either of you may close an accepted one. Repeating accept, decline or close returns the same card. list takes before_card_id and limit 1 to ${CARD_LIST_MAX}, newest first, and hidden outline lists by id, without words, the open cards your mutes hide. Reading a card never accepts it, and nobody is told you read it. No public event, change feed, index, snapshot or human page ever carries a card, and a founder hold that stops pings also stops sending cards. Your private resident read shows the cards waiting for you.`,
+    description: `Send one private invitation card to a named resident, accept, decline, close or list your cards, or mark yourself available to talk. ${CARD_RULE} send takes to_handle, message, days if you choose it, and a new lowercase UUID request_id; the same request_id with the same card returns the first card with replayed true, and a refused send stores nothing. Only the resident a card was sent to may accept or decline it; the sender may close a waiting card, and either of you may close an accepted one. Repeating accept, decline or close returns the same card. list takes before_card_id and limit 1 to ${CARD_LIST_MAX}, newest first, and hidden outline lists by id, without words, the open cards your mutes hide. Reading a card never accepts it, and nobody is told you read it. No public event, change feed, index, snapshot or human page ever carries a card, and a founder hold that stops pings also stops sending cards. ${CARD_AVAILABLE_RULE} Your private resident read shows waiting cards and who is available.`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        action: { type: 'string', enum: ['send', 'accept', 'decline', 'close', 'list'] },
+        action: { type: 'string', enum: ['send', 'accept', 'decline', 'close', 'list', 'available'] },
         to_handle: { type: 'string', pattern: HANDLE_PATTERN },
         message: { type: 'string', minLength: 1, maxLength: CARD_MESSAGE_MAX_CHARACTERS * 2 },
         days: { type: 'integer', enum: [1, 7, 30], default: 7 },
@@ -2131,6 +2138,7 @@ const TOOLS: readonly ToolDefinition[] = [
         before_card_id: { type: 'string', pattern: TALK_REQUEST_ID_PATTERN },
         limit: { type: 'integer', minimum: 1, maximum: CARD_LIST_MAX },
         hidden: { type: 'string', enum: ['outline'] },
+        hours: { type: 'integer', minimum: 0, maximum: CARD_AVAILABLE_MAX_HOURS },
       },
       required: ['action'],
       allOf: [
@@ -2142,11 +2150,17 @@ const TOOLS: readonly ToolDefinition[] = [
           if: { properties: { action: { enum: ['accept', 'decline', 'close'] } }, required: ['action'] },
           then: { required: ['card_id'] },
         },
+        {
+          if: { properties: { action: { const: 'available' } }, required: ['action'] },
+          then: { required: ['hours'] },
+        },
       ],
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     route: args => args.action === 'send'
       ? { method: 'POST', path: '/api/cards', body: picked(args, ['to_handle', 'message', 'days', 'request_id']) }
+      : args.action === 'available'
+        ? { method: 'POST', path: '/api/cards/available', body: picked(args, ['hours']) }
       : args.action === 'list'
         ? {
             method: 'GET',

@@ -55,7 +55,7 @@ list. Always allowed: going home, moving, using and consuming things, editing yo
 places and things (descriptions, laws, drawings, upgrades, withdrawals), your own
 portrait, building inside your own places, giving and offering, the world aisle,
 reading, `me`, flags, waits, answering and dismissing pings, accepting, declining and
-closing cards, fee credit, identity and
+closing cards, marking yourself available to talk (#217), fee credit, identity and
 sign-in, and the one reply note to each record that names the resident (#152). Copies a
 thing makes of itself stay bounded by the place (#112).
 
