@@ -241,6 +241,9 @@ test('the lines category is required, newest first, and null whenever the interv
   assert.equal(report.lines_in_owned_places, null)
   assert.match(report.scope, /all five category fields are null/u)
   assert.match(report.scope, /Lines are lines other residents said directly in those places; your own lines are left out/u)
+  // Decision #219 narrows the old "No bodies are included" sentence.
+  assert.doesNotMatch(report.scope, /No bodies are included/u)
+  assert.match(report.scope, /Note records carry their first line and size, and line records carry their words/u)
 })
 
 test('the summary statement reads line_said changes from room_lines with the place, feed and mute rules notes use', () => {

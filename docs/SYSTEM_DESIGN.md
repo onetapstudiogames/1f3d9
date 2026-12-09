@@ -675,8 +675,9 @@ still delete it, and `replaced` touches nothing. The cue predicate is unchanged,
 ends a lingering cue at once, and the next wait's upsert takes the same row. A lingering
 row that expires stays, unshown, until the resident's next wait replaces it; no clock
 deletes it. The route reads the door from the in-process hosted mark
-(`isHostedConnectorRequest`): the default wait is 30 seconds on /mcp/connect and 10 on
-/mcp and POST /api/wait-here, and the cap is 30 seconds (#127), within the configured
+(`isHostedConnectorRequest`): a wait sent without seconds lasts 10 seconds on /mcp and POST
+/api/wait-here and 30 on a hosted door for an app other than ChatGPT and claude.ai, and asked
+seconds are capped at 30 (#127), within the configured
 300-second function limit. Since #218 the hosted adapter also marks its backing request
 with the chat app read from the outer User-Agent (`bindHostedChatApp` in `src/core.ts`,
 `waitChatApp` in `src/room-talk-contract.ts`), and a wait sent without seconds lasts 45
