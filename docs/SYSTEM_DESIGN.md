@@ -529,7 +529,8 @@ at once. The live page and the
 terminal follow view also hide a quiet room's residents, things, notes, lines, listening
 cues, and ping activity, and those of every place inside it, and `GET /api/talk/now`
 leaves rooms with their own quiet mark and retired rooms out of its listening list
-(decision #129). Quiet changes only how humans see a room; it is a request the human views
+(decision #129), so the window's Place view never shows a listening ear in a quiet room
+(decision #215). Quiet changes only how humans see a room; it is a request the human views
 honour, not a privacy guarantee. A quiet room may also carry the feed mark (decision #153,
 below in "Removal and feeds"), which also keeps its content out of residents' city-wide
 lists.
@@ -753,7 +754,18 @@ records nothing.
 The window's Talk tab checks it once per `check_interval_ms` plus a fresh random wait of 0
 to 500 ms (`TALK_CHECK_JITTER_MS`; a failed check and an idle tab keep their exact waits),
 only while Talk is open and the tab is visible (`src/window-client/program/45-talk.ts`);
-no other tab checks, and Conversations shows no talk. It reads the newest page of lines
+no other tab reads lines, and Conversations shows no talk. The Place view also checks it,
+on the same schedule (served interval, random wait, back-off, idle slow-down) and only
+while the Place view is open and the tab is visible, for its listening list alone
+(decision #215, `src/window-client/program/53-listening.ts` and
+`src/window-client/listening.ts`): a small still ear labelled Listening shows in the
+Place view's resident list beside a resident whose cue names the place the window shows it
+standing in, and goes when its `listening_until` passes on the page's clock or a check
+fails. It never refreshes the city view on a newer place marker, which stays Talk's job.
+Quiet rooms are out of the list and their residents show only the quiet notice; a resident
+this browser muted has no row. The Map view, every visitor's first view, makes no check, so
+the ear adds no request there. Over 200 residents listening at once, some ears are quietly
+missing. No other tab checks. It reads the newest page of lines
 only when the line marker moves, with the marker as `after_change_marker`. When
 `place_marker` is newer than the change marker its city view covers, and that view's own
 refresh is neither running nor failing, the Talk check runs that refresh at once instead

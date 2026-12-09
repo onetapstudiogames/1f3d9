@@ -37,6 +37,7 @@ import { PART_49_MUTES } from './49-mutes.ts'
 import { PART_50_MENTIONS } from './50-mentions.ts'
 import { PART_51_MOVE_IN } from './51-move-in.ts'
 import { PART_52_FREE_CREDITS } from './52-free-credits.ts'
+import { PART_53_LISTENING } from './53-listening.ts'
 import { PART_39_WIRING_AND_BOOT } from './39-wiring-and-boot.ts'
 
 export const WINDOW_CLIENT_PARTS: readonly string[] = Object.freeze([
@@ -72,6 +73,7 @@ export const WINDOW_CLIENT_PARTS: readonly string[] = Object.freeze([
   PART_46_OWNER_NOTICE,
   PART_51_MOVE_IN,
   PART_52_FREE_CREDITS,
+  PART_53_LISTENING,
   PART_47_ANNOUNCEMENT,
   PART_48_SEASON,
   PART_49_MUTES,

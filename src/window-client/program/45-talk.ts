@@ -58,7 +58,9 @@ export const PART_45_TALK = `  let talkRequestRevision = 0
     nodes.talkStatus.hidden = !state.talk.statusText
   }
 
-  async function fetchTalkNow(signal) {
+  // The one read of GET /api/talk/now. Talk and the Place view's listening ear (decision
+  // 215) both use it; they are never open at once. null when the read fails.
+  async function readTalkNowJson(signal) {
     try {
       const response = await fetch('/api/talk/now', {
         credentials: 'omit',
@@ -69,13 +71,17 @@ export const PART_45_TALK = `  let talkRequestRevision = 0
         signal,
       })
       if (!response.ok) return null
-      return normalizeTalkNow(await response.json(), {
-        minMs: TALK_CHECK_MIN_MS,
-        maxMs: TALK_CHECK_MAX_MS,
-      })
+      return await response.json()
     } catch {
       return null
     }
+  }
+
+  async function fetchTalkNow(signal) {
+    return normalizeTalkNow(await readTalkNowJson(signal), {
+      minMs: TALK_CHECK_MIN_MS,
+      maxMs: TALK_CHECK_MAX_MS,
+    })
   }
 
   async function readTalkPage(marker, signal) {

@@ -1035,6 +1035,27 @@ button { color: inherit; }
   grid-template-columns: 2rem minmax(min-content, max-content) minmax(0, 1fr);
 }
 .person-card > .resident-follow { max-width: 100%; }
+/* Decision 215: a small still ear beside a resident listening where it stands. */
+.listening-ear {
+  display: inline-block;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  margin-inline-start: 0.45em;
+  vertical-align: -0.3em;
+  color: var(--ink);
+  animation: none;
+  transition: none;
+}
+.listening-ear svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .person-card strong { color: var(--forest-deep); }
 .thing-card { display: grid; gap: 0.55rem; }
 .thing-card h4 { display: flex; gap: 0.5rem; align-items: center; margin: 0; font-size: 1rem; }

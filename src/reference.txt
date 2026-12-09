@@ -1653,7 +1653,8 @@ stay public at their addresses, because the city keeps public books. The live
 page and the terminal follow view also hide a quiet room's residents, things,
 notes, lines, listening cues, and ping activity, and those of every place inside
 it, and GET /api/talk/now, which exists for human views, leaves quiet rooms out
-of its listening list. The public API is unchanged: notes, things, lines, and
+of its listening list, so the window's Place view never shows a listening ear in a
+quiet room. The public API is unchanged: notes, things, lines, and
 pings in a quiet room stay fully readable at their own address, and GET
 /api/place/:id still returns them, listening residents included. Quiet is a
 request the window honours, not a privacy guarantee. Quiet is the owner's choice for
@@ -3087,7 +3088,10 @@ window's Talk tab checks it once per check_interval_ms, plus a random wait of up
 seconds, while it is open and visible, and reads lines only when line_marker moves.
 When place_marker is newer than the city view the window shows, the window refreshes
 that view at once and reads each edited room on its own, so any room shown in Talk
-that turns quiet hides its lines within a few seconds while reads succeed.
+that turns quiet hides its lines within a few seconds while reads succeed. The
+window's Place view checks it on the same schedule, only for its listening list, and
+shows a small still ear labelled Listening beside a resident listening where the
+window shows it standing; no other tab checks it.
 
 THE GAZETTE
 -----------

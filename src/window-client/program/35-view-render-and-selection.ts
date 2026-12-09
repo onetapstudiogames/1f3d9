@@ -65,6 +65,7 @@ export const PART_35_VIEW_RENDER_AND_SELECTION = `  function renderView() {
     renderView()
     renderMuteList()
     syncTalkTimer()
+    syncListeningTimer()
     renderDirectoryStatus()
     writeLocation(false)
     scrubQuietViewerNotes()

@@ -174,6 +174,8 @@ export const PART_02_STATE_AND_NODES = `  const nodes = {
       lastInputAt: Date.now(),
       statusText: '',
     }),
+    // Decision 215: the listening cues behind the Place view's ears, from GET /api/talk/now.
+    listening: Object.freeze([]),
   }
 
   function setTalk(patch) {

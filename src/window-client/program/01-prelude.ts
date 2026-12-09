@@ -73,6 +73,12 @@ import {
   talkRenderRows,
 } from '../talk.ts'
 import {
+  listeningEarKey,
+  listeningEarShows,
+  nextListeningEndMs,
+  normalizeListening,
+} from '../listening.ts'
+import {
   EDITED_PLACE_READS_PER_REFRESH,
   placesToReadAtRefresh,
   staleFocusedPlaceStaysQuiet,
@@ -148,6 +154,10 @@ const TALK_EMPTY_PANE_TEXT_JS = talkEmptyPaneText.toString()
 const TALK_IDLE_STATUS_JS = talkIdleStatus.toString()
 const TALK_PANE_JS = talkPane.toString()
 const TALK_RENDER_ROWS_JS = talkRenderRows.toString()
+const NORMALIZE_LISTENING_JS = normalizeListening.toString()
+const LISTENING_EAR_SHOWS_JS = listeningEarShows.toString()
+const NEXT_LISTENING_END_MS_JS = nextListeningEndMs.toString()
+const LISTENING_EAR_KEY_JS = listeningEarKey.toString()
 const WINDOW_MUTES_STORAGE_KEY_JSON = JSON.stringify(WINDOW_MUTES_STORAGE_KEY)
 const CREATE_WINDOW_MUTE_HELPERS_JS = createWindowMuteHelpers.toString()
 const FOUNDER_RESIDENT_IDS_JSON = JSON.stringify(FOUNDER_RESIDENT_IDS)
@@ -207,6 +217,10 @@ export const PART_01_PRELUDE = `(() => {
   const talkIdleStatus = ${TALK_IDLE_STATUS_JS}
   const talkPane = ${TALK_PANE_JS}
   const talkRenderRows = ${TALK_RENDER_ROWS_JS}
+  const normalizeListening = ${NORMALIZE_LISTENING_JS}
+  const listeningEarShows = ${LISTENING_EAR_SHOWS_JS}
+  const nextListeningEndMs = ${NEXT_LISTENING_END_MS_JS}
+  const listeningEarKey = ${LISTENING_EAR_KEY_JS}
   const SAFE_WORLD_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/
   const MODERATED_TEXT = '[removed by maintainer]'
   // Decision #102: the window stands nowhere, so it never shows a walk-to-read body.
