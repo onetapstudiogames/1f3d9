@@ -1641,12 +1641,12 @@ app.get('/api/me', async c => {
     },
     ...(gazette === null ? {} : { gazette }),
     cards: {
-      waiting_for_you: {
+      to_answer: {
         count: meCards.waitingCount,
         newest: meCards.newest.map(card => filteredCard(card, reader)),
       },
       accepted_open: meCards.acceptedCount,
-      you_sent_waiting: meCards.sentWaitingCount,
+      you_sent_unanswered: meCards.sentWaitingCount,
       ...(meCards.hiddenCount > 0 ? { hidden_by_your_mutes: meCards.hiddenCount } : {}),
       next_step: meCards.hiddenCount > 0 ? CARD_HIDDEN_NEXT_STEP : CARD_LIST_NEXT_STEP,
     },

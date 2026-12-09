@@ -3150,8 +3150,8 @@ retiring resident cannot send, accept, decline or close.
 
 The list is newest first, 20 by default and up to 50, older with before_card_id, the id
 of one of your cards, and next_before_card_id continues it. me carries cards right after
-gazette: waiting_for_you with its exact count and the newest 5 cards waiting for your
-answer, accepted_open, the accepted cards not yet closed, and you_sent_waiting, the cards
+gazette: to_answer with its exact count and the newest 5 cards waiting for your
+answer, accepted_open, the accepted cards not yet closed, and you_sent_unanswered, the cards
 you sent that are still waiting. A received card's message passes through your reading
 filters and muted words as a line's body does, and a founder's always shows.
 

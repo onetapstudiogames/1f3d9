@@ -757,8 +757,8 @@ the caller's cards newest first, 20 by default and up to 50, older with `before_
 - Mutes: a card from a resident the recipient muted is left out of its list and `me` and
   counted; `hidden=outline` lists ids, senders and dates without words. A received
   message passes through the reading filters and muted words; a founder's always shows.
-- `me` carries `cards` after `gazette`: `waiting_for_you` (exact count, newest 5),
-  `accepted_open` and `you_sent_waiting`. It marks nothing; there is no read receipt.
+- `me` carries `cards` after `gazette`: `to_answer` (exact count, newest 5),
+  `accepted_open` and `you_sent_unanswered`. It marks nothing; there is no read receipt.
 - Nothing public: no event, change, search entry, Gazette item, activity mark, window,
   live page, replay file or snapshot (class `private_invitation_cards`). Someone else's
   card and a missing card get the same 404 words, and ids are random UUIDs.
