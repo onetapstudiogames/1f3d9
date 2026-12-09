@@ -114,7 +114,7 @@ function date(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value)
 }
 
-function stateOf(row: CardRow): CardState {
+function stateOf(row: Pick<CardRow, 'open_until' | 'accepted_at' | 'ended_at' | 'end_reason' | 'now'>): CardState {
   return cardState({
     openUntil: date(row.open_until),
     acceptedAt: row.accepted_at === null ? null : date(row.accepted_at),
@@ -150,7 +150,10 @@ export function readerCard(row: CardRow, readerId: number): ReaderCard {
   })
 }
 
-function hiddenOutline(row: CardRow): HiddenCardOutline {
+type HiddenRow = Pick<CardRow, 'id' | 'sender_id' | 'sender' | 'sent_at' | 'open_until' | 'accepted_at' | 'ended_at' | 'end_reason' | 'now'>
+  & Readonly<{ message_characters: number | string }>
+
+function hiddenOutline(row: HiddenRow): HiddenCardOutline {
   return Object.freeze({
     id: row.id,
     state: stateOf(row),
@@ -158,7 +161,7 @@ function hiddenOutline(row: CardRow): HiddenCardOutline {
     sender: row.sender,
     sent_at: isoTimestamp(row.sent_at) ?? '',
     open_until: isoTimestamp(row.open_until) ?? '',
-    message_characters: [...row.message].length,
+    message_characters: Number(row.message_characters),
   })
 }
 
@@ -316,19 +319,34 @@ export async function answerCard(
       return refused(CARD_NOT_FOUND_REFUSAL)
     }
     if (await residentState(query, residentId) !== 'active') return refused(CARD_YOU_FROZEN_REFUSAL)
-    const step = cardStep(input.action, stateOf(row), Number(row.recipient_id) === residentId)
-    if (step.kind === 'refuse') return refused(step.refusal)
-    if (step.kind === 'unchanged') return { ok: true, status: 200, answer: { card: readerCard(row, residentId) } }
-    if (step.kind === 'accept') {
-      await query('UPDATE invitation_cards SET accepted_at = clock_timestamp() WHERE id = $1::uuid', [cardId])
-    } else {
-      await query(`
-        UPDATE invitation_cards SET ended_at = clock_timestamp(), end_reason = $2, ended_by_id = $3
-        WHERE id = $1::uuid
-      `, [cardId, step.reason, residentId])
+    // The card is locked, so only the clock can change it. One timestamp both checks that a
+    // waiting card is still waiting and is written; if it ran out between the read and the
+    // write, the write changes nothing and the card is answered as run out.
+    let current = row
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const state = stateOf(current)
+      const step = cardStep(input.action, state, Number(current.recipient_id) === residentId)
+      if (step.kind === 'refuse') return refused(step.refusal)
+      if (step.kind === 'unchanged') return { ok: true, status: 200, answer: { card: readerCard(current, residentId) } }
+      const written = step.kind === 'accept'
+        ? await query(`
+          WITH stamp AS (SELECT clock_timestamp() AS now)
+          UPDATE invitation_cards card SET accepted_at = stamp.now FROM stamp
+          WHERE card.id = $1::uuid AND card.open_until > stamp.now
+          RETURNING card.id
+        `, [cardId])
+        : await query(`
+          WITH stamp AS (SELECT clock_timestamp() AS now)
+          UPDATE invitation_cards card SET ended_at = stamp.now, end_reason = $2, ended_by_id = $3 FROM stamp
+          WHERE card.id = $1::uuid AND (NOT $4::boolean OR card.open_until > stamp.now)
+          RETURNING card.id
+        `, [cardId, step.reason, residentId, state === 'waiting'])
+      const read = await cardById(query, cardId, false)
+      if (written.length > 0) return { ok: true, status: 200, answer: { card: readerCard(read!, residentId) } }
+      current = read!
     }
-    const changed = await cardById(query, cardId, false)
-    return { ok: true, status: 200, answer: { card: readerCard(changed!, residentId) } }
+    // Not reached: a card that ran out is never waiting again, so the second pass answers.
+    return refused(CARD_RAN_OUT_REFUSAL)
   })
 }
 
@@ -356,35 +374,48 @@ export async function listCards(
 ): Promise<CardPage | null> {
   const query = queryOf(database)
   const { residentId } = input
-  let cursor: CardRow | null = null
   if (input.beforeCardId !== null) {
-    cursor = await cardById(query, input.beforeCardId, false)
+    const cursor = await cardById(query, input.beforeCardId, false)
     if (cursor === null || (Number(cursor.sender_id) !== residentId && Number(cursor.recipient_id) !== residentId)) return null
   }
   const muted = [...input.mutedSenderIds]
+  // The cursor is compared against its own row in SQL: sent_at keeps microseconds, and a
+  // JS Date would round it to the millisecond and skip a card sent in that millisecond.
   const rows = await query(`
     /* private:cards-list */
     SELECT ${CARD_COLUMNS}
     FROM invitation_cards card ${CARD_JOINS}
     WHERE (card.sender_id = $1 OR (card.recipient_id = $1 AND NOT card.sender_id = ANY($2::integer[])))
-      AND ($3::timestamptz IS NULL OR (card.sent_at, card.id) < ($3::timestamptz, $4::uuid))
+      AND ($3::uuid IS NULL OR (card.sent_at, card.id) < (
+        SELECT cursor.sent_at, cursor.id FROM invitation_cards cursor WHERE cursor.id = $3::uuid))
     ORDER BY card.sent_at DESC, card.id DESC
-    LIMIT $5
-  `, [residentId, muted, cursor?.sent_at ?? null, cursor?.id ?? null, input.limit + 1]) as unknown as CardRow[]
+    LIMIT $4
+  `, [residentId, muted, input.beforeCardId, input.limit + 1]) as unknown as CardRow[]
   const page = rows.slice(0, input.limit)
-  const hiddenRows = muted.length === 0 ? [] : await query(`
+  // Only open cards from muted senders are counted and outlined: they are the ones a reader
+  // can still decline or close, and one open card per pair keeps them to one per muted sender.
+  // Words are never read here.
+  const hiddenOpen = `card.recipient_id = $1 AND card.sender_id = ANY($2::integer[])
+      AND card.ended_at IS NULL AND (card.accepted_at IS NOT NULL OR card.open_until > clock_timestamp())`
+  const hiddenCount = muted.length === 0 ? 0 : Number((await query(`
+    /* private:cards-hidden-count */
+    SELECT count(*)::integer AS hidden FROM invitation_cards card WHERE ${hiddenOpen}
+  `, [residentId, muted]))[0]?.hidden ?? 0)
+  const hiddenRows = muted.length === 0 || !input.outline || hiddenCount === 0 ? [] : await query(`
     /* private:cards-hidden */
-    SELECT ${CARD_COLUMNS}
-    FROM invitation_cards card ${CARD_JOINS}
-    WHERE card.recipient_id = $1 AND card.sender_id = ANY($2::integer[])
+    SELECT card.id::text AS id, card.sender_id, sender.handle AS sender, card.sent_at, card.open_until,
+      card.accepted_at, card.ended_at, card.end_reason, char_length(card.message) AS message_characters,
+      clock_timestamp() AS now
+    FROM invitation_cards card JOIN residents sender ON sender.id = card.sender_id
+    WHERE ${hiddenOpen}
     ORDER BY card.sent_at DESC, card.id DESC
-  `, [residentId, muted]) as unknown as CardRow[]
+  `, [residentId, muted]) as unknown as HiddenRow[]
   return Object.freeze({
     cards: Object.freeze(page.map(row => readerCard(row, residentId))),
     hasMore: rows.length > input.limit,
     nextBeforeCardId: rows.length > input.limit ? page.at(-1)!.id : null,
-    hiddenCount: hiddenRows.length,
-    hidden: input.outline ? Object.freeze(hiddenRows.map(hiddenOutline)) : Object.freeze([]),
+    hiddenCount,
+    hidden: Object.freeze(hiddenRows.map(hiddenOutline)),
   })
 }
 

@@ -3,6 +3,7 @@
 // two residents: nothing public may carry its text or its existence.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
 import {
   call,
@@ -37,6 +38,7 @@ test('invitation cards stay private and keep their limits against real PostgreSQ
   const postgres = await startNoteSuiteDatabase('invitation-cards')
   try {
     const { default: app } = await import('../../src/index.ts') as { default: CityApp }
+    const { CARD_RAN_OUT_REFUSAL } = await import('../../src/card-contract.ts')
     const db = connectedDatabase()
     let requestNumber = 1
     const nextRequestId = () => requestId(requestNumber++)
@@ -401,6 +403,84 @@ test('invitation cards stay private and keep their limits against real PostgreSQ
       assert.equal((JSON.parse(text).card as Card).state, 'waiting')
       const listed = (await rpc('/mcp', 'tools/call', { name: 'card', arguments: { action: 'list' } })).result
       assert.match((listed.content as Array<{ text: string }>)[0]!.text, /through the tool/u)
+    })
+    await t.test('paging never skips a card sent in the same millisecond as the cursor card', async () => {
+      await reset()
+      // Two cards 100 and 600 microseconds after one whole millisecond, and one an hour older.
+      await db.query(`
+        INSERT INTO invitation_cards (sender_id, recipient_id, message, days, request_id, sent_at, open_until)
+        SELECT sender, $1::integer, message, 7, gen_random_uuid(), sent, sent + interval '7 days'
+        FROM (VALUES (10, 'm10', timestamptz '2026-12-09 10:00:00.000100+00'),
+                     (11, 'm11', timestamptz '2026-12-09 10:00:00.000600+00'),
+                     (12, 'm12', timestamptz '2026-12-09 09:00:00+00')) seeded(sender, message, sent)
+      `, [NEIGHBOUR.id])
+      const whole = ((await list(NEIGHBOUR)).json.cards as Card[]).map(card => card.message)
+      assert.deepEqual(whole, ['m11', 'm10', 'm12'])
+      const paged: unknown[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < 5; page += 1) {
+        const read = await list(NEIGHBOUR, `?limit=1${cursor === null ? '' : `&before_card_id=${cursor}`}`)
+        assert.equal(read.status, 200, JSON.stringify(read.json))
+        paged.push(...(read.json.cards as Card[]).map(card => card.message))
+        cursor = read.json.next_before_card_id as string | null
+        if (cursor === null) break
+      }
+      assert.deepEqual(paged, whole)
+    })
+
+    await t.test('only open cards from a muted sender are counted and outlined', async () => {
+      await reset()
+      await seed({ sender: NEIGHBOUR.id, recipient: FAR_SHORE.id, sentAgoHours: 50, end: 'closed', endedAgoHours: 49 })
+      await seed({ sender: NEIGHBOUR.id, recipient: FAR_SHORE.id, days: 1, sentAgoHours: 30 })
+      const open = (await send(NEIGHBOUR, { to_handle: FAR_SHORE.handle, message: 'still open' })).json.card as Card
+      const muted = await call(app, FAR_SHORE.secret, 'PATCH', '/api/me/settings', { mute: { type: 'resident', id: NEIGHBOUR.id } })
+      assert.equal(muted.status, 200, JSON.stringify(muted.json))
+      const outlined = await list(FAR_SHORE, '?hidden=outline')
+      assert.equal(outlined.json.hidden_by_your_mutes, 1)
+      const outlines = outlined.json.hidden_cards as Json[]
+      assert.deepEqual(outlines.map(outline => [outline.id, outline.state, outline.message_characters]), [[open.id, 'waiting', 10]])
+      assert.equal(JSON.stringify(outlined.json).includes('still open'), false)
+      assert.equal(((await me(FAR_SHORE)).cards as Json).hidden_by_your_mutes, 1)
+    })
+
+    await t.test('a card that runs out while its answer waits on a lock is answered as run out, not a fault', async () => {
+      await reset()
+      for (const [recipient, action] of [[NEIGHBOUR, 'accept'], [FAR_SHORE, 'decline']] as const) {
+        // A one-day card with two seconds left.
+        const id = await seed({ sender: GROWER.id, recipient: recipient.id, days: 1, sentAgoHours: 24 - 2 / 3600 })
+        const holder = await db.connect()
+        try {
+          await holder.query('BEGIN')
+          await holder.query('SELECT 1 FROM invitation_cards WHERE id = $1 FOR UPDATE', [id])
+          const answering = answer(recipient, id, action)
+          // The answer has read the card as waiting and now waits for the lock.
+          let blocked = false
+          for (let tries = 0; tries < 100 && !blocked; tries += 1) {
+            blocked = (await db.query(`SELECT 1 FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')`)).rowCount! > 0
+            if (!blocked) await sleep(10)
+          }
+          assert.ok(blocked, 'the answer should be waiting for the card')
+          const stillWaiting = (await db.query<{ waiting: boolean }>(
+            'SELECT open_until > clock_timestamp() AS waiting FROM invitation_cards WHERE id = $1', [id])).rows[0]!.waiting
+          assert.ok(stillWaiting, 'the answer must have read the card before it ran out')
+          await sleep(2_500)
+          await holder.query('COMMIT')
+          const answered = await answering
+          if (action === 'accept') {
+            assert.equal(answered.status, 409, JSON.stringify(answered.json))
+            assert.equal(answered.json.error, CARD_RAN_OUT_REFUSAL.error)
+          } else {
+            assert.equal(answered.status, 200, JSON.stringify(answered.json))
+            assert.equal((answered.json.card as Card).state, 'not_met_yet')
+          }
+          const stored = (await db.query<{ accepted_at: Date | null; end_reason: string | null }>(
+            'SELECT accepted_at, end_reason FROM invitation_cards WHERE id = $1', [id])).rows[0]!
+          assert.deepEqual(stored, { accepted_at: null, end_reason: null })
+        } finally {
+          await holder.query('ROLLBACK').catch(() => undefined)
+          holder.release()
+        }
+      }
     })
   } finally {
     await postgres.stop()

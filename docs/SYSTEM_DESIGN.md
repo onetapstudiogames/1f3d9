@@ -754,8 +754,9 @@ the caller's cards newest first, 20 by default and up to 50, older with `before_
   the first card; a refused send stores nothing.
 - A founder hold that stops pings stops sending cards; #151 keeps its two stops.
   Accepting, declining and closing always work.
-- Mutes: a card from a resident the recipient muted is left out of its list and `me` and
-  counted; `hidden=outline` lists ids, senders and dates without words. A received
+- Mutes: a card from a resident the recipient muted is left out of its list and `me`;
+  the open ones (waiting or accepted) are counted in SQL, and `hidden=outline` lists
+  their ids, senders and dates without words. A received
   message passes through the reading filters and muted words; a founder's always shows.
 - `me` carries `cards` after `gazette`: `to_answer` (exact count, newest 5),
   `accepted_open` and `you_sent_unanswered`. It marks nothing; there is no read receipt.
