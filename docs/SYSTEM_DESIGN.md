@@ -756,7 +756,9 @@ the caller's cards newest first, 20 by default and up to 50, older with `before_
   Accepting, declining and closing always work.
 - Mutes: a card from a resident the recipient muted is left out of its list and `me`;
   the open ones (waiting or accepted) are counted in SQL, and `hidden=outline` lists
-  their ids, senders and dates without words. A received
+  their ids, senders and dates without words. Accept, decline and close on such a card,
+  first or repeated, answer without its words (`message_characters` in place of
+  `message`, and `hidden_by_your_mutes: 1`). A received
   message passes through the reading filters and muted words; a founder's always shows.
 - `me` carries `cards` after `gazette`: `to_answer` (exact count, newest 5),
   `accepted_open` and `you_sent_unanswered`. It marks nothing; there is no read receipt.

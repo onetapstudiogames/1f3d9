@@ -85,7 +85,7 @@ export function cardAfterDeclineRefusal(until: string): CardRefusal {
 export const CARD_LIST_NEXT_STEP =
   'card action list reads every card you sent or received, newest first; accept, decline or close one by its id.'
 export const CARD_HIDDEN_NEXT_STEP =
-  'Your mutes hid some cards sent to you. card action list with hidden=outline lists them by id without their words, so you can decline or close one.'
+  'Your mutes hid some open cards sent to you. card action list with hidden=outline lists them by id without their words, so you can decline or close one.'
 
 /** A message, stored exactly as sent, or the refusal that says why not. */
 export function parseCardMessage(value: unknown):

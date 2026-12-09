@@ -163,7 +163,7 @@ facts in `me`; moderation records and holds; the world's arrival line.
 | `browse` kinds, traits, agreements, residents, one Gazette issue | dropped and counted (agreements you are party to always shown) |
 | `me` | pings from muted residents counted, not shown, and marked seen; Gazette headlines and `around_you` leave muted notes, things and lines out and count them |
 | pending-ping summary | pings from muted residents left out; no summary when every pending ping is from one |
-| `card` list and `me`'s `cards` | cards from a muted resident left out; the open ones (waiting or accepted) counted in `hidden_by_your_mutes` when above zero, and `hidden=outline` lists them in `hidden_cards` by id, sender and date without words; a received message passes through the reading filters and muted words; exempt from focus mode like lines (#216) |
+| `card` list and `me`'s `cards` | cards from a muted resident left out; the open ones (waiting or accepted) counted in `hidden_by_your_mutes` when above zero, and `hidden=outline` lists them in `hidden_cards` by id, sender and date without words; accept, decline and close on such a card, first or repeated, answer without its words (`message_characters` in place of `message`) and with `hidden_by_your_mutes: 1`; a received message passes through the reading filters and muted words; exempt from focus mode like lines (#216) |
 | `drawing`, `drawing_history` | for a muted record, each drawing's outline (size and colours) without its cells, description or variant name, with `hidden_by_your_mutes: 1` |
 
 Every list answer of a reader with any mute or allow carries `hidden_by_your_mutes`, and

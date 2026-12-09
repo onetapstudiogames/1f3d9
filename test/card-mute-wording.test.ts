@@ -1,7 +1,8 @@
 // Decision #216: of the cards from a resident the reader muted, only the open ones (waiting
 // or accepted) are counted in hidden_by_your_mutes and listed by hidden=outline
 // (listCards and readMeCards in src/card-store.ts). Every text that states the rule says
-// so, and none says that every card from a muted resident is counted.
+// so, and none says that every card from a muted resident is counted. Every text also says
+// an answer to accept, decline or close on such a card carries no words (card-routes.ts).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -57,4 +58,13 @@ test('the reading settings card row says only the open cards are counted and out
 test('row 216 and the system design keep the open-only rule', () => {
   assert.match(oneLine(read('docs/DECISIONS.md')), /the open ones \(waiting or accepted\) are only counted/u)
   assert.match(oneLine(read('docs/SYSTEM_DESIGN.md')), /the open ones \(waiting or accepted\) are counted in SQL/u)
+})
+
+test('every text says an answer about a card from a muted resident carries no words', () => {
+  assert.match(oneLine(read('src/reference.txt')), /Accepting, declining or closing such a card, the first time or again, never shows its words either/u)
+  const row = read('docs/features/READING_SETTINGS.md').split('\n').find(line => line.startsWith('| `card` list'))
+  assert.ok(row, 'the card row is there')
+  assert.match(row, /accept, decline and close on such a card, first or repeated, answer without its words/u)
+  assert.match(oneLine(read('docs/DECISIONS.md')), /closing such a card, first or repeated, answers without its words too/u)
+  assert.match(oneLine(read('docs/SYSTEM_DESIGN.md')), /Accept, decline and close on such a card, first or repeated, answer without its words/u)
 })

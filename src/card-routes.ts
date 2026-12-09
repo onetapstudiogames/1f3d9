@@ -46,6 +46,23 @@ export function filteredCard(card: ReaderCard, shape: ReaderShape | null): Reade
     : Object.freeze({ ...card, message: filtered.text, message_filter: filtered.outcome })
 }
 
+/** A received card whose sender the reader muted (#156); founders cannot be muted (#159). */
+function fromMutedSender(card: ReaderCard, shape: ReaderShape | null): boolean {
+  return card.you_are === 'recipient'
+    && !isFounderResident(card.sender_id)
+    && (shape?.mutes?.residents.has(card.sender_id) ?? false)
+}
+
+/**
+ * The answer to accept, decline or close, first or repeated. Nothing shows from a resident
+ * you muted: such a card comes back without its words, like its outline, and is counted.
+ */
+function cardAnswer(card: ReaderCard, shape: ReaderShape | null): Readonly<Record<string, unknown>> {
+  if (!fromMutedSender(card, shape)) return { card: filteredCard(card, shape) }
+  const { message, ...rest } = card
+  return { card: Object.freeze({ ...rest, message_characters: [...message].length }), hidden_by_your_mutes: 1 }
+}
+
 function singleValue(query: Record<string, string[]>, key: string): string | null | undefined {
   const values = query[key]
   if (values === undefined || values.length === 0) return null
@@ -78,7 +95,7 @@ export function mountCardRoutes(app: Hono): void {
       const outcome = await answerCard({ residentId: resident.id, cardId: c.req.param('id'), action })
       if (!outcome.ok) return refusalResponse(c, outcome.refusal)
       const shape = await residentReaderShape(resident.id, false)
-      return c.json({ card: filteredCard(outcome.answer.card, shape) }, outcome.status)
+      return c.json(cardAnswer(outcome.answer.card, shape), outcome.status)
     })
   }
 
