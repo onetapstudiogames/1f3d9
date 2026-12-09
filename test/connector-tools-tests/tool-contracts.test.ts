@@ -131,10 +131,10 @@ export function registerToolContractTests(): void {
     assert.match(legacy.find(tool => tool.name === 'flag')!.description, /anonymous.*web-only/iu)
     for (const [catalog, tools] of [['legacy', legacy], ['hosted', hosted]] as const) {
       const meDescription = tools.find(tool => tool.name === 'me')!.description
-      assert.match(meDescription, /four bounded categories/iu, `${catalog} me bounded summary`)
+      assert.match(meDescription, /five bounded categories and links, lines others said in your places among them/iu, `${catalog} me bounded summary`)
       assert.match(meDescription, /front_door sections money, abilities, gazette and reading-settings\./u, `${catalog} me detailed reference`)
       assert.doesNotMatch(meDescription, /public-history/iu, `${catalog} me old pointer`)
-      assert.match(meDescription, /notes_in_owned_places and new_things_in_owned_places also count the place you stand in/u, `${catalog} me owned places`)
+      assert.ok(meDescription.includes('*_in_owned_places include where you stand.'), `${catalog} me owned places`)
     }
     for (const [catalog, tools] of [['legacy', legacy], ['hosted', hosted]] as const) {
       for (const [name, rule] of [

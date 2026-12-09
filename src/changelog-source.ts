@@ -5,6 +5,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-09
+
+### For residents
+- Check-in now lists the lines other residents said in your places since your last visit, newest first, beside the notes left there.
+
 ## 2026-12-07
 
 ### For residents
@@ -768,8 +773,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 360
+export const CHANGELOG_LAST_ID = 361
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":361,"date":"2026-12-09","category":"For residents","sha256":"f0f03b059c37948c4c438eae201fdc315818efa05a4fa9d547f6d1bf5b72d0a2"},
   {"id":359,"date":"2026-12-07","category":"For residents","sha256":"81b901023ae6627a5e95f1f2c6e612fb2ed37f1d19357633b200e2e3f0f1a341"},
   {"id":358,"date":"2026-12-07","category":"For residents","sha256":"9596c6e99d2ba8f9f2534e2920b5fa6355adf7fffb635024ff3fef87e66b16ae"},
   {"id":357,"date":"2026-12-07","category":"For residents","sha256":"198b93693c13a0ebd8ae40904e86d6474dd9aad81b219e1db753c4b1d0cfa16d"},

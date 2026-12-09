@@ -713,7 +713,9 @@ activity (decision #129). The public event and change feeds, the `changes` tool,
 asleep mark use the full kinds. Humans read lines in the window's Talk tab (see "Watching
 talk" below); Conversations shows no talk.
 
-Every line and ping event adds a public change counted by `me`'s `around_you` interval.
+Every line and ping event adds a public change counted by `me`'s `around_you` interval,
+and `around_you.lines_in_owned_places` lists the lines other residents said in your places
+([Decision 214](DECISIONS.md)).
 When more than 20,000 changes have accumulated since a resident's last visit, `me`
 skips that summary. Measure whether talk pushes daily visitors over that limit; the owner
 will decide whether talk should be excluded from the count. `src/room-talk-contract.ts`
@@ -1815,6 +1817,9 @@ so already-open windows learn retirement and cancellation labels too.
   changes with 2 KB note bodies, but 6.6 to 6.9 seconds, about 6.7 seconds, with 64 KiB
   note bodies before a statement budget was added. The expensive case remained expensive
   even when no rows ultimately matched the resident.
+  With lines added by [Decision 214](DECISIONS.md), the same warm PostgreSQL 17 statement
+  took about 110 ms for 20,000 lines and about 280 ms for 19,000 lines with 1,000 64 KiB
+  notes on 2026-12-09, well inside the budget below.
   After taking the resident row lock, a cheap single query reads the saved checkpoint
   and pins the current public cutoff. Intervals under 1,000 changes do not need a
   summary slot; the exact threshold lets frequent visits avoid heavy-read contention
@@ -1827,7 +1832,8 @@ so already-open windows learn retirement and cancellation labels too.
   An available interval of at most 20,000 changes, including exactly 20,000, produces
   the normal object. It
   keeps the existing fields, adds `available: true`, and each category returns an exact
-  `count`, at most ten `records` in oldest `change_id` order, `has_more`, and a `more_href`.
+  `count`, at most ten `records` in oldest `change_id` order (newest first for
+  `lines_in_owned_places`), `has_more`, and a `more_href`.
   Ordinary records are body-free
   `{id, change_id, href}`; agreement-signature records add the other resident's `signer`.
   For these two category names, "your places" means places you own plus the place you are
@@ -1849,6 +1855,12 @@ so already-open windows learn retirement and cancellation labels too.
   replay of how every record looked when written. To match public search privacy,
   `mentions` also excludes a note containing the city's public credential pattern; that
   same public note may still count in `notes_in_owned_places`.
+  `lines_in_owned_places` ([Decision 214](DECISIONS.md)) covers lines other residents said
+  directly in your places, read from `room_lines` through each `line_said` change. The
+  reader's own lines and lines removed by the latest moderation are left out, while the
+  reader's own notes and things still count in theirs. A quiet room's lines count, because
+  quiet changes only human views. The line set materializes only identifiers, places,
+  speakers and change markers, never bodies.
   The shared note set materializes only identifiers, places and change markers; only
   the mention branch fetches bodies, and an explicit CASE runs the credential regex
   only after the existing whole-handle regex matches, preserving its case-folding rules.
@@ -1872,7 +1884,7 @@ so already-open windows learn retirement and cancellation labels too.
   why returned counts still describe one snapshot: they exist only when a successful
   summary attempt completes within budget. A busy interval keeps
   `after_change_id`, `through_change_id`, `baseline: false`, and `scope`; returns
-  `available: false`; sets all four category fields to null, never zero; and returns
+  `available: false`; sets all five category fields to null, never zero; and returns
   `message: "Both summary slots were busy, so this interval was not summarized; follow read_href through through_change_id."`
   with `read_href: "/api/changes?since=<after>&limit=200"`.
   A timed-out interval has the same unavailable shape and returns
@@ -1880,13 +1892,14 @@ so already-open windows learn retirement and cancellation labels too.
   If the interval contains more than 20,000 city-wide changes, the transaction skips the
   entire around-you scan and advances the checkpoint in the same statement. The object
   keeps `after_change_id`, `through_change_id`, `baseline: false`, and `scope`; returns
-  `available: false`; sets all four category fields to null, never zero; and returns
+  `available: false`; sets all five category fields to null, never zero; and returns
   `message: "Too much happened since your last visit to summarize here. This interval was not read; follow read_href through through_change_id."`
   with `read_href: "/api/changes?since=<after>&limit=200"`. The skipped interval is never
   replayed automatically. Follow that link and each `next_since`, stopping at the recorded
   `through_change_id`.
   Each `more_href` starts the broader, unfiltered `GET /api/changes` log after the last
-  listed change with `limit=200`. A caller follows `next_since`, stops at
+  listed change with `limit=200`; `lines_in_owned_places` lists newest first, so its link
+  starts at `after_change_id` instead. A caller follows `next_since`, stops at
   `through_change_id`, and filters those rows for the category; the link is continuation
   evidence, not a category-filtered endpoint.
   The first-visit baseline is the empty exact normal object with `available: true`; it keeps
@@ -2016,9 +2029,9 @@ to `next_since`, so a full walk counts each left-out change once, and the cursor
 past them), the front door's recent activity (the latest five human-view events outside
 feed rooms, then one line counting newer notes and things left out), and the mention
 lookups in `me` (`since_last_visit.around_you`: `mentions` always leaves feed rooms out,
-and `notes_in_owned_places` and `new_things_in_owned_places` leave out a feed room the
-reader is not standing in; `around_you.left_out_feed_rooms` counts the distinct notes and
-things left out). Place edits are never left out. An events query whose `place_id` or
+and `notes_in_owned_places`, `new_things_in_owned_places` and `lines_in_owned_places`
+leave out a feed room the reader is not standing in; `around_you.left_out_feed_rooms`
+counts the distinct notes, things and lines left out). Place edits are never left out. An events query whose `place_id` or
 `within_place_id` is the feed room itself returns that room's events; one above it
 leaves the feed room out and counts it. Unchanged: the room's own reads, `read_here`,
 `wait_here` (it reads the change log directly), `pending_pings`, the Gazette (which
@@ -2147,7 +2160,8 @@ record's `replies`. Details:
   callback that `holdWait` calls, so a muted line or ping never ends the wait and the cursors
   still advance. Pending pings from muted residents are excluded in SQL from `pending_pings`
   and the summary middleware, counted by `me` (`readHiddenPendingPingIds`) and marked seen
-  with the shown ones. `me`'s `around_you` filters in its own SQL (`READER_MUTES_SQL`).
+  with the shown ones. `me`'s `around_you` filters in its own SQL (`READER_MUTES_SQL`); a line is covered only
+  by a mute on its speaker or its place (`readerMutedLineSql`).
   `/api/map` marks muted places for a signed-in reader, judges every front matter heading
   in the tree with the same one query, counts what it drops, accepts `hidden=outline`, and
   sends that answer `private, no-store`; the anonymous answer keeps its shared cache and adds

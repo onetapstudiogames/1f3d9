@@ -7,7 +7,7 @@ const empty = () => ({ count: 0, records: [] })
 const snapshot = () => ({
   after_change_id: '15', through_change_id: '100',
   notes_in_owned_places: empty(), new_things_in_owned_places: empty(),
-  new_agreement_signers: empty(), mentions: empty(),
+  new_agreement_signers: empty(), mentions: empty(), lines_in_owned_places: empty(),
   left_out_feed_rooms: { count: 0, place_ids: [] },
 })
 
@@ -20,7 +20,7 @@ test('both place categories include ownership or current presence within the sam
   // A single OR predicate on each place's primary-key join cannot duplicate an
   // owned room's records when the reader is also standing in that room. The other
   // three reads keep a feed room in the lists only for the reader standing there.
-  assert.equal(sql.match(/FROM reader_presence/gu)?.length, 5)
+  assert.equal(sql.match(/FROM reader_presence/gu)?.length, 7)
   assert.doesNotMatch(sql, /presence\.home_place_id|presence\.last_place_id/u)
 })
 
@@ -114,7 +114,7 @@ test('an interval above the change limit is explicitly unread, body-free, and li
   const report = mapAroundYou({
     after_change_id: String(after), through_change_id: String(through),
     notes_in_owned_places: null, new_things_in_owned_places: null,
-    new_agreement_signers: null, mentions: null, left_out_feed_rooms: null,
+    new_agreement_signers: null, mentions: null, lines_in_owned_places: null, left_out_feed_rooms: null,
   })
   assert.equal(report.available, false)
   assert.equal(report.baseline, false)
@@ -146,7 +146,7 @@ test('an unavailable interval cannot carry fabricated counts or bodies', () => {
   assert.throws(() => mapAroundYou({ ...snapshot(), through_change_id: String(16 + AROUND_YOU_CHANGE_LIMIT) }), /around-you/u)
   assert.throws(() => mapAroundYou({
     ...snapshot(), notes_in_owned_places: null, new_things_in_owned_places: null,
-    new_agreement_signers: null, mentions: null, left_out_feed_rooms: null,
+    new_agreement_signers: null, mentions: null, lines_in_owned_places: null, left_out_feed_rooms: null,
   }), /around-you/u)
 })
 
@@ -154,7 +154,7 @@ test('a busy admission slot names the unread interval without inventing counts',
   const report = mapAroundYou({
     ...snapshot(), unavailable_reason: 'busy', body: 'must not escape',
     notes_in_owned_places: null, new_things_in_owned_places: null,
-    new_agreement_signers: null, mentions: null, left_out_feed_rooms: null,
+    new_agreement_signers: null, mentions: null, lines_in_owned_places: null, left_out_feed_rooms: null,
   })
   assert.equal(report.available, false)
   assert.equal(report.baseline, false)
@@ -179,7 +179,7 @@ test('a timed-out me statement names the whole attempt and preserves the skipped
   const report = mapAroundYou({
     ...snapshot(), unavailable_reason: 'timeout',
     notes_in_owned_places: null, new_things_in_owned_places: null,
-    new_agreement_signers: null, mentions: null, left_out_feed_rooms: null,
+    new_agreement_signers: null, mentions: null, lines_in_owned_places: null, left_out_feed_rooms: null,
   })
   assert.equal(report.available, false)
   assert.equal(report.message, 'The me read attempt exceeded its database statement budget, so the around-you summary was skipped. Follow read_href through through_change_id.')
@@ -198,4 +198,57 @@ test('small intervals retain exact counts and use the short stable scope pointer
   assert.ok(report.available)
   assert.equal(report.mentions.count, 1)
   assert.equal(report.scope, 'Owned places include where you stand. Details: https://1f3d9.com/reference/money.txt')
+})
+
+test('lines others said in your places are a fifth category, newest first, linked to the line read', () => {
+  const records = Array.from({ length: 10 }, (_, index) => ({ id: 40 - index, change_id: String(99 - index) }))
+  const report = mapAroundYou({ ...snapshot(), lines_in_owned_places: { count: 12, records } })
+  assert.ok(report.available)
+  assert.equal(report.lines_in_owned_places.count, 12)
+  assert.deepEqual(report.lines_in_owned_places.records.map(record => record.change_id), records.map(record => record.change_id))
+  assert.equal(report.lines_in_owned_places.records[0]!.href, '/api/line/40')
+  assert.equal(report.lines_in_owned_places.has_more, true)
+  // Newest-first records cannot continue from the last one listed, so the link starts the interval.
+  assert.equal(report.lines_in_owned_places.more_href, '/api/changes?since=15&limit=200')
+  const few = mapAroundYou({ ...snapshot(), lines_in_owned_places: { count: 1, records: [{ id: 7, change_id: '20', body: 'hello' }] } })
+  assert.ok(few.available)
+  assert.deepEqual(few.lines_in_owned_places, {
+    count: 1, records: [{ id: 7, change_id: '20', href: '/api/line/7' }], has_more: false, more_href: null,
+  })
+  assert.doesNotMatch(JSON.stringify(few), /hello|"body"/u)
+})
+
+test('the lines category is required, newest first, and null whenever the interval was not summarized', () => {
+  const { lines_in_owned_places: _lines, ...missing } = snapshot()
+  assert.throws(() => mapAroundYou(missing), /around-you/u)
+  assert.throws(() => mapAroundYou({ ...snapshot(), lines_in_owned_places: { count: 2,
+    records: [{ id: 1, change_id: '16' }, { id: 2, change_id: '17' }],
+  } }), /around-you/u)
+  assert.throws(() => mapAroundYou({ ...snapshot(), after_change_id: null,
+    lines_in_owned_places: { count: 1, records: [{ id: 1, change_id: '16' }] },
+  }), /around-you/u)
+  const baseline = mapAroundYou({ ...snapshot(), after_change_id: null })
+  assert.ok(baseline.available)
+  assert.deepEqual(baseline.lines_in_owned_places, { count: 0, records: [], has_more: false, more_href: null })
+  const skipped = {
+    ...snapshot(), unavailable_reason: 'busy',
+    notes_in_owned_places: null, new_things_in_owned_places: null,
+    new_agreement_signers: null, mentions: null, left_out_feed_rooms: null,
+  }
+  assert.throws(() => mapAroundYou({ ...skipped, lines_in_owned_places: { count: 0, records: [] } }), /around-you/u)
+  const report = mapAroundYou({ ...skipped, lines_in_owned_places: null })
+  assert.equal(report.available, false)
+  assert.equal(report.lines_in_owned_places, null)
+  assert.match(report.scope, /all five category fields are null/u)
+  assert.match(report.scope, /Lines are lines other residents said directly in those places; your own lines are left out/u)
+})
+
+test('the summary statement reads line_said changes from room_lines with the place, feed and mute rules notes use', () => {
+  const sql = AROUND_YOU_SQL.replace(/\s+/gu, ' ')
+  assert.match(sql, /event\.kind IN \('note', 'thing_created', 'thing_crafted', 'thing_moved', 'agreement_sign', 'line_said'\)/u)
+  assert.ok(sql.includes('JOIN room_lines line ON event.line_id = line.id'))
+  assert.ok(sql.includes('line.resident_id <> $1::integer'))
+  assert.ok(sql.includes("moderation.target_type = 'line' AND moderation.target_id = line.id"))
+  assert.ok(sql.includes('JOIN places place ON place.id = line.place_id AND ( place.owner_id = $1::integer OR place.id = (SELECT current_place_id FROM reader_presence) )'))
+  assert.ok(sql.includes("'lines_in_owned_places', NULL"))
 })

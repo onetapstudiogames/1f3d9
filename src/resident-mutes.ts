@@ -369,3 +369,15 @@ export function readerMutedThingSql(thing: string): string {
           OR (choice.target_type = 'kind' AND choice.target_id = coalesce(${thing}.as_kind_id, ${thing}.kind_id))))
         OR ${thing}.place_id IN (SELECT id FROM reader_muted_places)))`
 }
+
+/**
+ * SQL: true when the reader's mutes hide this line (alias with author_id, place_id).
+ * Lines have no line-level mute or allow, so only a mute on the speaker or on a place
+ * covers one, the same rule the transcript reads apply.
+ */
+export function readerMutedLineSql(line: string): string {
+  return `(${line}.author_id NOT IN (${FOUNDER_IDS_SQL}, $1::integer)
+      AND (EXISTS (SELECT 1 FROM reader_choices choice WHERE choice.choice = 'mute'
+          AND choice.target_type = 'resident' AND choice.target_id = ${line}.author_id)
+        OR ${line}.place_id IN (SELECT id FROM reader_muted_places)))`
+}

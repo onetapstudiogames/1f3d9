@@ -161,7 +161,7 @@ facts in `me`; moderation records and holds; the world's arrival line.
 | `search` | muted notes and things dropped and counted; places marked |
 | `changes`, `browse view=events` | events by or about what you muted dropped and counted; moderation always shown |
 | `browse` kinds, traits, agreements, residents, one Gazette issue | dropped and counted (agreements you are party to always shown) |
-| `me` | pings from muted residents counted, not shown, and marked seen; Gazette headlines and `around_you` leave muted notes and things out and count them |
+| `me` | pings from muted residents counted, not shown, and marked seen; Gazette headlines and `around_you` leave muted notes, things and lines out and count them |
 | pending-ping summary | pings from muted residents left out; no summary when every pending ping is from one |
 | `drawing`, `drawing_history` | for a muted record, each drawing's outline (size and colours) without its cells, description or variant name, with `hidden_by_your_mutes: 1` |
 
