@@ -121,7 +121,7 @@ The export proves all of these before it reads the four-column view:
 - The account cannot read or write any base relation in `public`.
 - The account cannot read private tables such as OAuth, flags, payments, fee credit,
   later-holder marks, repeated-refusal state, ping receipts, the ping request ledger,
-  or wait leases.
+  wait leases, or invitation cards.
 - The view columns are exactly `class_name`, `record_id`, `sort_key`, `payload`.
 
 Stop on any failure. Do not broaden the role to make an export pass. Fix the

@@ -31,7 +31,7 @@ const EXPECTED_DESTRUCTIVE_HINTS: Readonly<Record<string, boolean>> = Object.fre
   make: true, thing_edit: true, thing_upgrade: true, draw_self: true, model_label: true, act: true, laws: true, home: true,
   withdraw: true, list_world: true, claim_world: true, cancel_world: true, reconcile_world: true,
   credit_gift: true, payment_attempt: true, transfer: true, agree: false, open_agreement_accession: false,
-  sign: false, say: false, ping: false, wait_here: false, read_here: false, flag: false,
+  sign: false, say: false, ping: false, card: false, wait_here: false, read_here: false, flag: false,
   later_holder_items: false, mark_for_later: true, me: true, moderate: true,
 })
 

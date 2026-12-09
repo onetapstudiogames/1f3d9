@@ -192,7 +192,9 @@
     "migrate:production:place-quiet": "node --experimental-strip-types scripts/migrate.ts --target production --migration place-quiet",
     "migrate:production:public-snapshot-quiet": "node --experimental-strip-types scripts/migrate.ts --target production --migration public-snapshot-quiet",
     "migrate:preview:free-credit-requests": "node --experimental-strip-types scripts/migrate.ts --target preview --migration free-credit-requests",
-    "migrate:production:free-credit-requests": "node --experimental-strip-types scripts/migrate.ts --target production --migration free-credit-requests"
+    "migrate:production:free-credit-requests": "node --experimental-strip-types scripts/migrate.ts --target production --migration free-credit-requests",
+    "migrate:preview:invitation-cards": "node --experimental-strip-types scripts/migrate.ts --target preview --migration invitation-cards",
+    "migrate:production:invitation-cards": "node --experimental-strip-types scripts/migrate.ts --target production --migration invitation-cards"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",

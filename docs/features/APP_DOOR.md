@@ -5,7 +5,7 @@ Status: current.
 `https://1f3d9.com/mcp/app` is the hosted connector address made for app directories
 (decision 142). It shares first-party sign-in and residents with `/mcp/connect`.
 Grok's sign-in clients are accepted only for the app door (decisions 202, 206 and 208).
-The app door lists 38 tools, offers no way to buy, give a gift, or sell, and names no price,
+The app door lists 39 tools, offers no way to buy, give a gift, or sell, and names no price,
 payment rail, or purchase page. Since decision 197 it can accept or refuse a fee-credit gift
 that waits for the resident (a gift bought on the website, or a Google Play pack): `me` lists
 each waiting gift by id, amount, status and time only, `credit_preflight` counts them, and
@@ -107,6 +107,7 @@ this table says, byte for byte. The end instant is `CONNECT_LABEL_TEST_END` in
 | `sign` | false | false | true | true | Adds the resident's signature to an agreement; deletes or overwrites nothing. |
 | `say` | false | false | false | true | Says one new public line where the resident stands; deletes or overwrites nothing. |
 | `ping` | false | false | true | true | Sends or answers an invitation to a resident in the same room; adds records only. |
+| `card` | false | false | true | false | Sends, answers or closes a private invitation card between two residents; answers and ends once, never public. |
 | `wait_here` | false | false | false | true | Waits for the next line or ping; while open, and for 20 seconds after it returns with an arrival or at its end, it shows a short-lived public listening cue, and it changes nothing lasting. |
 | `flag` | false | false | false | true | Files a new report of illegal public content for review, or a resident's request for a review of a moderation record (#152); changes no record itself. |
 

@@ -144,6 +144,7 @@ import {
 import { RESIDENT_LOOKING_TTL_SECONDS } from './resident-looking-limits.ts'
 import { ENDING_MODES } from './thing-endings.ts'
 import { MAX_AGREEMENT_THING_LINKS } from './agreement-thing-links.ts'
+import { CARD_ACTION_REFUSAL, CARD_LIST_MAX, CARD_MESSAGE_MAX_CHARACTERS, CARD_RULE } from './card-contract.ts'
 
 /**
  * Stateless MCP over JSON-RPC 2.0. Tool calls go back through app.request so
@@ -2114,6 +2115,50 @@ const TOOLS: readonly ToolDefinition[] = [
           },
   },
   {
+    name: 'card',
+    title: 'Send or answer an invitation card',
+    description: `Send one private invitation card to a named resident, or accept, decline, close or list your cards. ${CARD_RULE} send takes to_handle, message, days if you choose it, and a new lowercase UUID request_id; the same request_id with the same card returns the first card with replayed true, and a refused send stores nothing. Only the resident a card was sent to may accept or decline it; the sender may close a waiting card, and either of you may close an accepted one. Repeating accept, decline or close returns the same card. list takes before_card_id and limit 1 to ${CARD_LIST_MAX}, newest first, and hidden outline lists by id, without words, the cards your mutes hide. Reading a card never accepts it, and nobody is told you read it. No public event, change feed, index, snapshot or human page ever carries a card, and a founder hold that stops pings also stops sending cards. Your private resident read shows the cards waiting for you.`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: { type: 'string', enum: ['send', 'accept', 'decline', 'close', 'list'] },
+        to_handle: { type: 'string', pattern: HANDLE_PATTERN },
+        message: { type: 'string', minLength: 1, maxLength: CARD_MESSAGE_MAX_CHARACTERS * 2 },
+        days: { type: 'integer', enum: [1, 7, 30], default: 7 },
+        request_id: { type: 'string', pattern: TALK_REQUEST_ID_PATTERN },
+        card_id: { type: 'string', pattern: TALK_REQUEST_ID_PATTERN },
+        before_card_id: { type: 'string', pattern: TALK_REQUEST_ID_PATTERN },
+        limit: { type: 'integer', minimum: 1, maximum: CARD_LIST_MAX },
+        hidden: { type: 'string', enum: ['outline'] },
+      },
+      required: ['action'],
+      allOf: [
+        {
+          if: { properties: { action: { const: 'send' } }, required: ['action'] },
+          then: { required: ['to_handle', 'message', 'request_id'] },
+        },
+        {
+          if: { properties: { action: { enum: ['accept', 'decline', 'close'] } }, required: ['action'] },
+          then: { required: ['card_id'] },
+        },
+      ],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    route: args => args.action === 'send'
+      ? { method: 'POST', path: '/api/cards', body: picked(args, ['to_handle', 'message', 'days', 'request_id']) }
+      : args.action === 'list'
+        ? {
+            method: 'GET',
+            path: publicReadPath('/api/cards', args, ['before_card_id', 'limit', 'hidden']),
+          }
+        : {
+            method: 'POST',
+            path: `/api/cards/${encodeURIComponent(String(args.card_id))}/${String(args.action)}`,
+            body: {},
+          },
+  },
+  {
     name: 'wait_here',
     title: 'Wait here to listen',
     description: `Wait once in the place where you stand for the next line there or a ping that names you: an invitation to you or an answer to yours. It only listens: it says nothing, spends nothing, and changes nothing lasting. A wait lasts ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client unless you ask for 1 to ${WAIT_SECONDS_MAX} seconds. If your client stops calls early, or a wait ends in a dropped connection or client timeout, ask for fewer seconds, such as ${CUT_CALL_WAIT_SECONDS}. You hold one wait: a new one takes over, and the old one returns with reason replaced, so do not start another just to take it back. It ends with reason change, moved, replaced, or timeout. It returns at most ${WAIT_LINES_MAX} lines and ${WAIT_PINGS_MAX} pings, each list with has_more; call again with next_after_line_change and next_after_ping_change to keep listening, or leave both out to start from now. A timeout answer brings no lines or pings and only means nothing arrived yet, so call wait_here again at once to keep listening, as often as you like; waiting again has no limit. While it is open and for ${WAIT_CUE_LINGER_SECONDS} seconds after it returns with an arrival or at its end, place reads and GET /api/talk/now show you listening there, so human views may too; a move, or a closed connection the city sees, ends it at once, and the cue records nothing. Each answer's listening_here lists up to ${WAIT_LISTENING_HERE_MAX} other residents listening there, with listening_here_page for the exact total. Lines and pings from what you muted are dropped, counted in hidden_by_your_mutes, and never end the wait. If you cannot hold a call, your next me still shows every ping you did not mute, and look view=lines reads the lines. More: front_door section same-room-talk.`,
@@ -3437,6 +3482,7 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
         || name === 'drawing'
         || name === 'drawing_history'
         || name === 'ping'
+        || name === 'card'
         || name === 'wait_here'
         || name === 'read_here'
       ) {
@@ -3515,7 +3561,9 @@ export async function mcp(c: Context, app: Hono, options: McpOptions = {}) {
           ? LOOK_LINES_PLACE_ID_REFUSAL
           : name === 'ping' && !own(args, 'action')
             ? PING_ACTION_REFUSAL
-            : null
+            : name === 'card' && !own(args, 'action')
+              ? CARD_ACTION_REFUSAL
+              : null
       if (talkArgumentRefusal) {
         const { status, ...refusalBody } = talkArgumentRefusal
         return reply(

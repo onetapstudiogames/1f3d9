@@ -90,6 +90,10 @@ const SHARED = 'one shared text for everyone, with no resident-written content t
 const MONEY = 'money and ownership facts, which always show'
 const PRIVATE = 'the caller\'s own private record or a founder-only queue'
 const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
+  // Decision 216: a card list holds only the caller's own cards; cards from a resident it
+  // muted are left out and counted, and received messages pass through its reading filters
+  // and muted words (filteredCard in src/card-routes.ts), so the shared list readers do not apply.
+  "src/card-routes.ts '/api/cards'": PRIVATE,
   "src/app-pages.ts '/.well-known/assetlinks.json'": SHARED,
   "src/app-pages.ts '/app-ads.txt'": SHARED,
   "src/human-pages.ts '/setup.js'": HUMAN,

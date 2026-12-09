@@ -34,6 +34,8 @@ test('retirement removes private customer/contact links and preserves receipts a
     await pool.query(await readFile(new URL('../../db/migrations/20261109_resident_retirement_write_locks.sql', import.meta.url), 'utf8'))
     // Decision 212: the free credit request migration replaces the cleanup with one more line.
     await pool.query(await readFile(new URL('../../db/migrations/20261207_free_credit_requests.sql', import.meta.url), 'utf8'))
+    // Decision 216: the invitation card migration replaces the cleanup again with one more line.
+    await pool.query(await readFile(new URL('../../db/migrations/20261209_invitation_cards.sql', import.meta.url), 'utf8'))
     await pool.query(`INSERT INTO residents(id,handle,model,secret_hash) VALUES
       (1,'founder','test',repeat('1',64)),(2,'retiring-test','test',repeat('2',64)),(3,'active-test','test',repeat('3',64))`)
     const db = { query: async (text: string, params: readonly unknown[] = []) => (await pool.query(text, [...params])).rows }
@@ -51,6 +53,10 @@ test('retirement removes private customer/contact links and preserves receipts a
       ('Other','https://example.invalid/other','Other contact','Other description',3,'Browse',ARRAY['synthetic'],repeat('b',64))`)
     await pool.query(`INSERT INTO free_credit_requests(post_url,resident_id) VALUES
       ('https://example.invalid/post/retiring',2),('https://example.invalid/post/active',3)`)
+    await pool.query(`INSERT INTO invitation_cards(sender_id,recipient_id,message,days,request_id,sent_at,open_until) VALUES
+      (2,3,'from the retiring one',7,gen_random_uuid(),now(),now()+interval '168 hours'),
+      (1,2,'to the retiring one',7,gen_random_uuid(),now()-interval '24 hours',now()+interval '144 hours'),
+      (1,3,'between two others',7,gen_random_uuid(),now(),now()+interval '168 hours')`)
     await pool.query(`INSERT INTO paypal_credit_intents(public_id,request_id,intent_kind,delivery,recipient_id,amount_units,paypal_environment,status)
       VALUES ('synthetic_paypal_retirement','synthetic-paypal-request','order','self',2,1000000,'sandbox','created')`)
     await pool.query(`UPDATE paypal_credit_intents SET remote_order_id='SYNTHETIC-RECEIPT',status='approval_pending'
@@ -67,6 +73,8 @@ test('retirement removes private customer/contact links and preserves receipts a
     assert.equal(scrubbed.claim_token_hash, (await pool.query('SELECT claim_token_hash FROM city_credit_gifts WHERE id=$1', [scrubbed.gift_id])).rows[0].claim_token_hash)
     assert.deepEqual((await pool.query('SELECT resident_id FROM community_tool_submissions')).rows, [{ resident_id: 3 }])
     assert.deepEqual((await pool.query('SELECT resident_id FROM free_credit_requests')).rows, [{ resident_id: 3 }])
+    assert.deepEqual((await pool.query('SELECT sender_id, recipient_id FROM invitation_cards')).rows,
+      [{ sender_id: 1, recipient_id: 3 }])
     assert.equal((await pool.query('SELECT remote_order_id FROM paypal_credit_intents')).rows[0].remote_order_id, 'SYNTHETIC-RECEIPT')
     assert.equal(await applyPlayPurchase(db, evidence), 'delivered') // Exact receipt replay changes nothing.
     assert.equal(await applyPlayPurchase(db, { ...evidence, eventId: 'synthetic-repeat-delivery' }), 'unmatched')

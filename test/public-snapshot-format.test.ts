@@ -124,6 +124,13 @@ test('the registry explicitly classifies exported, private, derived, and absent 
     database_sources: ['free_credit_requests'],
   })
   assert.ok(classes.get('infrastructure_limits')?.database_sources.includes('free_credit_request_limits'))
+  // Decision 216: invitation cards are private to their two residents.
+  assert.deepEqual(classes.get('private_invitation_cards'), {
+    class_name: 'private_invitation_cards',
+    disposition: 'not_public',
+    reason: 'a card and its message are private to its sender and recipient, and humans never see one (decision #216)',
+    database_sources: ['invitation_cards'],
+  })
   assert.equal(classes.get('corrections')?.disposition, 'never_existed')
 })
 

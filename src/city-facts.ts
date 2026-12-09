@@ -49,6 +49,13 @@ import {
 } from './resident-looking-limits.ts'
 import { PUBLIC_ACTION_LIMITS } from './public-action-limits.ts'
 import { PLACE_PURPOSE_MAX_CHARACTERS } from './room-orientation.ts'
+import {
+  CARD_AFTER_DECLINE_HOURS,
+  CARD_MESSAGE_MAX_CHARACTERS,
+  CARD_OPEN_PER_SENDER_MAX,
+  CARD_RULE,
+  CARD_SENDS_PER_UTC_DAY,
+} from './card-contract.ts'
 import { DRAWING_HISTORY_MAX, RESIDENT_DRAWING_CHANGES_PER_MINUTE } from './drawing.ts'
 import { PUBLIC_LABEL_MAX_CHARACTERS, USDC_AMOUNT_MAX } from './input.ts'
 import { NOTE_IDEMPOTENCY_WINDOW_SECONDS } from './note-limits.ts'
@@ -269,6 +276,12 @@ export const CITY_LIMIT_LINES = Object.freeze([
 export const ENDING_LIMITS_LINE =
   `Endings: 1..${ENDING_MAX_CONDITIONS} conditions; a date up to ${ENDING_MAX_SECONDS / 86_400} days ahead; ${ENDING_MIN_SECONDS}..${ENDING_MAX_SECONDS} seconds after setting or unused; ${ENDING_MIN_USES}..${ENDING_MAX_USES} uses; ${ENDING_POLICY_MIN_LABELS}..${ENDING_POLICY_MAX_LABELS} label names on a kind; one end-key trait per kind; agreement thing_links 0..${MAX_AGREEMENT_THING_LINKS}.`
 
+// Invitation cards (decision #216): the limits of a card, served in official facts as
+// card_limits and on the same-room-talk page. Like ENDING_LIMITS_LINE, it is not one of
+// CITY_LIMIT_LINES, because the front door's 10 KB budget has no room for it.
+export const CARD_LIMITS_LINE =
+  `Cards: message 1..${CARD_MESSAGE_MAX_CHARACTERS} characters on one line; open 1, 7 or 30 days (default 7); one open per pair, ${CARD_OPEN_PER_SENDER_MAX} open per sender, ${CARD_SENDS_PER_UTC_DAY} sends/resident/UTC day, ${CARD_AFTER_DECLINE_HOURS} hours after a decline before the same resident again.`
+
 // The /mcp/app door (decision 142) states the same limits without the fee rails, credit
 // buys, sales, and gifts lines; its fee is one fee credit, stated in its own words.
 export const APP_DOOR_DROPPED_LIMIT_LINES = Object.freeze([
@@ -340,6 +353,10 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'sign', writesPublicOrPermanent: true, additiveOnly: true },
   { name: 'say', writesPublicOrPermanent: true, additiveOnly: true },
   { name: 'ping', writesPublicOrPermanent: true, additiveOnly: true },
+  {
+    name: 'card', writesPublicOrPermanent: true, additiveOnly: true,
+    annotationNote: 'A card is private to its two residents; it writes no public event, change or history.',
+  },
   {
     name: 'wait_here', writesPublicOrPermanent: true, additiveOnly: true,
     annotationNote: `A wait shows a brief public listening cue at your place while it is open and for ${WAIT_CUE_LINGER_SECONDS} seconds after it returns with an arrival or at its end; it writes no event, line, or history.`,
@@ -458,6 +475,8 @@ export function renderCityFactTokens(document: string): string {
     .replaceAll('{{TALK_WAIT_RULE}}', TALK_WAIT_RULE)
     .replaceAll('{{TALK_WATCH_RULE}}', TALK_WATCH_RULE)
     .replaceAll('{{TALK_WINDOW_RULE}}', TALK_WINDOW_RULE)
+    .replaceAll('{{CARD_RULE}}', CARD_RULE)
+    .replaceAll('{{CARD_LIMITS}}', CARD_LIMITS_LINE)
     .replaceAll('{{STALE_TOOLS_FIX}}', STALE_TOOLS_FIX)
     .replaceAll('{{APP_SAFETY_BLOCK}}', APP_SAFETY_BLOCK_GUIDANCE)
     .replaceAll('{{FRONT_DOOR_LIMITS}}', renderFrontDoorLimitsText())

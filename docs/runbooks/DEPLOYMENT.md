@@ -1713,6 +1713,52 @@ SELECT (SELECT count(*) FROM free_credit_requests) AS requests, (SELECT count(*)
 Merge only after the record is written, never chained with the migration. Rollback is
 merging the previous application; never drop the tables.
 
+### Invitation cards prerequisite
+
+Invitation cards (decision 216) need `db/migrations/20261209_invitation_cards.sql`
+before the change merges: the new code reads and writes `invitation_cards`, and the old
+code never reads it. Run it only after the free credit requests migration is on the same
+target, because both replace `scrub_resident_private_payment_data(integer)` and this one
+starts from that body. The migration creates the table, its one-open-pair unique index and
+two list indexes, the write-once trigger and three retirement write guards (sender on a
+send, recipient on an accept, the resident who declines or closes), and replaces the
+cleanup function with its 2026-12-07 body plus one line that deletes every card a retiring
+resident sent or received. It changes no existing row and holds its locks under a
+two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: the table does not exist, and the cleanup function already deletes
+   `free_credit_requests` but not cards.
+3. `npm run migrate:preview:invitation-cards` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-invitation-cards-<yyyymmdd>`:
+   `npm run migrate:production:invitation-cards`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, both `scrub_covers_*` values must be true, the four
+   triggers must be listed, and the count must be 0.
+
+```sql
+SELECT column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name = 'invitation_cards' ORDER BY ordinal_position;
+SELECT conname, convalidated FROM pg_constraint WHERE conrelid = 'invitation_cards'::regclass ORDER BY 1;
+SELECT indexname FROM pg_indexes WHERE tablename = 'invitation_cards' ORDER BY 1;
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'invitation_cards'::regclass AND NOT tgisinternal ORDER BY 1;
+SELECT position('DELETE FROM free_credit_requests WHERE resident_id=target_id'
+    IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_free_credit,
+  position('DELETE FROM invitation_cards WHERE sender_id=target_id OR recipient_id=target_id'
+    IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_cards;
+SELECT count(*) AS cards FROM invitation_cards;
+```
+
+Record it in `city-ops/fixes/<date>-invitation-cards-migrate-record.md`. Merge only after
+the record is written, never chained with the migration. Rollback is merging the
+previous application; never drop the table.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

@@ -44,6 +44,7 @@ const CHECKS_THE_HOLD: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/note' src/society.ts": 'handler and src/note-action.ts',
   "POST '/api/line' src/room-talk-routes.ts": 'src/room-line-store.ts',
   "POST '/api/ping' src/room-talk-routes.ts": 'src/room-ping-store.ts',
+  "POST '/api/cards' src/card-routes.ts": 'src/card-store.ts',
   "POST '/api/agreement' src/society.ts": 'src/agreement-action.ts',
   "POST '/api/agreement/:id/open-accession' src/society.ts": 'src/agreement-action.ts',
   "POST '/api/agreement/:id/sign' src/society.ts": 'src/agreement-action.ts',
@@ -114,6 +115,7 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/city-credit/gifts/:giftId/redirect' src/prepaid-credit-routes.ts": 'a hold never touches fee credit',
   "POST '/api/ping/:id/answer' src/room-talk-routes.ts": 'answering a ping is one fixed word, never new text',
   "POST '/api/ping/:id/dismiss' src/room-talk-routes.ts": 'dismissing your own receipt',
+  'POST `/api/cards/:id/${action}` src/card-routes.ts': 'accepting, declining or closing a card adds no new words (#216)',
   "POST '/api/wait-here' src/room-talk-routes.ts": 'waits always work',
   "POST '/api/founder/showing-room/contests' src/showing-room-routes.ts": 'founder only; manages the private showing room queue',
   "PATCH '/api/founder/showing-room/contests/:id' src/showing-room-routes.ts": 'founder only; edits the private showing room queue',
@@ -144,8 +146,9 @@ test('every write route checks the hold or is always allowed with a reason', () 
   const stale = [...listed].filter(key => !routes.some(route => route.key === key))
   assert.deepEqual(stale, [], 'a listed write route no longer exists')
   // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model;
-  // #212 adds the Free Credits! request and its founder handle route.
-  assert.equal(routes.length, 89, 'the city has 89 write route registrations; a new one needs a list entry')
+  // #212 adds the Free Credits! request and its founder handle route; #216 adds sending a card
+  // and the one registration that accepts, declines or closes one.
+  assert.equal(routes.length, 91, 'the city has 91 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

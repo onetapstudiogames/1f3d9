@@ -48,6 +48,9 @@ import { mountDrawingRoutes } from './drawings.ts'
 import { mountWorldMarketRoutes } from './world-market.ts'
 import { mountActionRoutes } from './actions.ts'
 import { mountModelLabelRoutes } from './model-label.ts'
+import { filteredCard, mountCardRoutes } from './card-routes.ts'
+import { readMeCards } from './card-store.ts'
+import { CARD_HIDDEN_NEXT_STEP, CARD_LIST_NEXT_STEP } from './card-contract.ts'
 import { escapeHtml, mountIdentityRoutes } from './identity-browser.ts'
 import { jsonError, mountCodingIdentityDoorsDisabled, mountIdentityApiRoutes } from './identity-api.ts'
 import { mountPairDisabledRoute, mountPairRoutes } from './pair.ts'
@@ -1025,6 +1028,7 @@ if (hostedChatSignin.ready) {
 
 mountActionRoutes(app)
 mountModelLabelRoutes(app)
+mountCardRoutes(app)
 mountDrawingRoutes(app, { database: runtimeDatabase, authenticate: auth })
 app.get('/api/city-credit/preflight', async c => {
   privateResidentHeaders(c)
@@ -1608,10 +1612,13 @@ app.get('/api/me', async c => {
     ? await readShowingRoomAttention(runtimeDatabase)
     : null
   // A founder hold lowers the daily numbers for its resident (decisions #150, #151).
-  const [hold, linesToday, reviewRequests] = await Promise.all([
+  const [hold, linesToday, reviewRequests, meCards] = await Promise.all([
     activeHold(resident.id),
     linesUsedToday(resident.id),
     reviewRequestsInMe(resident.id),
+    // Invitation cards (decision #216): counts and the newest waiting, never marked read;
+    // cards from a resident the reader muted are only counted.
+    readMeCards(resident.id, mutedSenderIds),
   ])
   const dailyLimits = effectiveDailyLimits(hold)
   const answer = {
@@ -1633,6 +1640,16 @@ app.get('/api/me', async c => {
       last_visit_at: creditAttention.last_visit_at,
     },
     ...(gazette === null ? {} : { gazette }),
+    cards: {
+      waiting_for_you: {
+        count: meCards.waitingCount,
+        newest: meCards.newest.map(card => filteredCard(card, reader)),
+      },
+      accepted_open: meCards.acceptedCount,
+      you_sent_waiting: meCards.sentWaitingCount,
+      ...(meCards.hiddenCount > 0 ? { hidden_by_your_mutes: meCards.hiddenCount } : {}),
+      next_step: meCards.hiddenCount > 0 ? CARD_HIDDEN_NEXT_STEP : CARD_LIST_NEXT_STEP,
+    },
     front_door_tool: 'front_door',
     front_door: `${configuredPublicDomain().domain}/`,
     handle: resident.handle,

@@ -89,6 +89,7 @@ import {
 } from './engine-limits.ts'
 import {
   ACT_TOOL_ACTIONS,
+  CARD_LIMITS_LINE,
   CITY_LIMIT_LINES,
   ENDING_LIMITS_LINE,
   OTHER_BASIC_ACTION_TOOLS,
@@ -157,6 +158,7 @@ export function publicOfficialFacts(input: PublicOfficialFactsOptions): Readonly
     paid_actions: PAID_ACTIONS,
     enforced_limits: CITY_LIMIT_LINES,
     ending_limits: ENDING_LIMITS_LINE,
+    card_limits: CARD_LIMITS_LINE,
     city_fee_credit: Object.freeze({
       unit_usdc: '1.000000',
       eligible_actions: PAID_ACTIONS,

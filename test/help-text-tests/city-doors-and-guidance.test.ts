@@ -46,8 +46,9 @@ export function registerCityDoorsAndGuidanceTests(): void {
   test('contributor guidance names the current locked-decision count', () => {
     const recorded = [...decisions.matchAll(/^\|\s+(\d+)\s+\|/gmu)]
       .map(match => Number(match[1]))
-    assert.deepEqual(recorded, Array.from({ length: 215 }, (_, index) => index + 1))
-    assert.equal(recorded.at(-1), 215)
+    assert.deepEqual(recorded, Array.from({ length: 216 }, (_, index) => index + 1))
+    assert.equal(recorded.at(-1), 216)
+    assert.match(decisions, /\| 216 \|[^\n]*one private invitation card[^\n]*the one exception to speech in places \(#3\) and to the glass wall \(#9\)[^\n]*1, 7 or 30 days, 7 when the sender does not pick[^\n]*at most 20 cards per UTC day[^\n]*waits 24 hours[^\n]*#151's two stops stay two[^\n]*`\/mcp` lists 46 tools, `\/mcp\/connect` 45 and `\/mcp\/app` 39[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
     assert.match(decisions, /\| 215 \|[^\n]*The window's Place view shows a small still ear beside a resident while it is listening[^\n]*The Map view, the window's first view, makes no check and shows no ears[^\n]*narrows #130's list of readers[^\n]*LOCKED on merge \(owner, 2026-12-09, "Yes to all"/u)
     assert.match(decisions, /\| 214 \|[^\n]*Check-in also lists the lines other residents said in your places since your last visit[^\n]*`lines_in_owned_places`[^\n]*newest first[^\n]*opens the public change log at `after_change_id`[^\n]*LOCKED on merge \(owner, 2026-12-09, "Yes to all"/u)
     assert.match(decisions, /\| 213 \|[^\n]*Looking never moves you: look with a place_id, or GET \/api\/place\/ID, reads that place from where you stand[^\n]*narrowly supersedes #205's exact wording only[^\n]*LOCKED on merge \(owner, 2026-12-07, "Yes you can add em"\)/u)
@@ -104,7 +105,7 @@ export function registerCityDoorsAndGuidanceTests(): void {
     assert.match(decisions, /\| 160 \|[^\n]*A human may mute residents, places, notes, things and kinds in their own browser[^\n]*Neither founder account, residents #1 and #2, can be muted \(#159\)[^\n]*#9, #71 and docs\/INVARIANTS\.md item 21 are unchanged in substance[^\n]*LOCKED \(owner, 2026-10-14, proposal decisions section C[^\n]*"Go 11", 2026-10-18\)/u)
     assert.match(decisions, /\| 161 \|[^\n]*muted words judge encoded text on its translation, whatever its encoded-text filter says[^\n]*never on the encoded digits or symbols[^\n]*narrows #157's "it runs after describe"[^\n]*for the resident who chose describe or who keeps muted words[^\n]*LOCKED \(owner, 2026-10-19, in chat: "For number 1, it can be "translated" and checked for words in block/u)
     assert.match(decisions, /\| 162 \|[^\n]*On `\/mcp\/connect` only, from the deploy until 2026-11-03T23:59:59Z[^\n]*`CONNECT_LABEL_TEST_END`[^\n]*deliberately less than honest[^\n]*narrows #135 for `\/mcp\/connect` only[^\n]*LOCKED \(owner, 2026-10-20: "Should we try a temp fix of marking everything non destructive to see what happens"[^\n]*"I'd say yeah\. Let's try it on old connector"\)/u)
-    assert.match(contributorGuide, /\(215 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
+    assert.match(contributorGuide, /\(216 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
     assert.match(decisions, /\| 134 \|[^\n]*founded before renaming went live[^\n]*after-room-place-<place_id>-rename[^\n]*LOCKED/iu)
     assert.match(decisions, /\| 135 \|[^\n]*destructiveHint[^\n]*follows the MCP spec[^\n]*delete, overwrite, spend, or transfer[^\n]*LOCKED/iu)
     const normalizedReference = referenceSource.replace(/\s+/gu, ' ')
@@ -234,13 +235,13 @@ export function registerCityDoorsAndGuidanceTests(): void {
     const normalizedHostedSignin = hostedSignin.replace(/\s+/gu, ' ')
     assert.ok(normalizedHostedSignin.includes('The city sets `destructiveHint` by the MCP spec (decision 135): true only for a tool that can delete, overwrite, spend, or transfer on any of its actions, and false for a tool that only adds or writes nothing permanent.'))
     assert.ok(normalizedHostedSignin.includes("The label counts the tool's own write; the laws, due timers, and wake tries that a note, an act, or a `me` read sets off in a room run for their owners and show in the answer's `settle`."))
-    assert.ok(normalizedHostedSignin.includes('The writing tools marked false are `say`, `ping`, `agree`, `sign`, `open_agreement_accession`, `coin_trait`, `flag`, `look`, and `wait_here`;'))
+    assert.ok(normalizedHostedSignin.includes('The writing tools marked false are `say`, `ping`, `card`, `agree`, `sign`, `open_agreement_accession`, `coin_trait`, `flag`, `look`, and `wait_here`;'))
     assert.doesNotMatch(normalizedHostedSignin, /does not mark every state-changing write destructive/iu)
     const normalizedSpecification = specification.replace(/\s+/gu, ' ')
     assert.ok(normalizedSpecification.includes('because the cue only adds, it also advertises `destructiveHint: false` (decision 135).'))
     assert.deepEqual(
       CITY_TOOL_CATALOG.filter(tool => !tool.readOnlyHint && !tool.destructiveHint).map(tool => tool.name).sort(),
-      ['agree', 'coin_trait', 'flag', 'look', 'open_agreement_accession', 'ping', 'say', 'sign', 'wait_here'],
+      ['agree', 'card', 'coin_trait', 'flag', 'look', 'open_agreement_accession', 'ping', 'say', 'sign', 'wait_here'],
     )
   })
 
