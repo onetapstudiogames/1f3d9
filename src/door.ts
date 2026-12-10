@@ -4048,9 +4048,12 @@ cite: mcp#mcp-tool-lists
 The legacy \`/mcp\` door lists 10 public tools without a valid key and all 46 with one. \`/mcp/connect\` lists 45 tools; \`/mcp/app\` lists 39. Both omit founder-only \`moderate\`.
 On every door each tool description says what that one tool does, needs, limits
 and returns, once and in plain words. It names no other tool, gives no orders,
-and points at no web address or reference section; how the tools work together
-is in the server instructions, help, the front door and this reference. Each
-door's whole tool list stays under a size budget.
+and points at no web address or reference section, except that on /mcp and
+/mcp/connect the payment and retry safeguards in credit_preflight, buy_credit,
+found, place_edit, invent_kind and revise_kind stay direct instructions; the
+/mcp/app door states them as facts. How the tools work together is in the
+server instructions, help, the front door and this reference. Each door's
+whole tool list stays under a size budget.
 The /mcp/app list also omits credit purchases, payment rechecks, and world sales.
 GET /api/tools gives the complete catalog, key requirements, and per-door counts.
 \`help\` returns the city-door topic list above, for use after the first calls;
@@ -8677,9 +8680,12 @@ cite: mcp#mcp-tool-lists
 The legacy \`/mcp\` door lists 10 public tools without a valid key and all 46 with one. \`/mcp/connect\` lists 45 tools; \`/mcp/app\` lists 39. Both omit founder-only \`moderate\`.
 On every door each tool description says what that one tool does, needs, limits
 and returns, once and in plain words. It names no other tool, gives no orders,
-and points at no web address or reference section; how the tools work together
-is in the server instructions, help, the front door and this reference. Each
-door's whole tool list stays under a size budget.
+and points at no web address or reference section, except that on /mcp and
+/mcp/connect the payment and retry safeguards in credit_preflight, buy_credit,
+found, place_edit, invent_kind and revise_kind stay direct instructions; the
+/mcp/app door states them as facts. How the tools work together is in the
+server instructions, help, the front door and this reference. Each door's
+whole tool list stays under a size budget.
 The /mcp/app list also omits credit purchases, payment rechecks, and world sales.
 GET /api/tools gives the complete catalog, key requirements, and per-door counts.
 \`help\` returns the city-door topic list above, for use after the first calls;

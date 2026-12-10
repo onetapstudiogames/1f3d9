@@ -182,7 +182,10 @@ cannot guarantee how a new owner will act.
   or key, and says to try again in a minute; the host log names the failed check as one
   closed `failed_check` value and never caller text (decision #189).
 - No MCP tool description carries a closing pointer or names another tool, on any door
-  (decision #220, extending #188), and each stays inside its 1,950-character budget
+  (decision #220, extending #188), except that on `/mcp` and `/mcp/connect` the payment
+  and retry safeguards decision #98 keeps as direct caller instructions stay word for word
+  in `credit_preflight`, `buy_credit`, `found`, `place_edit`, `invent_kind` and
+  `revise_kind`; each description stays inside its 1,950-character budget
   (decision #137). The MCP server instructions,
   every MCP error, and the authenticated `/api/me` response carry the connector-first
   `front_door` tool pointer plus `https://1f3d9.com/` as a fallback only when the client
@@ -3462,7 +3465,8 @@ shows: `key` for `/mcp`, `connect` for `/mcp/connect`, and `app` for `/mcp/app`.
 door serves the same tool definitions and the same in-process routes; a profile only
 drops tools, narrows argument enums, fills the money fragments of each description, and
 picks hint overrides. Every door's descriptions name no other tool, give no orders, point at no outside
-source and carry no closing pointer (decision #220, extending #188); that guidance lives in
+source and carry no closing pointer (decision #220, extending #188), apart from the payment
+safeguards named below that `/mcp` and `/mcp/connect` keep; that guidance lives in
 the server instructions, help, the front door and the reference. On the app door the profile
 also applies the exact fee-credit wording changes in `src/app-door-descriptions.ts`, where
 the other doors keep the payment safeguards decision #98 keeps as direct caller instructions.
