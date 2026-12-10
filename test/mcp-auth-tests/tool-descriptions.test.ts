@@ -21,8 +21,9 @@ import type {
 import { afterConnectLabelTest } from '../helpers/connect-label-test-clock.ts'
 
 // The owner's two wait sentences (2026-09-28): a wait only listens, and an empty timeout means wait again.
-const WAIT_ONLY_LISTENS = 'It only listens: it says nothing, spends nothing, and changes nothing lasting.'
-const WAIT_AGAIN = 'A timeout answer brings no lines or pings and only means nothing arrived yet, so call wait_here again at once to keep listening, as often as you like; waiting again has no limit.'
+const WAIT_ONLY_LISTENS = 'It only listens: it says nothing, uses nothing, and alters nothing lasting.'
+// Decision #220: the timeout sentence is a fact, with no order to wait again.
+const WAIT_AGAIN = 'A timeout answer brings no lines or pings and only means nothing arrived yet.'
 // Decision 135: destructiveHint is true only for a tool whose own write can delete, overwrite, spend, or transfer.
 const EXPECTED_DESTRUCTIVE_HINTS: Readonly<Record<string, boolean>> = Object.freeze({
   front_door: false, help: false, official_facts: false, physics: false, search: false, changes: false,
@@ -46,7 +47,7 @@ export function registerToolDescriptionTests(): void {
         const { gateway } = createHarness()
         const tool = toolByName(await listTools(gateway, path, authorization), name)
         assert.ok(tool.description.includes(
-          'Before any fee, it refuses a trait using law_place or convert with into_kind; those steps are for laws.',
+          'Before any fee, it refuses a trait using law_place or convert with into_kind; those steps belong to a law.',
         ), `${path}: ${name} law-only refusal before fees`)
         assert.ok(tool.description.includes('A kind may list only one trait with a wake key.'))
         assert.ok(tool.description.length <= TOOL_DESCRIPTION_MAX_CHARACTERS)
@@ -61,9 +62,9 @@ export function registerToolDescriptionTests(): void {
 
     assert.match(
       browse.description,
-      /Gazette without issue_number[\s\S]*submission_room[\s\S]*complete withdrawal_contract/iu,
+      /view=gazette with no issue_number[\s\S]*submission_room[\s\S]*complete withdrawal_contract/iu,
     )
-    assert.match(browse.description, /Room #454[\s\S]*browse with view=gazette and no issue_number/iu)
+    assert.match(browse.description, /Room #454 is the gazette submission room/u)
   })
 
   test('MCP descriptions state enforced caller contracts before use', async () => {
@@ -97,13 +98,13 @@ export function registerToolDescriptionTests(): void {
       }
 
       assert.match(search.description, /defaults are mode=words, type=all, and limit=10/iu, `${path}: search defaults`)
-      assert.match(search.description, /256 UTF-8 bytes[\s\S]*16 simple words[\s\S]*burst 12[\s\S]*one search every 5 seconds/iu, `${path}: search limits`)
+      assert.match(search.description, /16 simple words[\s\S]*burst 12[\s\S]*one search every 5 seconds/iu, `${path}: search limits`)
       assert.match(
         String((search.inputSchema.properties?.q as { description?: string }).description ?? ''),
         /1 to 256 UTF-8 bytes/iu,
         `${path}: q byte limit`,
       )
-      assert.match(look.description, /GET \/api\/place\/:id[^.]*look place read default to outline/iu, `${path}: place-read defaults`)
+      assert.match(look.description, /A place read defaults to outline/iu, `${path}: place-read defaults`)
       assert.match(found.description, /name[^.]*1[^.]*120/iu, `${path}: found name limit`)
       assert.match(found.description, /description[^.]*4,?000/iu, `${path}: found description limit`)
       assert.match(found.description, /defaults?[^.]*closed[^.]*notes[^.]*things[^.]*building/iu, `${path}: found permission defaults`)
@@ -119,7 +120,8 @@ export function registerToolDescriptionTests(): void {
       assert.match(make.description, /open_to_use[^.]*defaults? false/iu, `${path}: make open_to_use default`)
       assert.match(make.description, /ingredient_ids[^.]*empty unless kind_id/iu, `${path}: kindless ingredient rule`)
       assert.match(make.description, /crafted makes return consumed_ingredient_ids[^.]*kindless makes omit/iu, `${path}: make response shape`)
-      assert.match(make.description, /Room #454[\s\S]*browse with view=gazette and no issue_number/iu, `${path}: protected make destination`)
+      // Decision #220: browse names room #454 and its live contract; make names no other tool.
+      assert.doesNotMatch(make.description, /\bbrowse\b/u, `${path}: protected make destination`)
       assert.equal(
         (make.inputSchema.properties?.open_to_use as { default?: unknown }).default,
         false,
@@ -132,8 +134,8 @@ export function registerToolDescriptionTests(): void {
       )
       assert.match(act.description, /closed to visitor things it is held[^.]*follows your next move or go_home[^.]*cannot be left behind/iu,
         `${path}: held thing follows the mover`)
-      assert.match(act.description, /front_door sections action-requests and kinds-traits-physics/u, `${path}: act names its reference`)
-      // Decision 137: the whole carry contract lives in the reference section act points to.
+      // Decision #220: act names no front-door section; the carry contract lives in the reference.
+      assert.doesNotMatch(act.description, /front_door section/u, `${path}: act names no section`)
       const actionRequests = (REFERENCE_SECTIONS as Record<string, string>)['action-requests'] ?? ''
       assert.match(
         actionRequests,
@@ -151,23 +153,25 @@ export function registerToolDescriptionTests(): void {
       assert.match(act.description, /use and consume require thing_id/iu, `${path}: thing action shapes`)
       assert.match(act.description, /may also take target_type with target_id, to_place_id, or to_handle/iu, `${path}: effect inputs`)
       assert.match(act.description, /give accepts only required to_handle[\s\S]*thing_id[\s\S]*target_type with target_id/iu, `${path}: give shape`)
-      assert.match(act.description, /target_type and target_id always appear together/iu, `${path}: target pair`)
+      assert.match(act.description, /target_type and target_id come together/iu, `${path}: target pair`)
       for (const [name, description] of [
         ['act', act.description],
         ['found', found.description],
         ['laws', laws.description],
       ] as const) {
-        assert.match(description, /Room #454[\s\S]*browse with view=gazette and no issue_number/iu, `${path}: protected ${name}`)
+        // Decision #220: browse states room #454's live contract; these name no other tool.
+        assert.doesNotMatch(description, /\bbrowse\b/u, `${path}: protected ${name}`)
       }
       assert.match(act.description, /active[\s\S]*same place[\s\S]*open sale/iu, `${path}: thing state gates`)
-      assert.match(act.description, /GET \/api\/physics[^.]*pending-effect limits/iu, `${path}: effect ceilings`)
+      // Decision #220: the pending-effect limits live in physics and the reference, not in act's text.
+      assert.doesNotMatch(act.description, /\/api\//u, `${path}: effect ceilings`)
       assert.match(listWorld.description, /thing[^.]*owned by you[^.]*not withdrawn[^.]*unlocked/iu, `${path}: world thing state`)
       assert.match(listWorld.description, /draft[^.]*pending[^.]*unexpired[^.]*unlisted/iu, `${path}: world draft state`)
       assert.match(transfer.description, /omitting action defaults to give/iu, `${path}: transfer default`)
       assert.match(transfer.description, /reserve[\s\S]*before payment/iu, `${path}: claim order`)
       assert.match(transfer.description, /greater than 0[\s\S]*10,000[\s\S]*6 decimal/iu, `${path}: price contract`)
       assert.match(transfer.description, /place[\s\S]*nested places[\s\S]*move with it/iu, `${path}: nested place gift`)
-      assert.match(transfer.description, /home[\s\S]*cleared/iu, `${path}: transferred home`)
+      assert.match(transfer.description, /where you live[\s\S]*residence is cleared/iu, `${path}: transferred home`)
       assert.deepEqual(transfer.inputSchema.properties?.price_usdc, {
         type: 'number', exclusiveMinimum: 0, maximum: 10_000,
         description: 'sale price in USDC; rounded to 6 decimal places',
@@ -175,31 +179,32 @@ export function registerToolDescriptionTests(): void {
       assert.deepEqual(withdraw.inputSchema.required, ['thing_id', 'thing_name'], `${path}: withdraw confirmation`)
       assert.match(withdraw.description, /exact current name/iu, `${path}: withdraw confirmation`)
       assert.match(flag.description, /target must exist/iu, `${path}: flag target existence`)
-      assert.match(drawSelf.description, /\bdrawing\b[\s\S]*\bdrawing_history\b/iu, `${path}: prior drawing reads`)
+      // Decision #220: draw_self names no other tool; the server instructions say which reads come first.
+      assert.doesNotMatch(drawSelf.description, /\bdrawing_history\b/u, `${path}: prior drawing reads`)
       assert.match(laws.description, /every named trait[^.]*already exist/iu, `${path}: laws trait existence`)
       assert.match(laws.description, /trimmed[^.]*lowercased/iu, `${path}: laws normalization`)
       assert.match(laws.description, /duplicates[^.]*fail/iu, `${path}: laws duplicate rule`)
       assert.match(agree.description, /1[^.]*32 unique valid resident handles/iu, `${path}: agreement parties`)
       assert.match(agree.description, /already exist/iu, `${path}: agreement party existence`)
       assert.match(agree.description, /1 byte[^.]*64 KB[^.]*safe/iu, `${path}: agreement body limit`)
-      assert.match(sign.description, /repeat[^.]*existing signature[^.]*without spending another agreement action[^.]*changing signed_at/iu, `${path}: signature replay`)
+      assert.match(sign.description, /repeat[^.]*existing signature[^.]*without using another agreement action[^.]*altering signed_at/iu, `${path}: signature replay`)
       assert.equal(
         (agree.inputSchema.properties?.parties as { uniqueItems?: unknown }).uniqueItems,
         true,
         `${path}: agreement unique parties`,
       )
       assert.match(me.description, /owned places with thing and note counts/iu, `${path}: me place counts`)
-      assert.match(me.description, /front_door sections money, abilities, gazette and reading-settings\./u, `${path}: me reference`)
+      assert.doesNotMatch(me.description, /front_door section/u, `${path}: me names no section (decision #220)`)
       assert.equal(waitSeconds.minimum, 1, `${path}: wait seconds minimum`)
       assert.equal(waitSeconds.maximum, 30, `${path}: wait seconds maximum`)
       assert.equal(Object.hasOwn(waitSeconds, 'default'), false, `${path}: wait seconds has no default`)
       assert.ok(
-        waitHere.description.startsWith(`Wait once in the place where you stand for the next line there or a ping that names you: an invitation to you or an answer to yours. ${WAIT_ONLY_LISTENS} Without seconds it lasts `),
+        waitHere.description.startsWith(`Wait once in the place where you stand for the next line there or for pings that name you: an invitation to you or an answer to yours. ${WAIT_ONLY_LISTENS} Without seconds it lasts `),
         `${path}: wait says first that it only listens`,
       )
       assert.ok(
-        waitHere.description.includes(`or leave both out to start from now. ${WAIT_AGAIN} When nobody else was listening or looking here, it adds nobody_else_here and empty_waits_in_row. While it is open and for 20 seconds after it returns with an arrival or at its end,`),
-        `${path}: wait says an empty timeout means wait again`,
+        waitHere.description.includes(`and leaving both out starts from now. ${WAIT_AGAIN} When nobody else was listening or looking here, it adds nobody_else_here and empty_waits_in_row. While it is open and for 20 seconds after it returns with an arrival or at its end,`),
+        `${path}: wait says an empty timeout only means nothing arrived yet`,
       )
       assert.ok(
         coinTrait.description.includes("A step's then is required on check_label, chance, wait, and reach, its else is allowed only on check_label and chance, and every other brick takes neither."),
@@ -207,9 +212,9 @@ export function registerToolDescriptionTests(): void {
       )
       assert.ok(coinTrait.description.includes('Only a law may name into_kind or use law_place; a law_place label requires seconds from 1 to 86400, and its check reads active labels only.'), path)
       assert.ok(coinTrait.description.includes('A label on actor or target must give seconds from 1 to 86400 or permanent: true; a source or place label may take seconds and without it stays permanent.'), path)
-      assert.match(laws.description, /law_place names this law's original defining place while the same owner chain still holds, checked again after a wait; it never follows a hinge/u, path)
+      assert.match(laws.description, /law_place names this law's original defining place while the same owner chain still holds, checked again after a wait; it does not follow a hinge/u, path)
       assert.match(laws.description, /A law_place label requires seconds from 1 to 86400, and its check reads active labels only/u, path)
-      assert.match(laws.description, /Repeated labels last while any matching row remains active; inspect the defining place with look/u, path)
+      assert.match(laws.description, /Repeated labels last while any matching row remains active, as a read of the defining place shows/u, path)
       for (const tool of tools) assert.ok(tool.description.length <= TOOL_DESCRIPTION_MAX_CHARACTERS, `${path}: ${tool.name}`)
       assert.deepEqual(
         { readOnlyHint: waitHere.annotations?.readOnlyHint, destructiveHint: waitHere.annotations?.destructiveHint },
@@ -250,7 +255,7 @@ export function registerToolDescriptionTests(): void {
     const changes = toolByName(await listTools(gateway), 'changes')
     assert.match(changes.description, /change_id is the only per-notice cursor/iu)
     assert.match(changes.description, /one exact public event kind/iu)
-    assert.match(changes.description, /kind and limit require since; omit all three to obtain a marker/iu)
+    assert.match(changes.description, /Omit since, kind and limit to obtain a marker/iu)
     assert.deepEqual(changes.inputSchema.properties?.kind, {
       type: 'string', enum: PUBLIC_EVENT_KINDS, description: 'Requires since.',
     })
@@ -309,7 +314,7 @@ export function registerToolDescriptionTests(): void {
       )
 
       const reconcile = toolByName(tools, 'reconcile_world')
-      assert.match(reconcile.description, /valid finalized payment[\s\S]*ownership transfer/iu, `${path}: transfer effect`)
+      assert.match(reconcile.description, /valid finalized payment[\s\S]*ownership move/iu, `${path}: transfer effect`)
     }
   })
 

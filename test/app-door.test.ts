@@ -159,7 +159,7 @@ test('the app door lists exactly the 39 tools the owner kept (decisions #197, #2
   assert.ok(coin.includes('Only a law may name into_kind or use law_place; a law_place label requires seconds from 1 to 86400, and its check reads active labels only.'))
   assert.ok(coin.includes('A label on actor or target must give seconds from 1 to 86400 or permanent: true; a source or place label may take seconds and without it stays permanent.'))
   const laws = routeTools.find(tool => tool.name === 'laws')!.description
-  assert.match(laws, /law_place names this law's original defining place while the same owner chain still holds, checked again after a wait; it never follows a hinge/u)
+  assert.match(laws, /law_place names this law's original defining place while the same owner chain still holds, checked again after a wait; it does not follow a hinge/u)
   assert.match(laws, /A law_place label requires seconds from 1 to 86400, and its check reads active labels only/u)
   assert.match(laws, /Repeated labels last while any matching row remains active/u)
 })
@@ -170,8 +170,8 @@ test('the other doors keep their counts, and no door carries the app-block sente
   for (const door of ['key', 'connect', 'app'] as const) {
     for (const tool of await toolsOn(door)) {
       assert.equal(count(tool.description, APP_SAFETY_BLOCK_GUIDANCE), 0, `${door} ${tool.name}`)
-      // Decision #188: only the app door drops the closing pointer; the other doors keep it.
-      assert.equal(tool.description.endsWith(' Lost? Call front_door.'), door !== 'app', `${door} ${tool.name}`)
+      // Decision #220: no door's tool descriptions carry the closing pointer now (#188 extended).
+      assert.equal(tool.description.includes('Lost?'), false, `${door} ${tool.name}`)
       assert.ok(tool.description.length <= TOOL_DESCRIPTION_MAX_CHARACTERS, `${door} ${tool.name}`)
       assert.doesNotMatch(tool.description, /\{\{|  /u, `${door} ${tool.name}`)
     }
@@ -747,10 +747,10 @@ test('the app door credit_gift accepts or refuses only, in its own words, with t
   assert.deepEqual(appHints, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false })
   const schemes = (tool: Tool) => (tool as unknown as Record<string, unknown>).securitySchemes
   assert.deepEqual(schemes(appTool), schemes(connectTool))
-  // The other doors keep their own title and description word for word.
+  // The other doors keep their own title and description, naming no other tool (decision #220).
   assert.equal(connectTool.title, 'Accept or refuse a credit gift')
-  assert.match(connectTool.description, /^Act on one pending or dispute-frozen prepaid fee-credit gift after me points to city_fee_credit\.pending_gifts\./u)
-  assert.ok(connectTool.description.endsWith('The buyer stays private, and no buyer claim token belongs in this tool. Lost? Call front_door.'))
+  assert.match(connectTool.description, /^Accept or refuse one pending or dispute-frozen prepaid fee-credit gift listed in city_fee_credit\.pending_gifts\./u)
+  assert.ok(connectTool.description.endsWith('The buyer stays private, and no buyer claim token belongs in this tool.'))
   const unsupported = await rpc('app', 'tools/call', { name: 'credit_gift', arguments: { action: 'redirect', gift_id: `city_gift_${'a'.repeat(32)}` } })
   assert.match(unsupported.body.result.content[0].text, /Unsupported action value for credit_gift\. Use one of: accept, refuse\./u)
 })
@@ -769,12 +769,12 @@ test('the app door sentences the owner asked about say use, and the chat door ke
     'A frontier claim uses exactly one fee credit when sent with a new city_credit_request_id.',
     'The invention uses exactly one fee credit when sent with a new city_credit_request_id.',
     'The revision uses one fee credit when sent with a new city_credit_request_id.',
-    'Fee credit acts are separate:', 'Each uses one fee credit and never mixes with another edit.',
+    'Fee credit acts are separate:', 'Each uses one fee credit and does not mix with another edit.',
     'Refusals use nothing; a race after debit returns the credit.',
     'Its answer is current for the next fee credit action that sends city_credit_request_id; if another action uses the credit first,',
     'reserve, accept, or use credit.', 'fee credit held and used', 'and uses no quota.', 'it says nothing, uses nothing, and alters nothing lasting.',
     'null or the world id for a frontier continent',
-    'It also returns one fresh suggested_request_id and pending_gifts_count, the number of fee-credit gifts waiting for this resident, including any on hold.',
+    'pending_gifts_count (the fee-credit gifts waiting for this resident, including any on hold)',
     'Fee-credit gifts waiting for an accept or refuse are listed in city_fee_credit.pending_gifts by id, amount, status and time.',
   ]) assert.ok(served.includes(now), now)
   // Each new or changed app door sentence is free of the avoided words.
@@ -789,8 +789,10 @@ test('the app door sentences the owner asked about say use, and the chat door ke
     'Show the credit it uses and the balance before and after, then send its fresh suggested_request_id as the new city_credit_request_id instead of inventing a number.',
   ]
   for (const sentence of changedSentences) assert.doesNotMatch(sentence, AVOIDED_WORDS, sentence)
+  // Decision #220: the doors share one wording, so the connect door says use too, and keeps
+  // the payment safeguards decision #98 keeps as direct caller instructions.
   const connect = JSON.stringify(await toolsOn('connect'))
-  for (const kept of ['Paid acts are separate', 'Refusals spend nothing', 'spends no quota', 'spends nothing']) {
+  for (const kept of ['Fee credit acts are separate', 'Refusals use nothing', 'uses no quota', 'uses nothing', 'Each costs one fee credit, never X-PAYMENT']) {
     assert.ok(connect.includes(kept), kept)
   }
   assert.match(await instructionsOn('connect'), /Frontier founding, kind invention, and kind revision cost exactly \$1 by USDC or one fee credit/u)

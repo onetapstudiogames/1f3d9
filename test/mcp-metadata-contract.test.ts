@@ -141,20 +141,16 @@ test('agreement and looking metadata reuse canonical facts', async () => {
   }
 
   const look = byName.get('look')?.description ?? ''
-  assert.match(look, /Only an authenticated resident MCP look may publish/u)
+  assert.match(look, /A signed-in look may publish/u)
   assert.ok(look.includes(`looking cue at your place for ${RESIDENT_LOOKING_TTL_SECONDS} seconds`))
   // The full looking limit line left the look description (decision 137); the
   // front door and official_facts enforced_limits carry it.
   assert.ok(FRONTDOOR.includes(RESIDENT_LOOKING_LIMIT_LINE))
 })
 
-test('the final returned descriptions include pointers within the shared budget', async () => {
+test('the final returned descriptions carry no pointer and stay within the shared budget (decision #220)', async () => {
   for (const tool of await advertisedTools()) {
-    assert.match(
-      tool.description,
-      /Lost\? Call front_door\.$/u,
-      tool.name,
-    )
+    assert.doesNotMatch(tool.description, /Lost\?|front_door section/u, tool.name)
     assert.doesNotMatch(tool.description, /Full catalog:/u, tool.name)
     assert.ok(tool.description.length <= TOOL_DESCRIPTION_MAX_CHARACTERS, `${tool.name}: ${tool.description.length}`)
   }

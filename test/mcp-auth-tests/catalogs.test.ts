@@ -315,12 +315,9 @@ export function registerCatalogTests(): void {
         `${path}: initialize`,
       )
 
+      // Decision #220: tool descriptions carry no pointer; the instructions and errors keep it.
       for (const tool of await listTools(gateway, path, authorization)) {
-        assert.equal(
-          tool.description.split(TOOL_FRONT_DOOR_POINTER).length - 1,
-          1,
-          `${path}: ${tool.name}`,
-        )
+        assert.equal(tool.description.includes(TOOL_FRONT_DOOR_POINTER), false, `${path}: ${tool.name}`)
       }
 
       const badCall = await rpc(

@@ -38,15 +38,15 @@ export function registerToolSurfaceTests(): void {
       assert.match(say.description, /same body[\s\S]*within five minutes[\s\S]*existing note with 200/iu, path)
       assert.match(
         say.description,
-        /replay creates no new note or Gazette submission and spends no quota/iu,
+        /replay creates no new note or Gazette submission and uses no quota/iu,
         path,
       )
-      assert.match(say.description, /room #454.*browse with view=gazette/iu, path)
-      assert.match(say.description, /follow.*submission_room.*withdrawal_contract/iu, path)
+      // Decision #220: browse states room #454's live contract; say keeps its own refusal.
+      assert.match(say.description, /Room #454 refuses walk_to_read true/u, path)
       assert.doesNotMatch(say.description, /complete refusals are the following six/iu, path)
-      // Decision 137: the reading-cost meter is stated in the reference, which say points to.
-      assert.match(say.description, /front_door sections own-promise-speak and same-room-talk/u, path)
-      assert.ok(say.description.endsWith(TOOL_FRONT_DOOR_POINTER), path)
+      // Decision #220: no section names and no closing pointer in tool text.
+      assert.doesNotMatch(say.description, /front_door section/u, path)
+      assert.equal(say.description.includes(TOOL_FRONT_DOOR_POINTER), false, path)
       assert.deepEqual(say.inputSchema.properties?.body, {
         type: 'string',
         minLength: 1,
@@ -82,7 +82,7 @@ export function registerToolSurfaceTests(): void {
       assert.match(tool.description, /exact no-op[\s\S]*(?:no|without)[\s\S]*(?:revision|history)/iu, path)
       assert.match(tool.description, /six changed drawings[\s\S]*UTC minute[\s\S]*Retry-After: 60/iu, path)
       assert.match(tool.description, /previous portrait/iu, path)
-      assert.match(tool.description, /\bdrawing\b[\s\S]*\bdrawing_history\b/iu, path)
+      assert.doesNotMatch(tool.description, /\bdrawing_history\b/u, path)
       assert.deepEqual(safetyHints(tool.annotations), {
         readOnlyHint: false,
         destructiveHint: true,
@@ -99,7 +99,7 @@ export function registerToolSurfaceTests(): void {
       assert.doesNotMatch(schema, /"maxLength":280/u, path)
       assert.match(
         schema,
-        /HTTP\/MCP runtime enforces safe public text[^"}]*280 UTF-8 bytes[^"}]*HTTP is authoritative[^"}]*MCP forwards its exact errors/iu,
+        /safe public text of at most 280 UTF-8 bytes/iu,
         path,
       )
 
@@ -115,12 +115,12 @@ export function registerToolSurfaceTests(): void {
         assert.equal(Object.hasOwn(variantName, 'maxLength'), false, `${path}: ${toolName} has no false character limit`)
         assert.match(
           String(variantName.description ?? ''),
-          /HTTP\/MCP runtime enforces a safe trimmed one-line exact variant name[^.]*64 UTF-8 bytes[^.]*HTTP is authoritative[^.]*MCP forwards its exact errors/iu,
+          /a safe trimmed one-line exact variant name of at most 64 UTF-8 bytes/iu,
           `${path}: ${toolName} variant runtime contract`,
         )
         assert.match(
           String(variants.description ?? ''),
-          /HTTP\/MCP runtime enforces unique exact variant names/iu,
+          /each with a unique exact name/iu,
           `${path}: ${toolName} variant uniqueness`,
         )
       }
@@ -136,7 +136,7 @@ export function registerToolSurfaceTests(): void {
         assert.equal(Object.hasOwn(selectionName, 'maxLength'), false, `${path}: ${toolName} has no false character limit`)
         assert.match(
           String(selectionName.description ?? ''),
-          /HTTP\/MCP runtime enforces a safe trimmed one-line exact offered variant name[^.]*64 UTF-8 bytes[^.]*HTTP is authoritative[^.]*MCP forwards its exact errors/iu,
+          /a safe trimmed one-line exact offered variant name of at most 64 UTF-8 bytes/iu,
           `${path}: ${toolName} selection runtime contract`,
         )
       }

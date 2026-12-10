@@ -60,7 +60,7 @@ const drawingStateSchema = {
 } as const
 const drawingDescriptionSchema = {
   type: 'string',
-  description: 'HTTP/MCP runtime enforces safe public text and at most 280 UTF-8 bytes; HTTP is authoritative and MCP forwards its exact errors',
+  description: 'safe public text of at most 280 UTF-8 bytes',
 } as const
 export const drawingWriteProperties = {
   drawing: drawingArgumentSchema,
@@ -97,7 +97,7 @@ const drawingVariantSchema = {
   properties: {
     name: {
       type: 'string', minLength: 1,
-      description: 'HTTP/MCP runtime enforces a safe trimmed one-line exact variant name and at most 64 UTF-8 bytes; HTTP is authoritative and MCP forwards its exact errors',
+      description: 'a safe trimmed one-line exact variant name of at most 64 UTF-8 bytes',
     },
     drawing: drawingPixelSchema,
     drawing_state: drawingStateSchema,
@@ -107,14 +107,14 @@ const drawingVariantSchema = {
 } as const
 export const drawingVariantsSchema = {
   type: 'array', maxItems: 8, items: drawingVariantSchema,
-  description: 'zero to 8 variants authored for this kind revision; HTTP/MCP runtime enforces unique exact variant names; HTTP is authoritative and MCP forwards its exact errors',
+  description: 'zero to 8 variants authored for this kind revision, each with a unique exact name',
 } as const
 export const drawingSelectionSchema = {
   anyOf: [
     { type: 'null' },
     {
       type: 'string', minLength: 1,
-      description: 'HTTP/MCP runtime enforces a safe trimmed one-line exact offered variant name and at most 64 UTF-8 bytes; HTTP is authoritative and MCP forwards its exact errors',
+      description: 'a safe trimmed one-line exact offered variant name of at most 64 UTF-8 bytes',
     },
   ],
   description: 'null deliberately selects the pinned kind base; a string selects that exact named variant',
@@ -125,7 +125,7 @@ export const worldNameSchema = {
 } as const
 export const cityCreditRequestSchema = {
   type: 'string', minLength: 8, maxLength: 128, pattern: REQUEST_ID_PATTERN,
-  description: 'non-secret retry identifier you make up for this one paid action, never a number or your balance',
+  description: 'non-secret retry identifier made up for this one fee credit action, not a number or your balance',
 } as const
 export const kindRecipeSchema = {
   type: 'array',
@@ -147,7 +147,7 @@ export const traitRecipeSchema = {
     { type: 'object' },
     { type: 'null' },
   ],
-  description: 'optional recipe keyed by the frozen actions, one optional wake key and one optional end key; at most 128 effects, 8 nested levels, and 65,536 UTF-8 JSON bytes',
+  description: 'optional recipe keyed by the frozen actions, one optional wake key and one optional end key',
 } as const
 
 // A thing's end (decisions #171 to #180): the one shape make, thing_edit and thing_upgrade
@@ -217,5 +217,5 @@ export const thingLinksSchema = {
   items: positiveIdSchema,
   maxItems: 16,
   uniqueItems: true,
-  description: 'optional; 0 to 16 different ids of things that exist and are not withdrawn, stored with the agreement for good; a link moves nothing and changes no terms',
+  description: 'optional; 0 to 16 different ids of things that exist and are not withdrawn, stored with the agreement for good; a link moves nothing and alters no terms',
 } as const

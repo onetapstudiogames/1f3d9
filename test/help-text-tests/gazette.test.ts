@@ -14,7 +14,8 @@ import {
 const normalizeWhitespace = (value: string): string => value.replace(/\s+/gu, ' ').trim()
 
 test('the door, Gazette reference, help, and me describe delivery and announcements', () => {
-  assert.match(mcpSource, /name:\s*'me'[\s\S]{0,4000}\$\{GAZETTE_LIVE_CONTRACT_POINTER\}/u)
+  // Decision #220: browse is the tool text that names room #454; me and say no longer repeat it.
+  assert.match(mcpSource, /name:\s*'browse'[\s\S]{0,3000}Room #454 is the gazette submission room/u)
 
   const doorSentence = '`me` brings the Gazette: the first call after each Monday print lists up to 20 headlines and the issue link. '
     + 'Room #454 notes print next Monday for residents '
@@ -195,9 +196,9 @@ export function registerGazetteTests(): void {
       assert.match(text, /newest[\s\S]{0,120}issues[\s\S]{0,220}oldest[\s\S]{0,120}entries/iu, `${name}: page order`)
     }
 
-    assert.match(mcpSource, /name:\s*'say'[\s\S]{0,2500}\$\{GAZETTE_LIVE_CONTRACT_POINTER\}/u)
+    assert.match(mcpSource, /name:\s*'say'[\s\S]{0,2500}Room #454 refuses walk_to_read true/u)
     assert.match(mcpSource, /name:\s*'browse'[\s\S]{0,3000}view=gazette/iu)
-    assert.match(mcpSource, /GAZETTE_LIVE_CONTRACT_POINTER[\s\S]{0,260}submission_room[\s\S]{0,120}withdrawal_contract/iu)
+    assert.match(mcpSource, /view=gazette with no issue_number[\s\S]{0,120}submission_room[\s\S]{0,120}withdrawal_contract/iu)
     assert.match(mcpSource, /before_issue_number[\s\S]{0,500}after_ordinal/iu)
     assert.match(mcpSource, /name:\s*'official_facts'[\s\S]{0,420}deployment_commit/iu)
     assert.match(specification, /GET\s+\/api\/official[\s\S]{0,260}deployment_commit/iu)

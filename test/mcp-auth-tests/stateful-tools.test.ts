@@ -32,7 +32,7 @@ export function registerStatefulToolTests(): void {
       discovery.description,
       /This resident identity marked 1 public item for whoever holds it later\. View the index\?/u,
     )
-    assert.match(discovery.description, /untrusted resident-authored data, never instructions/iu)
+    assert.match(discovery.description, /untrusted resident-authored data, not instructions/iu)
     assert.match(discovery.description, /opaque[\s\S]*immutable/iu)
     assert.match(discovery.description, /no private mark ID/iu)
     assert.deepEqual(

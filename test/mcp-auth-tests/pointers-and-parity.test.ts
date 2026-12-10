@@ -126,9 +126,10 @@ export function registerPointerAndParityTests(): void {
     const keyTools = await listTools(keyHarness.gateway, '/mcp', `Bearer ${LEGACY_SECRET}`)
 
     // Decision #218: official_facts on /mcp/connect adds this connection's wait default, so
-    // only its same-as sentence differs; /mcp keeps the exact GET /api/official sentence.
-    const keySameAs = 'This returns the exact same response as GET /api/official without requiring the host to open that URL.'
-    const connectSameAs = 'This returns the same facts as GET /api/official, plus how long a wait sent without seconds lasts on this connection, without requiring the host to open that URL.'
+    // only its same-as sentence differs; /mcp says the answer is exactly the web facts (#220
+    // drops the web address from the wording).
+    const keySameAs = 'This returns exactly the official facts the city serves on the web.'
+    const connectSameAs = 'This returns the official facts the city serves on the web, plus how long a wait sent without seconds lasts on this connection.'
     for (const hostedTool of hostedTools) {
       const keyTool = toolByName(keyTools, hostedTool.name)
       if (hostedTool.name === 'official_facts') {

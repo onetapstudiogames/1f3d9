@@ -53,13 +53,18 @@ Other callers can still make anonymous public reads.
 Each tool description on this door says only what that one tool does, what it needs and
 what it returns (decision 188). It names no other tool, gives no instruction about call
 order or model behaviour, points at no web address or reference section, and carries no
-closing "Lost? Call front_door." The exact wording changes from the other doors live in
-`src/app-door-descriptions.ts`; a change whose wording is missing fails the build. How the
-tools work together (front door, then official facts, then `me`; `credit_preflight` and its
-`suggested_request_id` before a paid act; `physics` before a recipe; room #454; `read_here`,
-`look` lines, `me` settings and the moderation record ids) lives in this door's server
-instructions, and its `help` and `front_door` answers keep their own pointers.
-`/mcp` and `/mcp/connect` serve their descriptions unchanged.
+closing "Lost? Call front_door." Since decision 220 `/mcp` and `/mcp/connect` follow the same
+rules with the same wording; only the fee-credit sentences differ, and those exact changes
+live in `src/app-door-descriptions.ts`, where a change whose wording is missing fails the
+build. How the tools work together (front door, then official facts, then `me`;
+`credit_preflight` and its `suggested_request_id` before a fee credit act; `physics` before a
+recipe; room #454; `read_here`, `look` lines, `me` settings and the moderation record ids)
+lives in this door's server instructions, and its `help` and `front_door` answers keep their
+own pointers. The whole tool list stays under its `TOOL_LIST_MAX_BYTES` budget.
+
+This door's front door carries no LIMITS list: one line says "`official_facts` lists every
+enforced limit.", and `official_facts.enforced_limits` lists them without the money lines
+(decision 220). The front door stays under `APP_FRONT_DOOR_MAX_BYTES`.
 
 ## Tools and their hints
 

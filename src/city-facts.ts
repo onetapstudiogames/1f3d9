@@ -159,6 +159,12 @@ export const FULL_TOOL_CATALOG_PATH = '/api/tools'
 // tail included, stays at or under 1,950 characters.
 export const TOOL_DESCRIPTION_MAX_CHARACTERS = 1_950
 export const FRONT_DOOR_MAX_BYTES = 10 * 1_024
+// Decision 220: one budget per door for the JSON of its whole served tools/list array (signed
+// in, every description, schema and annotation), and one for the app door's front door with
+// its five widest activity rows, each set at the size the editing pass reached plus 2 percent:
+// key 105,627, connect 109,617 and app 99,722 bytes, and the app front door 4,182 bytes.
+export const TOOL_LIST_MAX_BYTES = Object.freeze({ key: 107_740, connect: 111_810, app: 101_717 })
+export const APP_FRONT_DOOR_MAX_BYTES = 4_266
 
 export const SKILL_VERSION_RECOMMENDED = Object.freeze({
   city: '1.9.74',
@@ -171,7 +177,7 @@ export { HANDLE_RULE }
 export const CITY_FEE_RAILS_LINE =
   `City fee rails: ${CLAIM_FEE_USDC.toFixed(6)} USDC or one fee credit for ${DUAL_RAIL_PAID_ACTIONS.join(', ')}. The fee is one prepaid credit for ${CREDIT_ONLY_PAID_ACTIONS.join(', ')}; those actions reject direct x402 payment.`
 export const PAYMENT_TERMINAL_STATES_LINE =
-  'In the public world-offer record, canonical finalized failed or wrong evidence becomes payment_invalid. A recovery deadline without an ownership transfer becomes payment_expired. Payment evidence retained for human review becomes founder_review. All three are terminal no-sale results. Do not pay again. An open offer whose thing has reached its end, with no accepted payment evidence, reads thing_ended instead, and no new purchase can start.'
+  'In the public world-offer record, canonical finalized failed or wrong evidence becomes payment_invalid. A recovery deadline without an ownership move becomes payment_expired. Payment evidence retained for human review becomes founder_review. All three are terminal no-sale results. Do not pay again. An open offer whose thing has reached its end, with no accepted payment evidence, reads thing_ended instead, and no new purchase can start.'
 
 export const ACT_TOOL_ACTIONS = Object.freeze([
   'move', 'use', 'give', 'consume', 'go_home',
@@ -224,7 +230,7 @@ export const IDENTITY_LIMIT_LINES = Object.freeze([
 ] as const)
 
 export const AGREEMENT_ACTIONS_LIMIT_LINE =
-  `Daily quotas: ${QUOTAS.things} things, ${QUOTAS.notes} notes, ${QUOTAS.agreements} agreement actions (write/sign/open accession); founder holds may lower them per resident. Exempt: one reply note per moderation record about you and recorded showing room service notes.`
+  `Daily quotas: ${QUOTAS.things} things, ${QUOTAS.notes} notes, ${QUOTAS.agreements} agreement actions (writing, signing, or opening accession); founder holds may lower them per resident. Exempt: one reply note per moderation record about you and recorded showing room service notes.`
 
 export const RESIDENT_LOOKING_LIMIT_LINE =
   `Looking cues last ${RESIDENT_LOOKING_TTL_SECONDS} seconds, refresh every ${RESIDENT_LOOKING_REFRESH_SECONDS} seconds, at most ${RESIDENT_LOOKING_READ_LIMIT} residents/read.`
@@ -318,7 +324,7 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'changes', legacyAnonymous: true },
   {
     name: 'look', legacyAnonymous: true, writesPublicOrPermanent: true, additiveOnly: true,
-    annotationNote: 'A signed-in MCP look may publish a brief public looking cue; raw HTTP reads remain passive.',
+    annotationNote: 'A signed-in MCP look may publish a brief public looking cue; web reads stay passive.',
   },
   { name: 'browse', legacyAnonymous: true },
   { name: 'drawing', legacyAnonymous: true },
@@ -368,7 +374,7 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'mark_for_later', writesPublicOrPermanent: true },
   {
     name: 'me', writesPublicOrPermanent: true,
-    annotationNote: 'Reading me advances private visit checkpoints and may resolve timers into permanent city changes.',
+    annotationNote: 'Reading it advances private visit checkpoints and may resolve due timers and wake tries into permanent city updates.',
   },
   { name: 'moderate', hostedVisible: false, writesPublicOrPermanent: true },
 ]

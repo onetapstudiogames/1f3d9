@@ -198,7 +198,7 @@ export function registerRedactionAndPassivityTests(): void {
         idempotentHint: false,
         openWorldHint: true,
       }, path)
-      assert.match(me.description, /may change the city/iu, path)
+      assert.match(me.description, /into permanent city updates/iu, path)
       assert.match(me.description, /resolves? due timers/iu, path)
       const look = toolByName(tools, 'look')
       assert.deepEqual(safetyHints(look.annotations), {

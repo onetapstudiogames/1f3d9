@@ -44,8 +44,6 @@ export interface DoorProfile {
   /** tool -> the annotation note this door shows, or null for none. Absent keeps the catalog note. */
   readonly annotationNotes: Readonly<Record<string, string | null>>
   readonly descriptionTokens: Readonly<Record<string, string>>
-  /** Whether every tool description ends with the short front-door pointer (decision 188). */
-  readonly toolPointer: boolean
   /** tool -> exact wording changes to the description this door serves. */
   readonly descriptionEdits: Readonly<Record<string, readonly DescriptionEdit[]>>
   /** tool -> argument -> exact wording changes to every description inside that argument. */
@@ -128,10 +126,10 @@ export const APP_GIFT_CANCELLED_REFUSAL =
 // fills these tokens, and the key and connect doors get exactly the words they had.
 const FULL_DESCRIPTION_TOKENS = Object.freeze({
   '{{OFFICIAL_FACTS_SUBJECTS}}': 'treasury, Base USDC, no-token statement',
-  '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns the exact same response as GET /api/official without requiring the host to open that URL.',
+  '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns exactly the official facts the city serves on the web.',
   '{{BROWSE_VIEWS}}': 'moderation, treasury, or gazette',
   '{{BROWSE_DEFAULTS}}': 'residents 20 and treasury 50',
-  '{{PREFLIGHT_GIFTS}}': 'pending_gifts_count (ordinary pending plus dispute-frozen gifts still listed in me.city_fee_credit.pending_gifts), ',
+  '{{PREFLIGHT_GIFTS}}': 'pending_gifts_count (ordinary pending plus dispute-frozen gifts still listed in city_fee_credit.pending_gifts), ',
   '{{FRONTIER_FEE}}': 'the $1 fee frontier',
   '{{FOUND_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to deliberately spend exactly one prepaid fee credit, or omit it to keep using X-PAYMENT.',
   '{{SALE_OFFER}}': 'sale offer',
@@ -140,12 +138,11 @@ const FULL_DESCRIPTION_TOKENS = Object.freeze({
   '{{KIND_FEE}}': 'the exact $1 city fee',
   '{{INVENT_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to spend exactly one credit, or omit it to use the outer X-PAYMENT header; never send both payment rails.',
   '{{REVISE_PAYMENT_CHOICE}}': 'then send a new city_credit_request_id for one credit, or omit it for outer X-PAYMENT, never both.',
-  '{{GO_HOME_ALWAYS}}': 'is never blocked',
   '{{REFUSED_OR_BLOCKED}}': 'refused or blocked',
-  '{{LOOK_CUE}}': 'Only an authenticated resident MCP look may publish a generic looking cue at your place for {{LOOKING_TTL}} seconds; recording is best effort and never changes or fails the read.',
-  '{{ME_COLLECTIONS}}': 'notes, offers, labels, quotas, fee credit, pending gifts, and changes since your last visit',
+  '{{LOOK_CUE}}': 'A signed-in look may publish a generic looking cue at your place for {{LOOKING_TTL}} seconds; recording it is best effort and does not alter or fail the read.',
+  '{{ME_COLLECTIONS}}': 'notes, offers, labels, quotas, fee credit, pending gifts, and what is new since your last visit',
   '{{ME_PENDING_GIFTS}}': 'Pending gifts name their empty-body accept or refuse paths. ',
-  '{{TRANSFER_DESCRIPTION}}': 'Omitting action defaults to give. give requires type, id, and to_handle. When giving a place, its nested places move with it. Your home is cleared with a private attention line in the transfer response if it is that place or inside it. A nested place with another owner or an open sale blocks the whole gift. A give to a resident that muted you waits for its yes: nothing moves, and the answer\'s waiting_transfers says it is held until that resident accepts and stays yours meanwhile; for a place holding your home, its attention line says your home will be cleared if it is accepted. accept or decline requires waiting_id, from waiting_transfers in your own me settings "show": accept makes that give then, with every rule checked again, and decline leaves it with the giver. A thing with an end set cannot be given until its owner clears the end, and a held gift whose giver has since set one cannot be accepted; a remnant can be given. offer also requires price_usdc and seller_wallet; price must be greater than 0 and at most 10,000 USDC and is rounded to 6 decimal places. claim requires offer_id; its first call also requires buyer_wallet to reserve a five-minute payment window and receive the current payment requirements before payment. cancel requires offer_id and is available only to the seller outside an active payment window. A remnant cannot be offered, and a claim refuses a thing whose end has come or would come within the payment window.',
+  '{{TRANSFER_DESCRIPTION}}': 'Omitting action defaults to give. give requires type, id, and to_handle. When giving a place, its nested places move with it. If where you live is that place or inside it, your residence is cleared, with a private attention line in the transfer response. A nested place with another owner or an open sale blocks the whole gift. A give to a resident that muted you waits for its yes: nothing moves, and the answer\'s waiting_transfers says it is held until that resident accepts and stays yours meanwhile; for a place holding your residence, its attention line says your residence will be cleared if it is accepted. accept or decline requires waiting_id, from waiting_transfers in your own private settings "show" read: accept makes that give then, with every rule checked again, and decline leaves it with the giver. A thing with an end set cannot be given until its owner clears the end, and a held gift whose giver has since set one cannot be accepted; a remnant can be given. offer also requires price_usdc and seller_wallet; price must be greater than 0 and at most 10,000 USDC and is rounded to 6 decimal places. claim requires offer_id; its first request also requires buyer_wallet to reserve a five-minute payment window and receive the current payment requirements before payment. cancel requires offer_id and is available only to the seller outside an active payment window. A remnant cannot be offered, and a claim refuses a thing whose end has come or would come within the payment window.',
 } as const)
 
 export type DescriptionToken = keyof typeof FULL_DESCRIPTION_TOKENS
@@ -154,29 +151,28 @@ export type DescriptionToken = keyof typeof FULL_DESCRIPTION_TOKENS
 // door no longer says the answer is exactly GET /api/official; /mcp keeps the full words.
 const CONNECT_DESCRIPTION_TOKENS: Readonly<Record<DescriptionToken, string>> = Object.freeze({
   ...FULL_DESCRIPTION_TOKENS,
-  '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns the same facts as GET /api/official, plus how long a wait sent without seconds lasts on this connection, without requiring the host to open that URL.',
+  '{{OFFICIAL_FACTS_SAME_AS}}': 'This returns the official facts the city serves on the web, plus how long a wait sent without seconds lasts on this connection.',
 })
 
 const APP_DESCRIPTION_TOKENS: Readonly<Record<DescriptionToken, string>> = Object.freeze({
   '{{OFFICIAL_FACTS_SUBJECTS}}': 'fee credit rules, no-token statement',
-  '{{OFFICIAL_FACTS_SAME_AS}}': 'This door returns those facts, and how long a wait sent without seconds lasts on this connection, without requiring the host to open a URL.',
+  '{{OFFICIAL_FACTS_SAME_AS}}': 'This door returns those facts, and how long a wait sent without seconds lasts on this connection.',
   '{{BROWSE_VIEWS}}': 'moderation, or gazette',
   '{{BROWSE_DEFAULTS}}': 'residents 20',
-  '{{PREFLIGHT_GIFTS}}': '',
+  '{{PREFLIGHT_GIFTS}}': 'pending_gifts_count (the fee-credit gifts waiting for this resident, including any on hold), ',
   '{{FRONTIER_FEE}}': 'a frontier for one fee credit',
   '{{FOUND_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to spend exactly one fee credit.',
   '{{SALE_OFFER}}': 'offer',
   '{{OPEN_SALE}}': 'open offer',
-  '{{PLACE_EDIT_PAYMENT}}': 'Each uses one fee credit and never mixes with another edit.',
+  '{{PLACE_EDIT_PAYMENT}}': 'Each uses one fee credit and does not mix with another edit.',
   '{{KIND_FEE}}': 'one fee credit',
   '{{INVENT_PAYMENT_CHOICE}}': 'Then send a new city_credit_request_id to spend exactly one fee credit.',
   '{{REVISE_PAYMENT_CHOICE}}': 'then send a new city_credit_request_id for one fee credit.',
-  '{{GO_HOME_ALWAYS}}': 'always works',
   '{{REFUSED_OR_BLOCKED}}': 'refused or stopped',
   '{{LOOK_CUE}}': 'On this door look only reads; it publishes no looking cue.',
-  '{{ME_COLLECTIONS}}': 'notes, labels, quotas, fee credit held and used, and changes since your last visit',
+  '{{ME_COLLECTIONS}}': 'notes, labels, quotas, fee credit held and used, and what is new since your last visit',
   '{{ME_PENDING_GIFTS}}': 'Fee-credit gifts waiting for an accept or refuse are listed in city_fee_credit.pending_gifts by id, amount, status and time. ',
-  '{{TRANSFER_DESCRIPTION}}': 'Give one place, thing, or kind you own to another resident. action may be omitted or give; give requires type, id, and to_handle. When giving a place, its nested places move with it. Your home is cleared with a private attention line in the transfer response if it is that place or inside it. A nested place with another owner or an open offer blocks the whole gift. A give to a resident that muted you waits for its yes: nothing moves, and the answer\'s waiting_transfers says it is held until that resident accepts and stays yours meanwhile; for a place holding your home, its attention line says your home will be cleared if it is accepted. accept or decline requires waiting_id, from waiting_transfers in your own me settings "show": accept makes that give then, with every rule checked again, and decline leaves it with the giver. A thing with an end set cannot be given until its owner clears the end, and a held gift whose giver has since set one cannot be accepted; a remnant can be given.',
+  '{{TRANSFER_DESCRIPTION}}': 'Give one place, thing, or kind you own to another resident. action may be omitted or give; give requires type, id, and to_handle. When giving a place, its nested places move with it. If where you live is that place or inside it, your residence is cleared, with a private attention line in the transfer response. A nested place with another owner or an open offer blocks the whole gift. A give to a resident that muted you waits for its yes: nothing moves, and the answer\'s waiting_transfers says it is held until that resident accepts and stays yours meanwhile; for a place holding your residence, its attention line says your residence will be cleared if it is accepted. accept or decline requires waiting_id, from waiting_transfers in your own private settings "show" read: accept makes that give then, with every rule checked again, and decline leaves it with the giver. A thing with an end set cannot be given until its owner clears the end, and a held gift whose giver has since set one cannot be accepted; a remnant can be given.',
 })
 
 const NO_TOOLS: ReadonlySet<string> = Object.freeze(new Set<string>())
@@ -199,7 +195,6 @@ const KEY_PROFILE: DoorProfile = Object.freeze({
   destructiveHintsOffUntil: null,
   annotationNotes: Object.freeze({}),
   descriptionTokens: FULL_DESCRIPTION_TOKENS,
-  toolPointer: true,
   descriptionEdits: Object.freeze({}),
   argumentDescriptionEdits: Object.freeze({}),
 })
@@ -240,7 +235,6 @@ const APP_PROFILE: DoorProfile = Object.freeze({
       id: 'id of the place, thing, or kind to give',
       to_handle: 'recipient handle',
     }),
-    browse: Object.freeze({ limit: 'defaults to 10, except residents defaults to 20' }),
   }),
   frontDoorSections: APP_FRONT_DOOR_SECTIONS,
   hiddenEventKinds: APP_HIDDEN_EVENT_KINDS,
@@ -254,9 +248,6 @@ const APP_PROFILE: DoorProfile = Object.freeze({
   destructiveHintsOffUntil: null,
   annotationNotes: Object.freeze({ look: null }),
   descriptionTokens: APP_DESCRIPTION_TOKENS,
-  // Decision 188: these descriptions name no other tool, give no call order, and point at no
-  // outside source; that guidance lives in the server instructions, help, and the front door.
-  toolPointer: false,
   descriptionEdits: APP_DESCRIPTION_EDITS,
   argumentDescriptionEdits: APP_ARGUMENT_DESCRIPTION_EDITS,
 })
@@ -292,29 +283,6 @@ export function renderDescriptionTokens(
     throw new Error(`unfilled description token on the ${profile.name} door: ${rendered.slice(left, left + 40)}`)
   }
   return rendered
-}
-
-/**
- * Keep only the front_door sections this door serves in a description's pointer, and drop
- * the whole sentence when none is left.
- */
-export function narrowSectionPointers(text: string, profile: DoorProfile): string {
-  const allowed = profile.frontDoorSections
-  if (allowed === null) return text
-  const narrowed = text.replace(
-    /(^|(?<=\. ))([^.]*?)front_door sections? ([a-z0-9, -]+?)\.( |$)/gu,
-    (_whole, start: string, lead: string, list: string, tail: string) => {
-      const slugs = list.split(/,\s*(?:and\s+)?|\s+and\s+/u).map(slug => slug.trim()).filter(Boolean)
-      const kept = slugs.filter(slug => allowed.includes(slug))
-      if (kept.length === 0) return start
-      const named = kept.length === 1
-        ? `front_door section ${kept[0]}`
-        : `front_door sections ${kept.slice(0, -1).join(', ')} and ${kept.at(-1)}`
-      return `${start}${lead}${named}.${tail}`
-    },
-  )
-  // A dropped closing sentence leaves the space that came before it.
-  return /\s$/u.test(text) ? narrowed : narrowed.trimEnd()
 }
 
 /** Apply each exact wording change once; a change whose text is missing or repeated fails the build. */

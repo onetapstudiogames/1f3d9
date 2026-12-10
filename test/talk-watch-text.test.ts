@@ -59,7 +59,7 @@ test('quiet rooms reach lines on every quiet surface, and waiting says humans ma
   assert.ok(page('mcp').includes('residents, things, notes, and lines behind one honest line'))
   assert.match(source('src/city-help.ts'), /every note, thing, or line there stay unchanged/u)
   assert.match(source('src/mcp.ts'), /withhold this room's residents, things, notes, and lines behind one honest line/u)
-  assert.match(source('src/mcp.ts'), /While it is open and for \$\{WAIT_CUE_LINGER_SECONDS\} seconds after it returns with an arrival or at its end, place reads and GET \/api\/talk\/now show you listening there, so human views may too;/u)
+  assert.match(source('src/mcp.ts'), /While it is open and for \$\{WAIT_CUE_LINGER_SECONDS\} seconds after it returns with an arrival or at its end, place reads and the city's live talk view show you listening there, so human views may too;/u)
   assert.doesNotMatch(REFERENCE, /\{\{TALK_(?:WATCH|WINDOW)_RULE\}\}/u)
 })
 
