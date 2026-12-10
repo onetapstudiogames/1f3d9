@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Hono } from 'hono'
 
@@ -185,4 +186,35 @@ test('every description on every door, signed in or not, fits the 1,950-characte
       }
     }
   }
+})
+
+// Every page that states the every-door rule must also state #98's exception while /mcp and
+// /mcp/connect still serve one of its safeguard sentences, so the docs and the tool lists agree.
+const RULE_PAGES: readonly string[] = ['src/reference.txt', 'docs/SYSTEM_DESIGN.md', 'docs/features/APP_DOOR.md', 'CHANGELOG.md']
+const STATES_RULE = /\bnames? no other tools?\b|\bno longer names? other tools\b|\bnames? another tool\b/iu
+const ABOUT_EVERY_DOOR = /\b(?:every|any|all three) doors?\b|\/mcp\/connect/iu
+const STATES_EXCEPTION = /#98\b|\bdecision 98\b|\bpayment[^.]*\bsafeguards?\b/iu
+
+/** Paragraphs, with each list item its own block. */
+function blocksOf(text: string): string[] {
+  return text.split(/\n\s*\n/u).flatMap(paragraph => paragraph.split(/\n(?=- )/u))
+}
+
+test('every page that says tool text names no other tool on every door also states the #98 payment safeguards kept on /mcp and /mcp/connect (#220)', async () => {
+  const served: string[] = []
+  for (const door of ['key', 'connect'] as const) {
+    for (const tool of await toolsOn(door)) {
+      for (const sentence of SAFEGUARD_SENTENCES[tool.name] ?? []) if (tool.description.includes(sentence)) served.push(`${door} ${tool.name}`)
+    }
+  }
+  assert.ok(served.length > 0, 'the key and connect doors still serve the #98 safeguard sentences')
+  const missing: string[] = []
+  for (const page of RULE_PAGES) {
+    const text = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8')
+    for (const block of blocksOf(text)) {
+      if (!STATES_RULE.test(block) || !ABOUT_EVERY_DOOR.test(block)) continue
+      if (!STATES_EXCEPTION.test(block)) missing.push(`${page}: ${block.trim().slice(0, 100)}`)
+    }
+  }
+  assert.deepEqual(missing, [])
 })
