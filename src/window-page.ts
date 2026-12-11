@@ -17,7 +17,10 @@ export const WINDOW_ANDROID_LINK_HTML = `        <a class="window-big-button win
 `
 
 export const WINDOW_OWNER_NOTICE_HTML = `  <div id="owner-notice" class="owner-notice" role="note" aria-label="Notice from the builder" hidden>
-    <p id="owner-notice-text" class="owner-notice-text"></p>
+    <div class="owner-notice-body">
+      <p id="owner-notice-title" class="owner-notice-title" hidden></p>
+      <p id="owner-notice-text" class="owner-notice-text"></p>
+    </div>
     <button id="owner-notice-hide" class="owner-notice-hide" type="button" aria-label="Hide this notice">Hide</button>
   </div>`
 

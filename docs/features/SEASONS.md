@@ -164,14 +164,19 @@ moves focus in, keeps Tab inside, and closes with Escape or the button.
 
 ## Builder notices above the Window tabs
 
-The builder notice uses its own text, link, id and UTC dates in
-`src/window-client/owner-notice.ts`. Hide remembers the notice id in the same
+The builder notice uses its own optional title, text, link, id and UTC dates in
+`src/window-client/owner-notice.ts`. The title is a short heading line above the
+text. Hide remembers the notice id in the same
 browser list as the separate announcement dialog. If storage is unavailable,
 Hide lasts for the current page. The notice follows its dates even if the
-visitor leaves the Window open. The Android launch notice runs from November 21
-at 23:15 UTC to November 28 at 23:15 UTC in 2026. The Android app header button
+visitor leaves the Window open. The holiday release notice
+(`holiday-release-2026-12`) starts at the start of the release's UTC day and
+ends exactly seven days later; until the release day is known, both instants
+hold a placeholder week that the release-day prep commit moves together with
+`TOOL_LIST_LAST_CHANGE.liveAt`. The Android app header button
 stays after the notice closes or ends. Both are left out of Window pages
-opened with `?from=app`.
+opened with `?from=app`, so the Play link in the notice never shows inside the
+app; the app keeps the separate announcement dialog.
 
 ## The slogan word fonts
 

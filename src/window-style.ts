@@ -187,7 +187,9 @@ button { color: inherit; }
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.46);
   font: 700 0.875rem/1.45 Arial, Helvetica, sans-serif;
 }
-.owner-notice-text { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.owner-notice-body { flex: 1 1 auto; min-width: 0; }
+.owner-notice-title { margin: 0 0 0.2rem; font: 900 1rem/1.3 Arial, Helvetica, sans-serif; color: var(--ink); }
+.owner-notice-text { margin: 0; overflow-wrap: anywhere; }
 .owner-notice-text a { color: var(--brick-deep); font-weight: 900; text-decoration-thickness: 2px; }
 .owner-notice-text a:hover { color: var(--ink); }
 .owner-notice-hide {
@@ -206,7 +208,7 @@ button { color: inherit; }
 .owner-notice-hide:hover { background: var(--brick-deep); border-color: var(--brick-deep); }
 @media (max-width: 40rem) {
   .owner-notice { flex-wrap: wrap; font-size: 0.85rem; }
-  .owner-notice-text { flex-basis: 100%; }
+  .owner-notice-body { flex-basis: 100%; }
   .owner-notice-hide { margin-inline-start: auto; }
 }
 @media (forced-colors: active) {

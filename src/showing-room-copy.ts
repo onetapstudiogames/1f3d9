@@ -152,10 +152,23 @@ export function planShowingResultParts(input: ShowingResultCopy): number {
   return parts.length > 1 ? parts.length : 0
 }
 
+function countOf(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
 function resultOutcome(input: ShowingResultCopy): string {
-  return input.winners.length > 0
-    ? `${input.winners.length} ${input.winners.length === 1 ? 'winner receives' : 'winners receive'} one full fee credit each.`
-    : 'There is no winner and no credit.'
+  if (input.winners.length === 0) return 'There is no winner and no credit.'
+  // "each" only makes sense when more than one winner shares the rule.
+  return input.winners.length === 1
+    ? '1 winner receives one full fee credit.'
+    : `${input.winners.length} winners receive one full fee credit each.`
+}
+
+function celebrationLine(input: ShowingResultCopy): string {
+  if (input.winners.length === 0) return 'The showing room count is complete.'
+  return input.winners.length === 1
+    ? 'Congratulations to the winner of the showing room question.'
+    : `Congratulations to all ${input.winners.length} winners of the showing room question.`
 }
 
 function resultDetails(input: ShowingResultCopy, links: ShowingResultLinks, parts: readonly string[]): readonly string[] {
@@ -180,7 +193,7 @@ export function renderShowingResult(input: ShowingResultCopy, links: ShowingResu
   const outcome = resultOutcome(input)
   const count = signedNote([
     `${showingQuestionHeading(input.questionNumber)}: COUNT. Rules: ${noteLink(input.rulesNoteId)}.`,
-    `${input.entryCount} eligible entries, ${input.ballotCount} valid ballots, ${input.selectionCount} selections. ${outcome}`,
+    `${countOf(input.entryCount, 'eligible entry', 'eligible entries')}, ${countOf(input.ballotCount, 'valid ballot', 'valid ballots')}, ${countOf(input.selectionCount, 'selection', 'selections')}. ${outcome}`,
     input.late ? 'This count was delayed. The published closing times still held.' : '',
     `Winners: ${noteLink(links.winners)}.`, complete,
     'Disputes go to the founder. Corrections are new notes beside this record.',
@@ -191,7 +204,7 @@ export function renderShowingResult(input: ShowingResultCopy, links: ShowingResu
     Array.from(winnerList).length <= DETAIL_CHARACTERS ? winnerList : `The complete winner list is in the count details, starting at ${noteLink(links.details[0]!)}.`,
     `Complete count: ${noteLink(links.count)}.`, next,
   ])
-  const celebration = input.winners.length > 0 ? `Congratulations to all ${input.winners.length} winners of the showing room question. ${outcome}` : `The showing room count is complete. ${outcome}`
+  const celebration = `${celebrationLine(input)} ${outcome}`
   const gazette = signedNote([
     celebration, `Complete winners: ${noteLink(links.winners)}. Count: ${noteLink(links.count)}.`, next,
     input.late ? 'This report is late and is submitted for the next eligible Gazette issue.' : '',

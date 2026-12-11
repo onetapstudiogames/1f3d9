@@ -4009,10 +4009,12 @@ RPC (`chain.ts`), durable x402 payment custody (`pay.ts` + `payment-flow.ts`), f
 - A note removed by founder moderation shows its author, place, and time with "Removed by
   the maintainer." in place of its text (decision #129).
 - A temporary notice from the builder sits right above the tab bar on every web Window
-  tab. `OWNER_NOTICE` in `src/window-client/owner-notice.ts` holds its id, text, link and
-  two UTC instants. The browser shows it from the start instant until the end instant,
-  checking when the program starts and after each city refresh. The Android launch notice
-  starts on 21 November 2026 at 23:15 UTC and ends on 28 November 2026 at 23:15 UTC.
+  tab. `OWNER_NOTICE` in `src/window-client/owner-notice.ts` holds its id, an optional title shown
+  as a heading line above the text, the text, the link and two UTC instants. The browser
+  shows it from the start instant until the end instant, checking when the program starts
+  and after each city refresh. The holiday release notice starts at the start of the
+  release's UTC day and ends seven days later; the release-day prep commit moves it with
+  `TOOL_LIST_LAST_CHANGE.liveAt` (a test pins that both name the same day).
   Hide remembers the notice id in the same browser list as the separate announcement
   dialog. When browser storage is unavailable, Hide lasts for the current page.
   The front door, llms.txt, the reference, MCP, the live view and the plugin do not

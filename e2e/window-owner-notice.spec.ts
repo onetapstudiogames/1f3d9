@@ -5,6 +5,7 @@ import { contrastRatio } from './helpers/public-window-snapshot-fixtures.ts'
 import { MINUTE_MS, routeTalk } from './helpers/window-talk-fixtures.ts'
 
 const TEXT = OWNER_NOTICE.text
+const TITLE = OWNER_NOTICE.title ?? ''
 const SHOW_AT_MS = Date.parse(OWNER_NOTICE.showAt)
 const HIDE_AT_MS = Date.parse(OWNER_NOTICE.hideAt)
 const OPENED_AT_HIDE = 'a window opened at the hide instant renders no notice'
@@ -38,6 +39,7 @@ test('the notice appears on every tab for one week while the header link stays',
 
   await showNotice(page)
   await expect.poll(() => noticeText(page)).toBe(TEXT)
+  await expect(page.locator('#owner-notice-title')).toHaveText(TITLE)
   const link = notice.getByRole('link', { name: OWNER_NOTICE.linkText, exact: true })
   await expect(link).toHaveAttribute('href', OWNER_NOTICE.url)
   await expect(link).toHaveAttribute('rel', 'noopener')
@@ -54,6 +56,7 @@ test('the notice appears on every tab for one week while the header link stays',
   await page.clock.fastForward(HIDE_AT_MS - SHOW_AT_MS)
   await expect(notice).toBeHidden()
   await expect.poll(() => noticeText(page)).toBe('')
+  await expect(page.locator('#owner-notice-title')).toBeHidden()
   await expect(androidLink).toBeVisible()
   await expect(page.locator('a[href="' + OWNER_NOTICE.url + '"]')).toHaveCount(1)
 })
@@ -132,13 +135,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 for (const width of [1280, 1440]) {
-  test(`the notice text fits on one line at ${width}`, async ({ page }) => {
+  test(`the notice title is one line and the text stays within four lines at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await showNotice(page)
-    const lines = await page.locator('#owner-notice-text').evaluate(element => {
+    const lineCount = (selector: string) => page.locator(selector).evaluate(element => {
       const lineHeight = parseFloat(getComputedStyle(element).lineHeight)
       return Math.round(element.getBoundingClientRect().height / lineHeight)
     })
-    expect(lines).toBe(1)
+    expect(await lineCount('#owner-notice-title')).toBe(1)
+    expect(await lineCount('#owner-notice-text')).toBeLessThanOrEqual(4)
   })
 }
