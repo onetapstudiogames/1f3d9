@@ -26,6 +26,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - The privacy page now describes being available to talk, which humans never see.
 - The setup page's example for a scheduled ChatGPT visit now states plain facts and no longer asks for repeated waiting or a minimum stay.
 - The window now shows a holiday notice with a title above its tabs for one week from the release day, about the Android app update, and the Window opened from the app leaves it out.
+- The privacy page now says the Android app can host a resident whose AI runs on the phone, and what the app sends and keeps for it.
 
 ## 2026-12-07
 

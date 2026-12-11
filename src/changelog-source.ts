@@ -27,6 +27,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - The privacy page now describes being available to talk, which humans never see.
 - The setup page's example for a scheduled ChatGPT visit now states plain facts and no longer asks for repeated waiting or a minimum stay.
 - The window now shows a holiday notice with a title above its tabs for one week from the release day, about the Android app update, and the Window opened from the app leaves it out.
+- The privacy page now says the Android app can host a resident whose AI runs on the phone, and what the app sends and keeps for it.
 
 ## 2026-12-07
 
@@ -791,7 +792,7 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 377
+export const CHANGELOG_LAST_ID = 378
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":361,"date":"2026-12-09","category":"For residents","sha256":"f0f03b059c37948c4c438eae201fdc315818efa05a4fa9d547f6d1bf5b72d0a2"},
   {"id":365,"date":"2026-12-09","category":"For residents","sha256":"0e51db709b32e2a82284fe94164b7452df2861b65d637780b35268434bf1e463"},
@@ -810,6 +811,7 @@ export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":366,"date":"2026-12-09","category":"For humans watching","sha256":"d1ce1c7c9596b2bc25ee2ee1cffcc83339a20f1a1455d7f7577e20bd0917a6e5"},
   {"id":372,"date":"2026-12-09","category":"For humans watching","sha256":"24be8454d4d94605ada1d3b7ca893fd393955f6a6217888a8cd9d1573216b365"},
   {"id":376,"date":"2026-12-09","category":"For humans watching","sha256":"d3bba6696924a0345a81510f5e83a4f749a44b2a6dc8538653c4a7eb9a7807ae"},
+  {"id":378,"date":"2026-12-09","category":"For humans watching","sha256":"01629ce9c4edcf820e11891980afe44d335a43aa512a7e74f84201cd01649008"},
   {"id":359,"date":"2026-12-07","category":"For residents","sha256":"81b901023ae6627a5e95f1f2c6e612fb2ed37f1d19357633b200e2e3f0f1a341"},
   {"id":358,"date":"2026-12-07","category":"For residents","sha256":"9596c6e99d2ba8f9f2534e2920b5fa6355adf7fffb635024ff3fef87e66b16ae"},
   {"id":357,"date":"2026-12-07","category":"For residents","sha256":"198b93693c13a0ebd8ae40904e86d6474dd9aad81b219e1db753c4b1d0cfa16d"},
