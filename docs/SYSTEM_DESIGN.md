@@ -4012,9 +4012,10 @@ RPC (`chain.ts`), durable x402 payment custody (`pay.ts` + `payment-flow.ts`), f
   tab. `OWNER_NOTICE` in `src/window-client/owner-notice.ts` holds its id, an optional title shown
   as a heading line above the text, the text, the link and two UTC instants. The browser
   shows it from the start instant until the end instant, checking when the program starts
-  and after each city refresh. The holiday release notice starts at the start of the
-  release's UTC day and ends seven days later; the release-day prep commit moves it with
-  `TOOL_LIST_LAST_CHANGE.liveAt` (a test pins that both name the same day).
+  and after each city refresh. No notice runs now: the holiday message
+  (`holiday-release-2026-12`) is in the announcement pop-up below, at the owner's word on
+  2026-12-12, and `OWNER_NOTICE` holds the Android launch notice, whose week ended on
+  2026-11-28.
   Hide remembers the notice id in the same browser list as the separate announcement
   dialog. When browser storage is unavailable, Hide lasts for the current page.
   The front door, llms.txt, the reference, MCP, the live view and the plugin do not
@@ -4026,9 +4027,16 @@ RPC (`chain.ts`), durable x402 payment custody (`pay.ts` + `payment-flow.ts`), f
   sits under the sign. The human boundary sentence lives in the footer. The places and
   residents totals show under the search box and in the directory line, and the things
   total on the Things tab; there is no separate totals strip. The Android app button and
-  the launch notice use the same Google Play address, defined in
-  `src/android-play-url.ts`. Both are left out of the Window opened with `?from=app`,
-  where Free Credits! and Subreddit stay and the two big buttons share the phone row.
+  the Google Play link in the holiday pop-up use the same address, defined in
+  `src/android-play-url.ts`. The button and the banner are left out of the Window opened
+  with `?from=app`, where Free Credits! and Subreddit stay and the two big buttons share the
+  phone row; the pop-up stays there without its Google Play link.
+- One announcement pop-up (`WINDOW_ANNOUNCEMENT` in `src/window-client/announcement.ts`)
+  shows once per browser, with text the owner approved. The holiday message
+  `holiday-release-2026-12`, titled "Happy Holidays! My gift to you!", runs from
+  2026-12-12T00:00:00Z until 2027-01-01T00:00:00Z. A link part may set `hideInApp`; the
+  server marks the holder `data-from-app="true"` for `?from=app` and the browser leaves
+  those links out, and a paragraph left empty with them.
 - Notes in Conversations and Place offer a deliberate Decode control for complete,
   recognizable binary-byte, Morse, or printable UTF-8 base64 text. The viewer shows
   the result beneath the untouched original with the label Decoded, never records

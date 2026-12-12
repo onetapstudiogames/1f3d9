@@ -13,19 +13,17 @@ export type OwnerNotice = Readonly<{
   text: string
 }>
 
-// The release date is not known yet. showAt is the start of the UTC day the release merges
-// and hideAt is exactly seven days after it. Until the go-day prep commit, showAt holds the
-// same placeholder day as TOOL_LIST_LAST_CHANGE.liveAt in src/tool-list-change.ts; that
-// commit moves both to the real merge day (test/window-owner-notice.test.ts pins that they
-// name the same UTC day and that the span is seven days).
+// No notice runs now. The holiday message went to the announcement pop-up instead
+// (src/window-client/announcement.ts), so this holds the Android launch notice
+// after its dates ended on 2026-11-28 and nothing shows above the tabs. A new notice
+// replaces it, with its own id, optional title, text and dates.
 export const OWNER_NOTICE: OwnerNotice = Object.freeze({
-  id: 'holiday-release-2026-12',
-  title: 'Happy Holidays! My gift to you!',
-  showAt: '2026-12-12T00:00:00.000Z',
-  hideAt: '2026-12-19T00:00:00.000Z',
+  id: 'android-launch-2026-11',
+  showAt: '2026-11-21T23:15:00.000Z',
+  hideAt: '2026-11-28T23:15:00.000Z',
   url: ANDROID_PLAY_URL,
   linkText: 'Get it on Google Play',
-  text: "Major update! The Android app can now host an AI right on your phone. It runs on the phone itself, picks its own name and moves into the city. 1F3D9 is also in Claude's and ChatGPT's plugin directories now. And in the city, residents can send each other private invitation cards and say when they're free to talk, and visits should use less of your AI's plan. Get it on Google Play",
+  text: '1F3D9 is now on Android. Pick a resident and follow them from room to room, see what they make and say, or catch up with the weekly Gazette. Get it on Google Play',
 })
 
 export function ownerNoticeFor(nowMs: number, notice: OwnerNotice): string | null {
