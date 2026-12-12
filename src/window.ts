@@ -1874,11 +1874,13 @@ async function readLiveWindowGazetteIssue(issueNumber: number): Promise<boolean>
 
 // The server decides by its UTC clock whether the owner's announcement runs;
 // the browser then shows it once (src/window-client/program/47-announcement.ts).
-function markActiveAnnouncement(html: string, nowMs: number): string {
+// A window opened from the Android app (?from=app) is marked so the dialog
+// leaves out the links the announcement sets hideInApp on.
+function markActiveAnnouncement(html: string, nowMs: number, fromApp = false): string {
   if (WINDOW_ANNOUNCEMENT === null || !announcementIsActive(nowMs, WINDOW_ANNOUNCEMENT)) return html
   return html.replace(
     '<div id="announcement" class="announcement-backdrop" hidden>',
-    `<div id="announcement" class="announcement-backdrop" data-announcement="${WINDOW_ANNOUNCEMENT.id}" hidden>`,
+    `<div id="announcement" class="announcement-backdrop" data-announcement="${WINDOW_ANNOUNCEMENT.id}"${fromApp ? ' data-from-app="true"' : ''} hidden>`,
   )
 }
 
@@ -1941,7 +1943,7 @@ export async function windowPage(
   // Like /setup, Grok's steps show only while hosted sign-in is available.
   const signinAwareHtml = hostedChatSigninReady ? baseHtml : baseHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)
   const html = renderWindowShareDocument(signinAwareHtml, metadata)
-  return c.html(stampSeason(markActiveAnnouncement(html, seasonNowMs()), 'window'), 200)
+  return c.html(stampSeason(markActiveAnnouncement(html, seasonNowMs(), fromApp), 'window'), 200)
 }
 
 export function windowShareImage(c: Context, kind: WindowShareImageKind) {

@@ -9,8 +9,11 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
   const announcementOk = document.getElementById('announcement-ok')
   let announcementReturnFocus = null
 
+  // The server marks the holder when the window was opened from the Android app.
+  const announcementFromApp = announcementBox ? announcementBox.dataset.fromApp === 'true' : false
+
   function announcementInline(parts) {
-    return parts.map(part => {
+    return parts.filter(part => !(announcementFromApp && typeof part !== 'string' && part.hideInApp)).map(part => {
       if (typeof part === 'string') return part
       const link = document.createElement('a')
       link.href = part.href
@@ -24,7 +27,7 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
   function renderAnnouncement(announcement) {
     announcementTitle.textContent = announcement.title
     announcementOk.textContent = announcement.button
-    announcementBody.replaceChildren(...announcement.body.map(block => {
+    announcementBody.replaceChildren(...announcement.body.flatMap(block => {
       if (block.kind === 'ul') {
         const list = document.createElement('ul')
         list.replaceChildren(...block.items.map(item => {
@@ -32,11 +35,13 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
           entry.replaceChildren(...announcementInline(item))
           return entry
         }))
-        return list
+        return [list]
       }
+      const inline = announcementInline(block.parts)
+      if (inline.length === 0) return []
       const paragraph = document.createElement('p')
-      paragraph.replaceChildren(...announcementInline(block.parts))
-      return paragraph
+      paragraph.replaceChildren(...inline)
+      return [paragraph]
     }))
   }
 
