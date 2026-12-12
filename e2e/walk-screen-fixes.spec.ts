@@ -150,5 +150,6 @@ test('the window name search asks for a place thumbnail only when the place has 
   await expect(undrawnOption).toHaveCount(1)
   await expect(undrawnOption.locator('.entity-portrait')).toHaveCount(0)
   expect(placeThumbnails.filter(path => path.startsWith('/api/drawing/place/22/'))).toEqual([])
-  expect(placeThumbnails).toContain('/api/drawing/place/21/thumb.png?rev=10')
+  // The new src is set before the browser's request for it is seen, so wait for the request.
+  await expect.poll(() => placeThumbnails).toContain('/api/drawing/place/21/thumb.png?rev=10')
 })

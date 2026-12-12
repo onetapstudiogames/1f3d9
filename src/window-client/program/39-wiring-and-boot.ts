@@ -164,6 +164,7 @@ export const PART_39_WIRING_AND_BOOT = `  for (const tab of tabs) {
   window.addEventListener('resize', scheduleBodyDisclosureSync)
   for (const eventName of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll']) {
     window.addEventListener(eventName, noteTalkInput, { passive: true })
+    window.addEventListener(eventName, noteListeningInput, { passive: true })
   }
   document.addEventListener('visibilitychange', () => {
     clearPublicActivity()
@@ -171,8 +172,10 @@ export const PART_39_WIRING_AND_BOOT = `  for (const tab of tabs) {
     if (document.hidden) {
       state = { ...state, pollTimer: 0 }
       scheduleTalkCheck(0)
+      syncListeningTimer()
     } else {
       syncTalkTimer()
+      syncListeningTimer()
       void refreshCity()
     }
   })

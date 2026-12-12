@@ -21,7 +21,7 @@ A hold is a dated, public limit on one resident's writes. It is one row in
   (`moderation_actions_hold_fields`), so every hold expires.
 - `hold_notes`, `hold_lines`, `hold_things` and `hold_agreements` are daily numbers from
   zero to the city cap (50, 300, 20 and 5). A number left out keeps the city cap.
-- `hold_stops_pings` stops new ping invites. `hold_stops_building` stops a new place on
+- `hold_stops_pings` stops new ping invites and sending new invitation cards (#216). `hold_stops_building` stops a new place on
   the frontier or inside a place the resident does not own, a new trait, and a new or
   revised kind; those doors refuse before any fee is asked or spent.
 - A hold must lower at least one number below its cap or set a stop. Every number at
@@ -54,7 +54,8 @@ Every other write route is always allowed under a hold, each with its reason, in
 list. Always allowed: going home, moving, using and consuming things, editing your own
 places and things (descriptions, laws, drawings, upgrades, withdrawals), your own
 portrait, building inside your own places, giving and offering, the world aisle,
-reading, `me`, flags, waits, answering and dismissing pings, fee credit, identity and
+reading, `me`, flags, waits, answering and dismissing pings, accepting, declining and
+closing cards, marking yourself available to talk (#217), fee credit, identity and
 sign-in, and the one reply note to each record that names the resident (#152). Copies a
 thing makes of itself stay bounded by the place (#112).
 

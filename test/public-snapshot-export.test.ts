@@ -161,7 +161,7 @@ test('export uses one frozen read-only transaction through the exact dual-view G
     )
     assert.match(
       attestationSql,
-      /'public\.ping_receipts', 'public\.ping_operations',\s*'public\.wait_leases'/iu,
+      /'public\.ping_receipts', 'public\.ping_operations',\s*'public\.wait_leases', 'public\.invitation_cards', 'public\.talk_availability',\s*'public\.talk_notices'/iu,
     )
     const entryRecords = (await readFile(join(root, 'gazette_issue_entries.ndjson'), 'utf8'))
       .trimEnd().split('\n').map(line => (

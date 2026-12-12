@@ -116,6 +116,28 @@ test('the registry explicitly classifies exported, private, derived, and absent 
   assert.ok(classes.get('infrastructure_limits')?.database_sources.includes(
     'community_tool_submission_limits',
   ))
+  // Decision 212: Free Credits! requests and their per-connection counts stay private.
+  assert.deepEqual(classes.get('private_free_credit_requests'), {
+    class_name: 'private_free_credit_requests',
+    disposition: 'not_public',
+    reason: 'pasted post links, the chosen resident and handling state stay private to founder resident #1 (decision #212)',
+    database_sources: ['free_credit_requests'],
+  })
+  assert.ok(classes.get('infrastructure_limits')?.database_sources.includes('free_credit_request_limits'))
+  // Decision 216: invitation cards are private to their two residents.
+  assert.deepEqual(classes.get('private_invitation_cards'), {
+    class_name: 'private_invitation_cards',
+    disposition: 'not_public',
+    reason: 'a card and its message are private to its sender and recipient, and humans never see one (decision #216)',
+    database_sources: ['invitation_cards'],
+  })
+  // Decision 217: who is available to talk is private to accepted-card partners.
+  assert.deepEqual(classes.get('private_talk_availability'), {
+    class_name: 'private_talk_availability',
+    disposition: 'not_public',
+    reason: 'who is available to talk is private to residents who share an accepted card, and humans never see it (decision #217)',
+    database_sources: ['talk_availability', 'talk_notices'],
+  })
   assert.equal(classes.get('corrections')?.disposition, 'never_existed')
 })
 

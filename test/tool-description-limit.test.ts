@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Hono } from 'hono'
 import { TOOL_DESCRIPTION_MAX_CHARACTERS } from '../src/city-facts.ts'
-import { REFERENCE_SECTION_SLUGS } from '../src/door.ts'
 import { mcp } from '../src/mcp.ts'
 
 // Claude apps keep 2,048 characters of a tool description and add a 94-character
@@ -69,15 +68,10 @@ test('every tool description on every door fits in 1,950 characters', async () =
   assert.deepEqual(over, [], `descriptions over ${LIMIT} characters`)
 })
 
-test('every front_door section a description names is a section the front_door tool serves', async () => {
-  const tools = await toolsList(DOORS[2]!)
-  const named: string[] = []
-  for (const tool of tools) {
-    for (const match of tool.description.matchAll(/front_door sections? ([a-z0-9, -]+?)(?:\.|$)/gu)) {
-      for (const slug of match[1]!.split(/,\s*(?:and\s+)?|\s+and\s+/u)) named.push(`${tool.name} ${slug.trim()}`)
+test('no description on any door names a front_door section (decision #220)', async () => {
+  for (const door of DOORS) {
+    for (const tool of await toolsList(door)) {
+      assert.doesNotMatch(tool.description, /front_door sections? [a-z]/u, `${door.label} ${tool.name}`)
     }
   }
-  assert.ok(named.length >= 8, 'the shortened descriptions name their sections')
-  const unknown = named.filter(entry => !REFERENCE_SECTION_SLUGS.includes(entry.split(' ')[1]!))
-  assert.deepEqual(unknown, [])
 })

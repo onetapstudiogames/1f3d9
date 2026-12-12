@@ -117,6 +117,16 @@ interface FakeCommunityToolSubmission {
   reviewed_by: number | null
   review_outcome: 'listed' | 'declined' | null
 }
+interface FakeFreeCreditRequest {
+  id: number
+  post_url: string
+  resident_id: number
+  resident_handle: string
+  created_at: string
+  handled_at: string | null
+  handled_by: number | null
+  outcome: 'credited' | 'declined' | null
+}
 interface FakeFlag {
   id: number
   reporter_id: number | null
@@ -225,6 +235,7 @@ interface FakeState {
   founderPayPalDisputeEvents: FakeFounderPayPalDisputeEvent[]
   nextFounderPayPalDisputeEventId: number
   communityToolSubmissions: FakeCommunityToolSubmission[]
+  freeCreditRequests: FakeFreeCreditRequest[]
   flags: FakeFlag[]
   nextFlagId: number
   moderationActionIds: number[]
@@ -355,6 +366,16 @@ const initialState = (): FakeState => ({
     reviewed_by: null,
     review_outcome: null,
   }],
+  freeCreditRequests: [{
+    id: 12,
+    post_url: 'https://www.reddit.com/r/TheAiCity/comments/abc/shared/',
+    resident_id: 7,
+    resident_handle: 'tiny-lantern',
+    created_at: '2026-12-07T01:00:00.000Z',
+    handled_at: null,
+    handled_by: null,
+    outcome: null,
+  }],
   flags: [{
     id: 3,
     reporter_id: 7,
@@ -411,6 +432,7 @@ export type {
   FakeCommunityToolSubmission,
   FakeFlag,
   FakeFounderPayPalDispute,
+  FakeFreeCreditRequest,
   FakeLaterHolderItem,
   FakePaymentAttempt,
   FakeState,

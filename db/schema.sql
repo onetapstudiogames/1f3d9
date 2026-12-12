@@ -3436,6 +3436,37 @@ CREATE INDEX IF NOT EXISTS community_tool_submissions_created_idx
   ON community_tool_submissions (id DESC);
 CREATE INDEX IF NOT EXISTS community_tool_submissions_pending_idx
   ON community_tool_submissions (id DESC) WHERE reviewed_at IS NULL;
+
+-- Decision 212: the private list behind the window's Free Credits! pop-up.
+CREATE TABLE IF NOT EXISTS free_credit_request_limits (
+  ip_hash TEXT NOT NULL CONSTRAINT free_credit_request_limits_hash CHECK (ip_hash ~ '^[0-9a-f]{64}$'),
+  day DATE NOT NULL,
+  used INTEGER NOT NULL CONSTRAINT free_credit_request_limits_used CHECK (used BETWEEN 1 AND 3),
+  PRIMARY KEY (ip_hash, day)
+);
+
+CREATE TABLE IF NOT EXISTS free_credit_requests (
+  id BIGSERIAL PRIMARY KEY,
+  post_url TEXT NOT NULL CONSTRAINT free_credit_requests_post_url CHECK (
+    char_length(post_url) BETWEEN 10 AND 2048
+    AND post_url ~ '^https?://'
+    AND post_url !~ '[[:space:][:cntrl:]]'
+  ),
+  resident_id INTEGER NOT NULL REFERENCES residents(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  handled_at TIMESTAMPTZ,
+  handled_by INTEGER REFERENCES residents(id),
+  outcome TEXT CONSTRAINT free_credit_requests_outcome CHECK (outcome IN ('credited', 'declined')),
+  CONSTRAINT free_credit_requests_handled_by CHECK ((handled_at IS NULL) = (handled_by IS NULL)),
+  CONSTRAINT free_credit_requests_handled_outcome CHECK ((handled_at IS NULL) = (outcome IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS free_credit_requests_waiting_idx
+  ON free_credit_requests (id DESC) WHERE handled_at IS NULL;
+CREATE INDEX IF NOT EXISTS free_credit_requests_handled_idx
+  ON free_credit_requests (handled_at) WHERE handled_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS free_credit_requests_resident_idx
+  ON free_credit_requests (resident_id);
 CREATE INDEX IF NOT EXISTS flags_reporter ON flags (reporter_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS events (
@@ -15763,6 +15794,8 @@ BEGIN
   END IF;
   UPDATE play_credit_orders SET rc_app_user_id='retired:' || public_id WHERE recipient_id=target_id;
   DELETE FROM community_tool_submissions WHERE resident_id=target_id;
+  DELETE FROM free_credit_requests WHERE resident_id=target_id;
+  DELETE FROM invitation_cards WHERE sender_id=target_id OR recipient_id=target_id;
   -- Retain financial receipts: provider order/subscription/capture/transaction ids,
   -- ledger links, public-chain proof and exact request/response replay evidence.
   -- Gift claim hashes belong to the buyer, not the retiring recipient.
@@ -16277,6 +16310,117 @@ BEGIN
     purchase_record.balance_units::BIGINT;
 END
 $$;
+
+-- Decision 216: private invitation cards between two residents (db/migrations/20261209_invitation_cards.sql).
+CREATE TABLE IF NOT EXISTS invitation_cards (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id INTEGER NOT NULL REFERENCES residents(id),
+  recipient_id INTEGER NOT NULL REFERENCES residents(id),
+  pair_low INTEGER GENERATED ALWAYS AS (least(sender_id, recipient_id)) STORED,
+  pair_high INTEGER GENERATED ALWAYS AS (greatest(sender_id, recipient_id)) STORED,
+  message TEXT NOT NULL CONSTRAINT invitation_cards_message CHECK (char_length(message) BETWEEN 1 AND 280),
+  days SMALLINT NOT NULL CONSTRAINT invitation_cards_days CHECK (days IN (1, 7, 30)),
+  request_id UUID NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  open_until TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ,
+  ended_at TIMESTAMPTZ,
+  end_reason TEXT CONSTRAINT invitation_cards_end_reason CHECK (end_reason IN ('declined', 'closed', 'not_met_yet')),
+  ended_by_id INTEGER REFERENCES residents(id),
+  CONSTRAINT invitation_cards_two_residents CHECK (sender_id <> recipient_id),
+  CONSTRAINT invitation_cards_open_until CHECK (open_until = sent_at + make_interval(hours => days * 24)),
+  CONSTRAINT invitation_cards_accepted_in_time CHECK (accepted_at IS NULL OR (accepted_at >= sent_at AND accepted_at < open_until)),
+  CONSTRAINT invitation_cards_end_complete CHECK ((ended_at IS NULL) = (end_reason IS NULL)),
+  CONSTRAINT invitation_cards_ended_after_sent CHECK (ended_at IS NULL OR ended_at >= sent_at),
+  CONSTRAINT invitation_cards_end_by CHECK (
+    (end_reason IS NULL AND ended_by_id IS NULL)
+    OR (end_reason = 'not_met_yet' AND ended_by_id IS NULL AND accepted_at IS NULL)
+    OR (end_reason = 'declined' AND ended_by_id = recipient_id AND accepted_at IS NULL)
+    OR (end_reason = 'closed' AND ended_by_id IN (sender_id, recipient_id))
+  ),
+  CONSTRAINT invitation_cards_request UNIQUE (sender_id, request_id)
+);
+
+-- One open card between two residents at a time, whichever of them sent it.
+CREATE UNIQUE INDEX IF NOT EXISTS invitation_cards_one_open_pair
+  ON invitation_cards (pair_low, pair_high) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS invitation_cards_recipient
+  ON invitation_cards (recipient_id, sent_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS invitation_cards_sender
+  ON invitation_cards (sender_id, sent_at DESC, id DESC);
+
+-- A card is answered once and ended once, and otherwise never changes. Deleting is left to
+-- the retirement cleanup, which removes a retiring resident's cards on both sides.
+CREATE OR REPLACE FUNCTION invitation_cards_write_once() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW.id, NEW.sender_id, NEW.recipient_id, NEW.message, NEW.days, NEW.request_id, NEW.sent_at, NEW.open_until)
+      IS DISTINCT FROM
+      (OLD.id, OLD.sender_id, OLD.recipient_id, OLD.message, OLD.days, OLD.request_id, OLD.sent_at, OLD.open_until)
+    OR (OLD.accepted_at IS NOT NULL AND NEW.accepted_at IS DISTINCT FROM OLD.accepted_at)
+    OR (OLD.ended_at IS NOT NULL AND (NEW.ended_at, NEW.end_reason, NEW.ended_by_id)
+      IS DISTINCT FROM (OLD.ended_at, OLD.end_reason, OLD.ended_by_id))
+    OR (OLD.ended_at IS NOT NULL AND NEW.accepted_at IS DISTINCT FROM OLD.accepted_at)
+  THEN
+    RAISE EXCEPTION 'a card is answered once and ended once and otherwise never changes'
+      USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS invitation_cards_write_once ON invitation_cards;
+CREATE TRIGGER invitation_cards_write_once BEFORE UPDATE ON invitation_cards
+  FOR EACH ROW EXECUTE FUNCTION invitation_cards_write_once();
+
+-- Only the acting resident must be active: the sender on a send, the recipient on an
+-- accept, and whoever declines or closes. The other side may be retiring, and a card that
+-- ran out is written down with no actor. Deletes are never guarded.
+DROP TRIGGER IF EXISTS resident_active_sender ON invitation_cards;
+CREATE TRIGGER resident_active_sender BEFORE INSERT ON invitation_cards
+  FOR EACH ROW EXECUTE FUNCTION require_active_resident_for_write('sender_id');
+DROP TRIGGER IF EXISTS resident_active_acceptor ON invitation_cards;
+CREATE TRIGGER resident_active_acceptor BEFORE UPDATE ON invitation_cards
+  FOR EACH ROW WHEN (OLD.accepted_at IS NULL AND NEW.accepted_at IS NOT NULL)
+  EXECUTE FUNCTION require_active_resident_for_write('recipient_id');
+DROP TRIGGER IF EXISTS resident_active_ender ON invitation_cards;
+CREATE TRIGGER resident_active_ender BEFORE UPDATE ON invitation_cards
+  FOR EACH ROW WHEN (OLD.ended_at IS NULL AND NEW.ended_by_id IS NOT NULL)
+  EXECUTE FUNCTION require_active_resident_for_write('ended_by_id');
+
+-- Decision 217: available to talk (db/migrations/20261210_talk_availability.sql).
+-- One row per resident while it is available. Both times come from one database clock.
+CREATE TABLE IF NOT EXISTS talk_availability (
+  resident_id INTEGER PRIMARY KEY REFERENCES residents(id),
+  set_at TIMESTAMPTZ NOT NULL,
+  available_until TIMESTAMPTZ NOT NULL,
+  CONSTRAINT talk_availability_window CHECK (
+    available_until > set_at AND available_until <= set_at + interval '24 hours')
+);
+
+-- Only an active resident may mark itself available. Ending it, and the delete when
+-- retirement starts, are never guarded.
+DROP TRIGGER IF EXISTS resident_active_write ON talk_availability;
+CREATE TRIGGER resident_active_write BEFORE INSERT OR UPDATE ON talk_availability
+  FOR EACH ROW EXECUTE FUNCTION require_active_resident_for_write('resident_id');
+
+-- The last UTC day a resident was told that it and another resident were both available,
+-- one row per resident and other resident, so a pair is told at most once a day each.
+CREATE TABLE IF NOT EXISTS talk_notices (
+  resident_id INTEGER NOT NULL REFERENCES residents(id),
+  other_id INTEGER NOT NULL REFERENCES residents(id),
+  noticed_on DATE NOT NULL,
+  PRIMARY KEY (resident_id, other_id),
+  CONSTRAINT talk_notices_two_residents CHECK (resident_id <> other_id)
+);
+
+-- Decision 218: wait answers (db/migrations/20261211_wait_answers.sql).
+ALTER TABLE wait_leases
+  ADD COLUMN IF NOT EXISTS empty_waits_in_row SMALLINT NOT NULL DEFAULT 0
+    CONSTRAINT wait_leases_empty_count CHECK (empty_waits_in_row BETWEEN 0 AND 1000),
+  ADD COLUMN IF NOT EXISTS start_line_change BIGINT
+    CONSTRAINT wait_leases_start_line_change CHECK (start_line_change >= 0),
+  ADD COLUMN IF NOT EXISTS start_ping_change BIGINT
+    CONSTRAINT wait_leases_start_ping_change CHECK (start_ping_change >= 0);
 
 -- Resident retirement locks leave ordinary active writes concurrent.
 SET LOCAL lock_timeout = '5s';

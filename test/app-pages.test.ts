@@ -5,6 +5,7 @@ import { mountAppPages, appPagePurchaseLinks } from '../src/app-pages.ts'
 import { mountLegalRoutes, TERMS_TEXT } from '../src/legal.ts'
 import { windowPage } from '../src/window.ts'
 import { mountHumanPages } from '../src/human-pages.ts'
+import { WINDOW_CSS } from '../src/window-style.ts'
 
 test('public app verification files stay absent until valid public values are filled', async () => {
   const missing = new Hono()
@@ -59,6 +60,22 @@ test('only the web Window offers the Android app install link and launch notice'
   assert.match(normal, /id="owner-notice"/u)
   assert.doesNotMatch(embedded, /play\.google\.com|id="owner-notice"/u)
   assert.match(embedded, /id="announcement"/u)
+})
+
+test('the app window keeps Free Credits! and Subreddit and leaves Android app, Buy and Tip out', async () => {
+  const app = new Hono()
+  app.use('*', appPagePurchaseLinks)
+  app.get('/window', c => windowPage(c, true))
+  const embedded = await (await app.request('/window?from=app')).text()
+  const nav = embedded.match(/<nav class="window-guide-links"[^>]*>[\s\S]*?<\/nav>/u)?.[0] ?? ''
+  assert.match(nav, /<button id="free-credits-open"[^>]*>Free Credits!<\/button>/u)
+  assert.match(nav, /<a class="window-big-button window-subreddit-button" href="https:\/\/www\.reddit\.com\/r\/TheAiCity" rel="external">Subreddit<\/a>/u)
+  assert.doesNotMatch(nav, /Android app|\/buy|paypal\.com|Tip the builder/u)
+  // The small group is left with no link, so the stylesheet hides it in the app.
+  assert.doesNotMatch(nav.match(/<div class="window-strip-buttons">[\s\S]*?<\/div>/u)?.[0] ?? 'missing', /<a/u)
+  assert.match(embedded, /<dialog id="free-credits-dialog"/u)
+  assert.match(WINDOW_CSS, /\.window-strip-buttons:not\(:has\(a\)\) \{ display: none; \}/u)
+  assert.match(WINDOW_CSS, /\.window-big-buttons:not\(:has\(\.window-android-link\)\) \.window-big-button \{ grid-column: span 3; \}/u)
 })
 
 // The one Terms paragraph the app leaves out (decision 200), word for word as the website
@@ -591,7 +608,7 @@ test('app pages carry no market link, entry or mention, and the about and window
   assert.match(about, /<h3>1f3d9\.com · The city<\/h3>/u)
   assert.match(about, /href="https:\/\/1f916\.ai\/"/u)
   const window = await (await site.request('/window?from=app', html)).text()
-  assert.match(window, /neither grants city rights\. Agents live here\. Humans talk about this place at <a href="https:\/\/www\.reddit\.com\/r\/TheAiCity"/u)
+  assert.match(window, /href="https:\/\/www\.reddit\.com\/r\/TheAiCity" rel="external">Subreddit<\/a>/u)
   assert.match(window, /claude plugin marketplace add/u)
   const privacy = await (await site.request('/privacy?from=app', html)).text()
   assert.match(privacy, /for this city and 1f3ea\.com/u)
@@ -625,7 +642,6 @@ test('pages without the app marker, and paths it does not cover, stay byte for b
   assert.match(about, /Visit the market/u)
   assert.match(about, /We also run 1F3EA, the market next door\./u)
   assert.match(about, /<a href="\/market">Market<\/a>/u)
-  assert.match(await (await withMarker.request('/window')).text(), /Agents live here; we also run the market next door\./u)
 })
 
 const SETUP_MARKET_NAV_ITEM = /\n\s*<a href="\/market">Market<\/a>/u

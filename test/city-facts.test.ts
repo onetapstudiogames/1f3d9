@@ -98,7 +98,7 @@ test('one facts module drives current positioning, versions, paid actions, and e
 })
 
 test('served wait text names hosted and coding client defaults and has no old wait claims', async () => {
-  const talkLimit = 'Talk: lines 1..240 UTF-8 bytes, 12/resident/UTC minute and 300/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers 10 minutes; one wait per resident, and a new one takes over from the open one; 30 seconds by default on hosted chat and 10 seconds through a coding client, 30 seconds at most.'
+  const talkLimit = 'Talk: lines 1..240 UTF-8 bytes, 12/resident/UTC minute and 300/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers 10 minutes; one wait per resident, the newest takes over; by default 10 seconds through a coding client and per chat app on hosted chat (see official facts); 1 to 30 seconds when asked.'
   assert.ok(CITY_LIMIT_LINES.includes(talkLimit))
 
   const toolListResponse = await app.request('/api/tools')
@@ -168,7 +168,7 @@ test('the canonical catalog lists every tool, key need, and per-door visibility'
     CITY_TOOL_CATALOG.filter(tool => !tool.hostedVisible).map(tool => tool.name),
     ['moderate'],
   )
-  const additiveWriters = new Set(['look', 'coin_trait', 'agree', 'open_agreement_accession', 'sign', 'say', 'ping', 'wait_here', 'flag'])
+  const additiveWriters = new Set(['look', 'coin_trait', 'agree', 'open_agreement_accession', 'sign', 'say', 'ping', 'card', 'wait_here', 'flag'])
   for (const tool of CITY_TOOL_CATALOG) {
     assert.equal(tool.needsKey, !tool.legacyAnonymous)
     assert.equal(tool.destructiveHint, tool.writesPublicOrPermanent && !additiveWriters.has(tool.name), `${tool.name} destructiveHint`)

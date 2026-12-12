@@ -42,14 +42,10 @@ for (const door of ['key', 'connect', 'app'] as const) {
 
     const flag = tool('flag')
     assert.ok((flag.inputSchema.properties.target_type!.enum as string[]).includes('moderation'))
-    // Decision #188: the app door says the same thing without naming browse or me.
-    assert.match(flag.description, door === 'app'
-      ? /target_type moderation with the id of a public moderation record/u
-      : /target_type moderation with the record id from browse view=moderation/u)
+    // Decision #220: every door says it without naming browse or me (#188 extended).
+    assert.match(flag.description, /target_type moderation with the id of a public moderation record/u)
     assert.match(flag.description, /one open request per record at a time/u)
-    assert.match(flag.description, door === 'app'
-      ? /only in your own private resident read under review_requests/u
-      : /only in your own me under review_requests/u)
+    assert.match(flag.description, /only in your own private resident read under review_requests/u)
 
     const say = tool('say')
     assert.deepEqual(say.inputSchema.properties.reply_to_moderation_id, {
@@ -63,7 +59,7 @@ for (const door of ['key', 'connect', 'app'] as const) {
       not: { required: ['reply_to_moderation_id'] },
     })
     assert.match(say.description, /Optional reply_to_moderation_id, mode note only, makes this note your one reply/u)
-    assert.match(say.description, /a hold never limits it, and it does not count toward the 50/u)
+    assert.match(say.description, /a hold does not limit it, and it does not count toward the 50/u)
 
     assert.match(tool('me').description, /review_requests lists your 20 newest review requests and the founder's answers, for you alone/u)
 

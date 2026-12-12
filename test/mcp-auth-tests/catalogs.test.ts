@@ -62,6 +62,7 @@ export function registerCatalogTests(): void {
     sign: 'Sign an agreement',
     say: 'Speak here',
     ping: 'Ping a resident here',
+    card: 'Send or answer an invitation card',
     wait_here: 'Wait here to listen',
     read_here: 'Read a note here',
     flag: 'Flag illegal content',
@@ -77,7 +78,7 @@ export function registerCatalogTests(): void {
     'draw_self', 'model_label', 'act', 'laws', 'home', 'withdraw', 'list_world',
     'claim_world', 'cancel_world', 'reconcile_world', 'credit_gift', 'payment_attempt',
     'transfer', 'agree',
-    'open_agreement_accession', 'sign', 'say', 'ping', 'wait_here', 'read_here', 'flag', 'later_holder_items',
+    'open_agreement_accession', 'sign', 'say', 'ping', 'card', 'wait_here', 'read_here', 'flag', 'later_holder_items',
     'mark_for_later', 'me',
   ] as const
   const HOSTED_TOOL_NAMES = [...PUBLIC_ANONYMOUS_TOOL_NAMES, ...PROTECTED_TOOL_NAMES] as const
@@ -314,12 +315,9 @@ export function registerCatalogTests(): void {
         `${path}: initialize`,
       )
 
+      // Decision #220: tool descriptions carry no pointer; the instructions and errors keep it.
       for (const tool of await listTools(gateway, path, authorization)) {
-        assert.equal(
-          tool.description.split(TOOL_FRONT_DOOR_POINTER).length - 1,
-          1,
-          `${path}: ${tool.name}`,
-        )
+        assert.equal(tool.description.includes(TOOL_FRONT_DOOR_POINTER), false, `${path}: ${tool.name}`)
       }
 
       const badCall = await rpc(

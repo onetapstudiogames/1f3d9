@@ -10,13 +10,13 @@
 // without a cycle.
 
 export const TOOL_LIST_LAST_CHANGE = Object.freeze({
-  // model_label (decision 204): the deploy instant is not known yet, so the last millisecond of
-  // the merge UTC day; move it to the real merge day if the merge lands on another day.
-  liveAt: '2026-11-25T23:59:59.999Z',
+  // card (decision 216): the deploy instant is not known yet, so the last millisecond of the
+  // merge UTC day; move it to the real merge day if the merge lands on another day.
+  liveAt: '2026-12-12T23:59:59.999Z',
   // /mcp with a valid resident key lists every tool.
-  keyDoorCount: 45,
+  keyDoorCount: 46,
   // /mcp/connect omits founder-only moderate.
-  hostedDoorCount: 44,
+  hostedDoorCount: 45,
 })
 
 export const STALE_TOOLS_FIX =

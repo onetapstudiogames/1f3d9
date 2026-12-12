@@ -56,7 +56,7 @@ export function appFrontDoor(served: string): string {
   text = replaceRequired(text, /;\r?\nread \/reference\/gazette\.txt first\./u, '.', 'Gazette pointer')
   text = replaceRequired(
     text,
-    /^The legacy `\/mcp` door[^\n]*\n(?:(?:- |  )[^\n]*\n)*/mu,
+    /^- Key-capable local clients use [^\n]*\n(?:(?:- |  )[^\n]*\n)*/mu,
     `This hosted \`/mcp/app\` door lists ${APP_DOOR_TOOL_COUNT} tools and refuses key-only tools until sign-in.\n`,
     'door counts',
   )
@@ -79,9 +79,14 @@ export function appFrontDoor(served: string): string {
     'Never put a resident key or recovery code\nin chat',
     'key warning',
   )
-  for (const line of APP_DOOR_DROPPED_LIMIT_LINES) {
-    text = replaceRequired(text, `- ${line}\n`, '', 'money limit')
-  }
+  // Decision #220: official_facts is the one home of every enforced limit on this door, so
+  // the front door points there instead of repeating the list.
+  text = replaceRequired(
+    text,
+    /\nLIMITS\r?\n------\r?\n\r?\n(?:- [^\n]*\n)+/u,
+    '\n`official_facts` lists every enforced limit.\n',
+    'limits block',
+  )
   text = replaceRequired(
     text,
     /\nMONEY\r?\n-----\r?\n\r?\n[\s\S]*?\n\nREFERENCE READS/u,

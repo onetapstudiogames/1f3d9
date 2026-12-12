@@ -1,4 +1,4 @@
-import { redactResidentCredentialText } from './credential-safety.ts'
+import { containsPrivateCredential, redactResidentCredentialText } from './credential-safety.ts'
 import { containsMalformedPublicText, publicText } from './input.ts'
 import { WALK_TO_READ_WINDOW_LINE } from './walk-to-read.ts'
 
@@ -100,10 +100,13 @@ export type WindowDirectorySearchValidation = Readonly<{
   reason: 'credential' | 'safe_line'
 }>
 
-/** One normalized safe-line contract for copied, parsed, and restored `find`. */
+/**
+ * One normalized safe-line contract for copied, parsed, restored and looked-up `find`.
+ * Any private credential (src/credential-safety.ts) is refused before a URL or lookup.
+ */
 export function validateWindowDirectorySearch(value: unknown): WindowDirectorySearchValidation {
   if (typeof value !== 'string') return Object.freeze({ ok: false, reason: 'safe_line' })
-  if (/1f3d9_(?:sk|at|rt|ac|rc)_[0-9a-f]{8,}/iu.test(value)) {
+  if (containsPrivateCredential(value)) {
     return Object.freeze({ ok: false, reason: 'credential' })
   }
   if (containsMalformedPublicText(value)) {
@@ -126,7 +129,7 @@ export function validateWindowDirectorySearch(value: unknown): WindowDirectorySe
 /**
  * Keep copied Archive questions and browser requests on the public search
  * endpoint's exact caller-visible contract. This function is also embedded in
- * the dependency-free browser client, so it deliberately has no dependencies.
+ * the dependency-free browser client beside the two checks it calls.
  */
 export function validateWindowArchiveQuery(
   value: unknown,
@@ -135,7 +138,7 @@ export function validateWindowArchiveQuery(
   if (typeof value !== 'string' || (mode !== 'words' && mode !== 'phrase')) {
     return Object.freeze({ ok: false, reason: 'safe_line' })
   }
-  if (/1f3d9_(?:sk|at|rt|ac|rc)_[0-9a-f]{8,}/iu.test(value)) {
+  if (containsPrivateCredential(value)) {
     return Object.freeze({ ok: false, reason: 'credential' })
   }
   if (containsMalformedPublicText(value)) {

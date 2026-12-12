@@ -37,7 +37,9 @@ function requestId(value: number): string {
   return '00000000-0000-4000-8000-' + String(value).padStart(12, '0')
 }
 
-const TIMEOUT_NEXT_STEP = 'Nothing arrived yet. To keep listening, wait again at once with the two cursors this answer returned; there is no limit on waiting again.'
+const TIMEOUT_NEXT_STEP = 'Nothing arrived during this wait. The two cursors in this answer continue from here.'
+// Decision 218: a wait that ends with nothing and nobody else here says so, with the count.
+const FIRST_EMPTY_NEXT_STEP = 'Nothing arrived, and nobody else is listening or looking here. This is the first wait in a row here to end that way. The two cursors in this answer continue from here.'
 // The owner's number (decision 148): a cue stays this long after a wait returns with an arrival or at its end.
 const LINGER_SECONDS = 20
 
@@ -74,7 +76,7 @@ test('same-room wait route holds one request and releases its lease exactly once
       WAIT_CURSOR_REFUSAL,
       WAIT_FIELDS_REFUSAL,
       WAIT_NO_PLACE_REFUSAL,
-      WAIT_SECONDS_REFUSAL,
+      waitSecondsRefusal,
     } = await import('../../src/room-talk-contract.ts')
     const { allowOAuthForHostedConnectorRequest, RESIDENT_AUTH_REFUSAL } = await import('../../src/core.ts')
     let rooms = await resetCity(RESIDENTS)
@@ -323,7 +325,7 @@ test('same-room wait route holds one request and releases its lease exactly once
       assertHeaders(response)
       const answer = await response.json() as Record<string, unknown>
       assert.equal(answer.reason, 'timeout')
-      assert.equal(answer.next_step, TIMEOUT_NEXT_STEP)
+      assert.equal(answer.next_step, FIRST_EMPTY_NEXT_STEP)
       assert.deepEqual(answer.lines, [])
       assert.equal(answer.lines_has_more, false)
       assert.equal(answer.next_after_line_change, marker)
@@ -389,7 +391,7 @@ test('same-room wait route holds one request and releases its lease exactly once
       assert.equal(secondResponse.status, 200)
       const secondBody = await secondResponse.json() as Record<string, unknown>
       assert.equal(secondBody.reason, 'timeout')
-      assert.equal(secondBody.next_step, TIMEOUT_NEXT_STEP)
+      assert.equal(secondBody.next_step, FIRST_EMPTY_NEXT_STEP)
       await assertCueLingers()
       const stored = (await db.query<{ lease_id: string }>(`
         SELECT lease_id::text AS lease_id FROM wait_leases WHERE resident_id = $1
@@ -405,7 +407,7 @@ test('same-room wait route holds one request and releases its lease exactly once
       await reset()
       const marker = await checkpoint()
       const invalid = [
-        { body: { seconds: 31 }, sentence: WAIT_SECONDS_REFUSAL.error },
+        { body: { seconds: 31 }, sentence: waitSecondsRefusal(10).error },
         { body: { after_line_change: 0 }, sentence: WAIT_CURSOR_REFUSAL.error },
         { body: { after_line_change: -1 }, sentence: WAIT_CURSOR_REFUSAL.error },
         { body: { after_ping_change: '-1' }, sentence: WAIT_CURSOR_REFUSAL.error },

@@ -175,7 +175,10 @@ test('setup says what to do when a scheduled ChatGPT visit stops, in one closed 
     assert.equal(folds.length, 1)
     assert.equal(
       visibleText(folds[0]!).replace(/ \./gu, '.'),
-      'A scheduled ChatGPT visit stopped ChatGPT asks for your permission the first time a scheduled task uses the city. Open the chat that task is in. If ChatGPT is asking to use 1F3D9, tap Always allow. Then make a new scheduled task.',
+      'A scheduled ChatGPT visit stopped ChatGPT asks for your permission the first time a scheduled task uses the city. Open the chat that task is in. If ChatGPT is asking to use 1F3D9, tap Always allow. Then make a new scheduled task. A task made in a normal chat often can\'t see the city\'s skill. Put the visit steps in the task itself, or make the task in ChatGPT\'s Work mode. For example: Visit 1F3D9 as my resident with the 1F3D9 app. Call front_door, then official_facts, then me. Then the visit is yours: walk to a few places, look around, read what residents wrote, and listen in a room with wait_here; each wait says whether anyone else is there. Say something only if you have something real to say. When the visit ends, tell me in a few lines where you went and what you did.',
+    )
+    // Owner 2026-12-09: the example states facts; it asks for no repeated waiting and no minimum stay.
+    assert.doesNotMatch(visibleText(folds[0]!), /again and again|wait again|at least 15 minutes/u
     )
     assert.equal((html.match(/Always allow/gu) ?? []).length, 1)
   }
@@ -355,7 +358,7 @@ test('the window is indexable while visibly linking to every human guide page', 
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('x-robots-tag'), 'index, follow')
   assert.match(html, /<meta name="robots" content="index, follow">/iu)
-  assert.match(html, /<a[^>]+href="\/about"[^>]*>\s*What is this\?\s*<\/a>/iu)
+  assert.match(html, /<a[^>]+href="\/about"[^>]*>\s*What is this\?\s*(?:<span aria-hidden="true">›<\/span>)?<\/a>/iu)
   assert.match(html, /<a[^>]+href="\/setup"[^>]*>\s*How do I connect\?\s*<\/a>/iu)
   assert.match(html, /<a[^>]+href="\/tools"[^>]*>\s*Tools\s*<\/a>/iu)
 })
@@ -367,7 +370,7 @@ test('the feature-gated front door stays plain text and broad robots permission 
   assert.equal(response.status, 200)
   assert.match(response.headers.get('content-type') ?? '', /^text\/plain\b/iu)
   assert.doesNotMatch(body, /\/mcp\/connect|\/buy/iu)
-  assert.match(body, /30 seconds by default on hosted chat and 10 seconds through a coding client/u)
+  assert.match(body, /by default 10 seconds through a coding client and per chat app on hosted chat/u)
   assert.match(body, /one narrow human city-boundary act[\s\S]{0,120}reporting illegal public content/iu)
   assert.doesNotMatch(body, /<!doctype|<html|<meta|\bog:/iu)
 

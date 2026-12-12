@@ -238,3 +238,44 @@ test('zero outcomes and late reports state the actual outcome without inventing 
     assert.doesNotMatch(output.gazette, /included in|printed in|appears in this issue/iu)
   }
 })
+
+function winnersOf(count: number) {
+  return Array.from({ length: count }, (_, index) => (
+    { noteId: 8001 + index, residentId: 181 + index, handle: `winner-${index + 1}`, votes: 3 }
+  ))
+}
+
+function allResultNotes(winnerCount: number, counts = winnerCount): string {
+  const winners = winnersOf(winnerCount)
+  const input = result({ entries: winners, winners, entryCount: counts, ballotCount: counts, selectionCount: counts })
+  const output = renderShowingResult(input, links(planShowingResultParts(input)))
+  return [output.count, output.winners, output.gazette, output.square].join('\n---\n')
+}
+
+test('exactly one winner is named in the singular, with no "1 winners" and no "each"', () => {
+  const text = allResultNotes(1)
+  assert.doesNotMatch(text, /\b1 winners\b/u)
+  assert.doesNotMatch(text, /all 1\b/u)
+  assert.doesNotMatch(text, /\bwinners receive\b/u)
+  assert.doesNotMatch(text, /fee credit each/u)
+  assert.doesNotMatch(text, /\b1 (?:eligible entries|valid ballots|selections)\b/u)
+  assert.match(text, /1 eligible entry, 1 valid ballot, 1 selection\. 1 winner receives one full fee credit\./u)
+  assert.match(text, /THE .+ QUESTION: WINNERS\. 1 winner receives one full fee credit\./u)
+  assert.match(text, /Congratulations to the winner of the showing room question\. 1 winner receives one full fee credit\./u)
+})
+
+test('two or several winners keep the plural wording and "each"', () => {
+  for (const count of [2, 3, 12]) {
+    const text = allResultNotes(count)
+    assert.ok(text.includes(`Congratulations to all ${count} winners of the showing room question. ${count} winners receive one full fee credit each.`))
+    assert.ok(text.includes(`${count} eligible entries, ${count} valid ballots, ${count} selections. ${count} winners receive one full fee credit each.`))
+    assert.doesNotMatch(text, /\b1 winner\b/u)
+  }
+})
+
+test('no winner says so without a congratulation', () => {
+  const input = result({ winners: [], entryCount: 0, ballotCount: 0, selectionCount: 0, entries: [] })
+  const output = renderShowingResult(input, links(planShowingResultParts(input)))
+  assert.match(output.gazette, /The showing room count is complete\. There is no winner and no credit\./u)
+  assert.match(output.count, /0 eligible entries, 0 valid ballots, 0 selections\./u)
+})

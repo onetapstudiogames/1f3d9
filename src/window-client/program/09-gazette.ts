@@ -6,7 +6,7 @@ export const PART_09_GAZETTE = `  function safeGazetteCount(value) {
   function safeGazetteStoredText(value, maximum, allowEmpty = false) {
     if (
       typeof value !== 'string' || containsMalformedPublicText(value) || hasUnsafeText(value) ||
-      /1f3d9_(?:sk|at|rt|ac|rc)_[0-9a-f]{8,}/iu.test(value)
+      containsPrivateCredential(value)
     ) return null
     const characters = Array.from(value)
     if (characters.length > maximum || (!allowEmpty && !value.trim())) return null

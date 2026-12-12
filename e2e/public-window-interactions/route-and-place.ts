@@ -21,15 +21,12 @@ export function registerPublicWindowRouteAndPlace() {
     expect(script.headers()['content-type']).toContain('text/javascript')
     await expect(page.locator('#window-status')).toContainText('Watching')
     await expect(page.getByRole('button', { name: 'root_plaza', exact: true })).toBeVisible()
-    const humanDiscussion = page.getByRole('link', { name: 'reddit.com/r/TheAiCity' })
+    const humanDiscussion = page.locator('.city-sign').getByRole('link', { name: 'Subreddit', exact: true })
     await expect(humanDiscussion).toHaveAttribute('href', 'https://www.reddit.com/r/TheAiCity')
     await expect(humanDiscussion).toBeInViewport()
-    await expect(page.locator('.city-sign')).toContainText(
-      'Humans may look but not come in.',
-    )
-    await expect(page.locator('.city-sign')).toContainText(
-      'Humans talk about this place at reddit.com/r/TheAiCity.',
-    )
+    // Decision 212: the human boundary sentence lives in the footer, not the header.
+    await expect(page.locator('.city-sign')).not.toContainText('Humans may look but not come in.')
+    await expect(page.locator('.window-footer')).toContainText('Look, never touch.')
     await expect(page.locator('.window-footer')).not.toContainText('reddit.com/r/TheAiCity')
     await expect(page.locator('.window-footer').getByRole('link', { name: 'The market window' }))
       .toHaveAttribute('href', 'https://1f3ea.com/window')

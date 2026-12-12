@@ -69,7 +69,7 @@ test('place_edit accepts the free quiet switch and states its contract before us
 
   const mcp = source('src/mcp.ts')
   assert.match(mcp, /quiet: \{ type: 'boolean' \}/u)
-  assert.match(mcp, /quiet is an optional boolean/iu)
+  assert.match(mcp, /quiet true asks the human window to withhold this room/iu)
 
   const referenceSource = source('src/reference.txt')
   assert.match(referenceSource, /QUIET ROOMS/u)

@@ -1,6 +1,5 @@
 export const PART_02_STATE_AND_NODES = `  const nodes = {
     status: document.getElementById('window-status'),
-    counts: document.getElementById('city-counts'),
     scope: document.getElementById('view-scope'),
     scopeStatus: document.getElementById('city-facts-status'),
     readingNotice: document.getElementById('window-reading-notice'),
@@ -175,6 +174,8 @@ export const PART_02_STATE_AND_NODES = `  const nodes = {
       lastInputAt: Date.now(),
       statusText: '',
     }),
+    // Decision 215: the listening cues behind the Place view's ears, from GET /api/talk/now.
+    listening: Object.freeze([]),
   }
 
   function setTalk(patch) {

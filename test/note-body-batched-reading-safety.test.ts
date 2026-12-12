@@ -225,7 +225,8 @@ test('the MCP look tool description keeps the defense and points to the referenc
   assert.match(compact, /not a picked subset/iu, 'corrects the near-zero-limit mitigation')
   assert.doesNotMatch(compact, /at or near 0/iu, 'must not claim a near-zero limit is a picking tool')
   assert.doesNotMatch(compact, /unsafe|safety/iu, 'carries no safety wording (decision 147)')
-  assert.match(compact, /front_door sections search-and-changes and reading-settings/u, 'names the section that holds MANY BODIES IN ONE READ')
+  // Decision #220: no tool description names a front-door section; the reference holds MANY BODIES IN ONE READ.
+  assert.doesNotMatch(compact, /front_door section/u, 'names no front-door section')
 })
 
 // Round 3 finding: the browse tool description gained its own new sentence
@@ -235,7 +236,7 @@ test('the MCP look tool description keeps the defense and points to the referenc
 // surfaces carry.
 test('the MCP browse tool description names the Gazette default-read gap and its entry_text_limit_bytes mitigation', () => {
   const compact = browseToolDescription.replace(/\s+/gu, ' ')
-  assert.match(compact, /GAZETTE_LIVE_CONTRACT_POINTER/u)
+  assert.match(compact, /Room #454 is the gazette submission room/u)
   assert.match(compact, /submission_room[\s\S]*withdrawal_contract/iu)
 })
 

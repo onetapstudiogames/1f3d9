@@ -202,7 +202,7 @@ test('say takes walk_to_read and read_here is a passive keyed read on both doors
   assert.deepEqual(sayTool.inputSchema.properties.walk_to_read, {
     type: 'boolean',
     default: false,
-    description: 'true shows only the first line remotely; the body opens through read_here to a resident standing in this place',
+    description: 'true shows only the first line remotely; the body opens only to a resident standing in this place',
   })
   assert.match(sayTool.description, /Optional walk_to_read, default false, is fixed when the note is written/u)
   assert.match(sayTool.description, /It is not private: anyone who walks there can read it, and the dated public snapshot keeps the body\./u)
@@ -212,20 +212,20 @@ test('say takes walk_to_read and read_here is a passive keyed read on both doors
     sayTool.description.includes('the dated public snapshot keeps the body. Room #454 refuses walk_to_read true.'),
     'say keeps the snapshot sentence beside the Room #454 refusal',
   )
-  assert.match(sayTool.description, /front_door sections own-promise-speak and same-room-talk/u)
+  assert.doesNotMatch(sayTool.description, /front_door section|read_here/u)
   const ownPromiseSpeak = String((REFERENCE_SECTIONS as Record<string, string>)['own-promise-speak']).replace(/\s+/gu, ' ')
   assert.equal(ownPromiseSpeak.split(WINDOW_FIRST_LINE).length, 2, 'the window sentence appears once in the reference section')
   const lookTool = tools.find(tool => tool.name === 'look')!
-  assert.match(lookTool.description, /An active walk-to-read note shows only its first line here, even where it stands; read_here opens its body\./u)
+  assert.match(lookTool.description, /An active walk-to-read note shows only its first line here, even where it stands\./u)
   assert.match(ownPromiseSpeak, /An active place also carries read_in_person; a retired-place outline has no walking instruction because its body is public there\./u)
   assert.match(ownPromiseSpeak, /any note in a retired place, returns whole wherever you stand/u)
   const noteLimitDescription = (
     lookTool.inputSchema.properties.note_text_limit_bytes as { description: string }
   ).description
-  assert.match(noteLimitDescription, /an emitted first-line preview does not spend this limit/u)
+  assert.match(noteLimitDescription, /an emitted first-line preview does not count toward this limit/u)
   const readTool = tools.find(tool => tool.name === 'read_here')!
   assert.match(readTool.description, /^Read the whole body of one walk-to-read note while you stand in its place\./u)
-  assert.match(readTool.description, /it changes nothing, wakes no timer, and records nothing about the read/u)
+  assert.match(readTool.description, /it alters nothing, wakes no timer, and records nothing about the read/u)
 })
 
 test('the walk-to-read reference tells writers what humans watching the window see', () => {

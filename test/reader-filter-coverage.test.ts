@@ -31,6 +31,7 @@ const MODERATION_READERS: Readonly<Record<string, string>> = Object.freeze({
   'src/gazette-store.ts': 'shaped in src/gazette-routes.ts: an issue read drops the entries of muted notes',
   'src/index.ts': 'shaped: search, changes, events, residents and me',
   'src/later-holder.ts': 'exempt: later_holder_items lists only your own things',
+  'src/list-words.ts': 'shaped in src/index.ts: me and search add words only to records left after mutes, then run the reading filters',
   'src/me-around-you.ts': 'shaped: around_you leaves muted notes and things out in its own SQL and counts them',
   'src/moderation-review.ts': 'exempt: review requests are moderation records about you, which always show',
   'src/moderation-store.ts': 'exempt: the moderation overlay itself; mutes run right after it',
@@ -90,6 +91,10 @@ const SHARED = 'one shared text for everyone, with no resident-written content t
 const MONEY = 'money and ownership facts, which always show'
 const PRIVATE = 'the caller\'s own private record or a founder-only queue'
 const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
+  // Decision 216: a card list holds only the caller's own cards; cards from a resident it
+  // muted are left out and counted, and received messages pass through its reading filters
+  // and muted words (filteredCard in src/card-routes.ts), so the shared list readers do not apply.
+  "src/card-routes.ts '/api/cards'": PRIVATE,
   "src/app-pages.ts '/.well-known/assetlinks.json'": SHARED,
   "src/app-pages.ts '/app-ads.txt'": SHARED,
   "src/human-pages.ts '/setup.js'": HUMAN,
@@ -138,6 +143,8 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "src/index.ts '/gift-redirect.js'": HUMAN,
   "src/index.ts '/api/founder/city-credit/:handle'": PRIVATE,
   "src/index.ts '/api/founder/community-tool-submissions'": PRIVATE,
+  "src/index.ts '/api/founder/free-credit-requests'": PRIVATE,
+  "src/index.ts '/api/founder/free-credit-requests/credited'": PRIVATE,
   "src/index.ts '/api/founder/flags'": PRIVATE,
   "src/index.ts '/mcp'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts '/mcp/connect'": 'door discovery; every tool forwards to the shaped routes',

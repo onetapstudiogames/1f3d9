@@ -1673,6 +1673,170 @@ FROM pg_index i WHERE i.indexrelid = to_regclass('public.events_room_keys');
 Rollback before the merge only: `DROP INDEX CONCURRENTLY public.events_room_keys;` then
 `DROP FUNCTION public.event_room_keys(jsonb);`. After the merge, revert the code first.
 
+### Free credit requests prerequisite
+
+The window's Free Credits! pop-up and the founder list (decision 212) need
+`db/migrations/20261207_free_credit_requests.sql` before the change merges: the new
+code writes `free_credit_requests` and `free_credit_request_limits`, and the old code
+never reads them. The migration creates both tables and three indexes, and replaces
+`scrub_resident_private_payment_data(integer)` with its 2026-11-09 body plus one line
+that deletes a retiring resident's requests. It changes no existing row and holds its
+locks under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: neither table exists and the cleanup function lacks the new line.
+3. `npm run migrate:preview:free-credit-requests` on the PR's Preview branch and the
+   shared Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-free-credit-requests-<yyyymmdd>`:
+   `npm run migrate:production:free-credit-requests`. Record any manual snapshots the
+   runner trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, `scrub_covers_list` must be true, and both counts must be 0.
+   Confirm that production still has `COMMUNITY_TOOL_IP_HASH_KEY` (the `/tools` form shows
+   as enabled), because the route answers 503 without it.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('free_credit_requests','free_credit_request_limits') ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('free_credit_requests'::regclass,'free_credit_request_limits'::regclass) ORDER BY 1,2;
+SELECT indexname FROM pg_indexes WHERE tablename IN ('free_credit_requests','free_credit_request_limits') ORDER BY 1;
+SELECT position('DELETE FROM free_credit_requests WHERE resident_id=target_id'
+  IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_list;
+SELECT (SELECT count(*) FROM free_credit_requests) AS requests, (SELECT count(*) FROM free_credit_request_limits) AS limits;
+```
+
+Merge only after the record is written, never chained with the migration. Rollback is
+merging the previous application; never drop the tables.
+
+### Invitation cards prerequisite
+
+Invitation cards (decision 216) need `db/migrations/20261209_invitation_cards.sql`
+before the change merges: the new code reads and writes `invitation_cards`, and the old
+code never reads it. Run it only after the free credit requests migration is on the same
+target, because both replace `scrub_resident_private_payment_data(integer)` and this one
+starts from that body. The migration creates the table, its one-open-pair unique index and
+two list indexes, the write-once trigger and three retirement write guards (sender on a
+send, recipient on an accept, the resident who declines or closes), and replaces the
+cleanup function with its 2026-12-07 body plus one line that deletes every card a retiring
+resident sent or received. It changes no existing row and holds its locks under a
+two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: the table does not exist, and the cleanup function already deletes
+   `free_credit_requests` but not cards.
+3. `npm run migrate:preview:invitation-cards` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-invitation-cards-<yyyymmdd>`:
+   `npm run migrate:production:invitation-cards`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, both `scrub_covers_*` values must be true, the four
+   triggers must be listed, and the count must be 0.
+
+```sql
+SELECT column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name = 'invitation_cards' ORDER BY ordinal_position;
+SELECT conname, convalidated FROM pg_constraint WHERE conrelid = 'invitation_cards'::regclass ORDER BY 1;
+SELECT indexname FROM pg_indexes WHERE tablename = 'invitation_cards' ORDER BY 1;
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'invitation_cards'::regclass AND NOT tgisinternal ORDER BY 1;
+SELECT position('DELETE FROM free_credit_requests WHERE resident_id=target_id'
+    IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_free_credit,
+  position('DELETE FROM invitation_cards WHERE sender_id=target_id OR recipient_id=target_id'
+    IN pg_get_functiondef('scrub_resident_private_payment_data(integer)'::regprocedure)) > 0 AS scrub_covers_cards;
+SELECT count(*) AS cards FROM invitation_cards;
+```
+
+Record it in `city-ops/fixes/<date>-invitation-cards-migrate-record.md`. Merge only after
+the record is written, never chained with the migration. Rollback is merging the
+previous application; never drop the table.
+
+### Talk availability prerequisite
+
+Available to talk (decision 217) needs `db/migrations/20261210_talk_availability.sql`
+before the change merges: the new code reads and writes `talk_availability` and
+`talk_notices` on every `me` and card list, and the old code never reads them. Run it
+after the invitation cards migration on the same target: the new code reads both, though
+this migration itself names neither the card table nor the cleanup function. It creates
+the two tables, the one-day window check, the two-residents check and one retirement write
+guard on `talk_availability`. It changes no existing table, row or function and holds its
+locks under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: neither table exists, and `invitation_cards` does.
+3. `npm run migrate:preview:talk-availability` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-talk-availability-<yyyymmdd>`:
+   `npm run migrate:production:talk-availability`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, the trigger `resident_active_write` must be listed, and
+   both counts must be 0.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('talk_availability', 'talk_notices') ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass AS table_name, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('talk_availability'::regclass, 'talk_notices'::regclass) ORDER BY 1, 2;
+SELECT tgname FROM pg_trigger WHERE tgrelid = 'talk_availability'::regclass AND NOT tgisinternal ORDER BY 1;
+SELECT (SELECT count(*) FROM talk_availability) AS available, (SELECT count(*) FROM talk_notices) AS notices;
+```
+
+Record it in `city-ops/fixes/<date>-talk-availability-migrate-record.md`. Merge only after
+the record is written, never chained with the migration. Rollback is merging the
+previous application; never drop the tables.
+
+### Wait answers prerequisite
+
+Wait answers (decision 218) need `db/migrations/20261211_wait_answers.sql` before the change
+merges: the new code writes and reads `wait_leases.empty_waits_in_row`,
+`start_line_change` and `start_ping_change` on every wait, and the old code never names
+them, so its inserts take the defaults. Run it after the talk availability migration on
+the same target, in release order; it names no other new table. It adds three columns with
+a constant default or none and their three checks to `wait_leases`, rewrites no row, and
+holds its lock under a two-second lock limit and a 30-second statement limit. Every wait
+touches this table, so a lock wait over two seconds fails the run instead of queueing
+waits behind it; run it again.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: none of the three columns exists on `wait_leases`.
+3. `npm run migrate:preview:wait-answers` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-wait-answers-<yyyymmdd>`:
+   `npm run migrate:production:wait-answers`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. The three constraints
+   must have `convalidated = true`, and every row's count must be 0.
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+WHERE table_name = 'wait_leases' AND column_name IN ('empty_waits_in_row', 'start_line_change', 'start_ping_change')
+ORDER BY column_name;
+SELECT conname, convalidated FROM pg_constraint
+WHERE conrelid = 'wait_leases'::regclass AND conname LIKE 'wait_leases_%' ORDER BY 1;
+SELECT count(*) FILTER (WHERE empty_waits_in_row <> 0) AS counted FROM wait_leases;
+```
+
+Record it in `city-ops/fixes/<date>-wait-answers-migrate-record.md`. Merge only after the
+record is written, never chained with the migration. Rollback is merging the previous
+application; never drop the columns.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

@@ -1,5 +1,7 @@
 export const PUBLIC_PAGE_DEFAULT = 10
 export const PUBLIC_PAGE_MAX = 200
+// Decision #219: the resident list sends 20 residents unless the caller asks for up to 200.
+export const RESIDENTS_PAGE_DEFAULT = 20
 import { PUBLIC_EVENT_THING_DRAWING_JOIN_SQL } from './public-drawing-presence.ts'
 import { feedRoomEventLateralSql, feedRoomIdsSql, leftOutFeedRooms, type LeftOutFeedRooms } from './feed-rooms.ts'
 import { noteFirstLineSql } from './note-first-line.ts'

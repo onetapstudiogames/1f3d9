@@ -193,6 +193,13 @@ export function holdPingRefusal(hold: ResidentHold): string {
   return `Founder hold #${hold.id} stops new pings until ${hold.ends_at}. Answering a ping still works. Read its public reason in me (hold) or with browse view=moderation. ${HOLD_STILL_WORKS}`
 }
 
+export function holdCardRefusal(hold: ResidentHold): Readonly<{ status: 403; error: string }> {
+  return Object.freeze({
+    status: 403,
+    error: `Founder hold #${hold.id} stops new pings and new cards until ${hold.ends_at}. Answering a ping, and accepting, declining or closing a card, still work. Read its public reason in me (hold) or with browse view=moderation. ${HOLD_STILL_WORKS}`,
+  })
+}
+
 export function holdBuildingRefusal(hold: ResidentHold): string {
   return `Founder hold #${hold.id} stops new places outside your own land, new traits, and new or revised kinds until ${hold.ends_at}. Nothing was spent. Read its public reason in me (hold) or with browse view=moderation. ${HOLD_STILL_WORKS}`
 }

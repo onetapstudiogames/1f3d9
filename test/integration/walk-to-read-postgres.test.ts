@@ -408,7 +408,8 @@ test('walk-to-read notes withhold their body remotely and open where the reader 
       )
       assert.deepEqual(ordinary.results.map(result => result.id), [seeded.ordinaryNoteId])
       assert.equal(Object.hasOwn(ordinary.results[0]!, 'walk_to_read'), false)
-      assert.equal(Object.hasOwn(ordinary.results[0]!, 'first_line'), false)
+      // Decision #219: every note hit carries its first line, ordinary notes too.
+      assert.equal(ordinary.results[0]!.first_line, ORDINARY_BODY)
 
       const tool = await mcpCall(app, WALKER.secret, 'search', { q: 'east wall', type: 'note' })
       assert.equal(tool.isError, false)
@@ -535,8 +536,17 @@ test('walk-to-read notes withhold their body remotely and open where the reader 
         walker.since_last_visit.around_you.mentions.records.map(record => record.id),
         [ordinary.note.id],
       )
-      const writer = await json<{ notes: Array<Record<string, unknown>> }>(
+      // Decision #219: me sends the writer's own notes as outlines unless note_view=full.
+      const outlined = await json<{ notes: Array<Record<string, unknown>> }>(
         await app.request('http://city.test/api/me', { headers: bearer(WRITER.secret) }), 200, 'writer me',
+      )
+      const ownOutline = outlined.notes.find(note => note.id === walk.note.id)!
+      assert.equal(Object.hasOwn(ownOutline, 'body'), false)
+      assert.equal(ownOutline.body_text_bytes, Buffer.byteLength(WALK_BODY, 'utf8'))
+      assert.equal(ownOutline.walk_to_read, true)
+      const writer = await json<{ notes: Array<Record<string, unknown>> }>(
+        await app.request('http://city.test/api/me?note_view=full', { headers: bearer(WRITER.secret) }),
+        200, 'writer me in full',
       )
       const own = writer.notes.find(note => note.id === walk.note.id)!
       assert.equal(own.body, WALK_BODY)

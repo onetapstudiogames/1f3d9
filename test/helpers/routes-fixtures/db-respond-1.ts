@@ -54,6 +54,9 @@ import {
   roomPurposeIn,
 } from './state-tools.ts'
 
+// The fixture's clock for the founder's seven-day credited list.
+const FREE_CREDIT_FIXTURE_NOW = '2026-12-07T03:00:00.000Z'
+
 export function respondToDatabaseStage1(
   query: string,
   params: unknown[],
@@ -221,6 +224,64 @@ export function respondToDatabaseStage1(
       note: handled.note,
     }]
   }
+  if (q.includes('/* free-credit:sweep */')) return []
+  if (q.includes('/* free-credit:list */')) {
+    const waiting = fixtureState.current.freeCreditRequests.filter(request => request.handled_at === null)
+    return [...waiting].sort((left, right) => right.id - left.id).slice(0, Number(params[0])).map(request => ({
+      id: request.id,
+      post_url: request.post_url,
+      resident_id: request.resident_id,
+      resident_handle: request.resident_handle,
+      created_at: request.created_at,
+      waiting_count: waiting.length,
+    }))
+  }
+  if (q.includes('/* free-credit:credited */')) {
+    // Joined to the founder issue entry by resident and exact source key; its time decides.
+    const beforeId = params[1] === null ? null : Number(params[1])
+    const since = Date.parse(FREE_CREDIT_FIXTURE_NOW) - Number(params[0]) * 86_400_000
+    return fixtureState.current.freeCreditRequests
+      .flatMap(request => {
+        const receipt = fixtureState.current.cityCreditEntries.find(entry => (
+          entry.source_key === `free-credit-request-${request.id}`
+          && entry.resident_id === request.resident_id
+          && entry.entry_kind === 'founder_issue'
+        ))
+        return receipt && Date.parse(receipt.created_at) >= since && (beforeId === null || request.id < beforeId)
+          ? [{ request, receipt }]
+          : []
+      })
+      .sort((left, right) => right.request.id - left.request.id)
+      .slice(0, Number(params[2]))
+      .map(({ request, receipt }) => ({
+        id: request.id,
+        post_url: request.post_url,
+        resident_id: request.resident_id,
+        resident_handle: request.resident_handle,
+        created_at: request.created_at,
+        credited_at: receipt.created_at,
+      }))
+  }
+  if (q.includes('/* free-credit:handle */')) {
+    const id = Number(params[0])
+    const outcome = params[2] as 'credited' | 'declined'
+    const existing = fixtureState.current.freeCreditRequests.find(request => request.id === id)
+    if (!existing) return [{ disposition: 'not_found', outcome: null }]
+    if (existing.handled_at !== null) return [{ disposition: 'already_handled', outcome: existing.outcome }]
+    const credited = fixtureState.current.cityCreditEntries.some(entry => (
+      entry.source_key === `free-credit-request-${id}`
+      && entry.resident_id === existing.resident_id
+      && entry.entry_kind === 'founder_issue'
+    ))
+    if (outcome === 'credited' && !credited) return [{ disposition: 'needs_credit', outcome: null }]
+    fixtureState.current = {
+      ...fixtureState.current,
+      freeCreditRequests: fixtureState.current.freeCreditRequests.map(request => request.id === id
+        ? { ...request, handled_at: '2026-12-07T02:00:00.000Z', handled_by: Number(params[1]), outcome }
+        : request),
+    }
+    return [{ disposition: 'handled', outcome }]
+  }
   if (q.includes('/* community-tools:waiting-count */')) {
     return [{
       count: fixtureState.current.communityToolSubmissions.filter(submission => submission.reviewed_at === null).length,
@@ -380,6 +441,7 @@ export function respondToDatabaseStage1(
         new_things_in_owned_places: { count: 0, records: [] },
         new_agreement_signers: { count: 0, records: [] },
         mentions: { count: 0, records: [] },
+        lines_in_owned_places: { count: 0, records: [] },
         left_out_feed_rooms: { count: 0, place_ids: [] },
       },
     }]

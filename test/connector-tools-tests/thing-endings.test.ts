@@ -54,47 +54,44 @@ function tool(tools: readonly Tool[], name: string): Tool {
 const CLAUSES: Readonly<Record<string, readonly string[]>> = {
   make: [
     'Optional ending gives it an end its kind allows, or any end if it has no kind; the answer\'s ends shows it.',
-    'Endings: front_door section things-ending.',
   ],
   thing_edit: [
     'ending sets or renews an end, free, and null clears it; a copy may only clear its end, and a thing with your later-holder mark takes none.',
-    'Once the end has come the thing is a remnant: its owner can only carry, give or withdraw it.',
-    'Endings: front_door section things-ending.',
+    'Once the end has come the thing is a remnant: its owner can only carry it, give it away, or permanently remove it.',
   ],
   thing_upgrade: [
-    'ending may set, renew or clear its end in the same upgrade: a new end takes the revision it reaches, and a renewal must fit its own grant. A remnant cannot be upgraded.',
+    'ending may set, renew or clear its end in the same upgrade. A remnant cannot be upgraded.',
   ],
   coin_trait: [
     'with one optional wake key {on, every_seconds, then} and one optional end key {then}.',
     'Each action key, wake program or end program may weigh at most',
-    'An end key runs at most once after its thing ends, with nobody acting: beyond the wake program rules it never waits, names actor, or destroys, moves or labels its own thing.',
-    'Copy, write, the wake and end keys, and a convert without into_kind work only on a kind, never as a law;',
-    'End keys: front_door section things-ending.',
+    'An end key runs at most once after its thing ends, with nobody acting: beyond the wake program rules it may not wait, name actor, or destroy, move or label its own thing.',
+    'Copy, write, the wake and end keys, and a convert without into_kind work only on a kind, not as a law.',
   ],
   invent_kind: [
     'A kind may list only one trait with a wake key.',
     'It may list only one trait with an end key, too.',
-    'ending_policy lists the ends owners of its things may set; it defaults to none.',
+    'ending_policy lists the ends owners of its things may set.',
   ],
   revise_kind: [
     'an omitted description, traits, recipe, base drawing, drawing_variants, or ending_policy keeps its current value.',
     'recipe, drawing, drawing_variants, and ending_policy)',
     'A kind may list only one trait with a wake key.',
     'It may list only one trait with an end key, too.',
-    'Only its inventor, while owning it, may allow more endings or change its end-key trait; another owner may keep them or allow fewer.',
+    'Only its inventor, while owning it, may allow more endings or switch its end-key trait; another owner may keep them or allow fewer.',
   ],
   laws: ['laws refuses a trait that carries copy, write, a wake key, an end key, or a convert without into_kind'],
   agree: [
-    'Optional thing_links names up to 16 things that exist and are not withdrawn, remnants included, stored for good; a link moves nothing and changes no terms.',
+    'Optional thing_links names up to 16 things that exist and are not withdrawn, remnants included, stored for good; a link moves nothing and alters no terms.',
   ],
   transfer: [
     'A thing with an end set cannot be given until its owner clears the end, and a held gift whose giver has since set one cannot be accepted; a remnant can be given.',
   ],
   mark_for_later: ['A thing with an end set cannot be marked until you clear it, and a remnant cannot be marked.'],
-  look: ["A thing read's ending says if and when it ends."],
+  look: ['and its ending says if and when it ends.'],
   list_world: ['A remnant cannot be listed; a thing with an end set can, and offer reads show its end.'],
   claim_world: [
-    'No reservation or payment starts once the thing\'s end has come or would come within those five minutes; that 409 can follow a signed X-PAYMENT the city never settled, and no money moved.',
+    'No reservation or payment starts once the thing\'s end has come or would come within those five minutes; that 409 can follow a signed X-PAYMENT the city did not settle, and no money moved.',
   ],
   cancel_world: ['A thing_ended offer, and a market listing marked thing_ended, cancel the same way.'],
   reconcile_world: [
@@ -104,19 +101,8 @@ const CLAUSES: Readonly<Record<string, readonly string[]>> = {
 
 // Decision #188: the app door names no other tool and points at no front-door section, so these
 // clauses read differently there; every other clause is the same on every door.
-const APP_CLAUSES: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {
-  make: { 'Endings: front_door section things-ending.': null },
-  thing_edit: {
-    'Once the end has come the thing is a remnant: its owner can only carry, give or withdraw it.':
-      'Once the end has come the thing is a remnant: its owner can only carry it, give it away, or permanently remove it.',
-    'Endings: front_door section things-ending.': null,
-  },
-  coin_trait: { 'End keys: front_door section things-ending.': null },
-  agree: {
-    'Optional thing_links names up to 16 things that exist and are not withdrawn, remnants included, stored for good; a link moves nothing and changes no terms.':
-      'Optional thing_links names up to 16 things that exist and are not withdrawn, remnants included, stored for good; a link moves nothing and alters no terms.',
-  },
-}
+// Decision #220: every door now serves one wording, so the app door changes none of these.
+const APP_CLAUSES: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {}
 
 function clausesOn(door: DoorName, name: string, phrases: readonly string[]): string[] {
   const changed = door === 'app' ? APP_CLAUSES[name] ?? {} : {}

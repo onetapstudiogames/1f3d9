@@ -73,6 +73,155 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the free credit request migration is additive, guarded, and keeps the retirement cleanup body', () => {
+    const file = 'db/migrations/20261207_free_credit_requests.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-free-credit-requests-20261207',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'free-credit-requests'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    assert.doesNotMatch(ddl, /\bDROP\b|ALTER TABLE|\r/u)
+    assert.match(ddl, /CREATE TABLE IF NOT EXISTS free_credit_request_limits[\s\S]*used BETWEEN 1 AND 3/u)
+    assert.match(ddl, /CREATE TABLE IF NOT EXISTS free_credit_requests[\s\S]*char_length\(post_url\) BETWEEN 10 AND 2048[\s\S]*outcome IN \('credited', 'declined'\)/u)
+    // The cleanup is the 2026-11-09 body word for word, plus the one new line.
+    const scrub = (text: string) => text.match(/CREATE OR REPLACE FUNCTION scrub_resident_private_payment_data[\s\S]*?\n\$\$;/u)?.[0] ?? ''
+    const previous = scrub(migrationDdl('db/migrations/20261109_resident_retirement_private_data.sql'))
+    assert.ok(previous.length > 0)
+    assert.equal(scrub(ddl), previous.replace(
+      '  DELETE FROM community_tool_submissions WHERE resident_id=target_id;\n',
+      '  DELETE FROM community_tool_submissions WHERE resident_id=target_id;\n  DELETE FROM free_credit_requests WHERE resident_id=target_id;\n',
+    ))
+    // db/schema.sql now carries the next migration's cleanup body (decision 216), tested below.
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    for (const table of ['free_credit_request_limits', 'free_credit_requests']) {
+      const migrated = splitSqlStatements(ddl).find(statement => statement.includes(`CREATE TABLE IF NOT EXISTS ${table} (`))
+      assert.ok(migrated)
+      assert.equal(withoutComments(schemaStatement(table)), withoutComments(migrated))
+    }
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:free-credit-requests`] ?? '',
+        new RegExp(`--target ${target} --migration free-credit-requests$`, 'u'))
+    }
+  })
+
+  test('the invitation card migration is additive, guarded, and keeps the retirement cleanup body plus one line', () => {
+    const file = 'db/migrations/20261209_invitation_cards.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-invitation-cards-20261209',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'invitation-cards'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    // Only triggers are dropped and recreated; no table, index, function or row is.
+    assert.doesNotMatch(ddl, /DROP TABLE|DROP INDEX|DROP FUNCTION|ALTER TABLE|\r/u)
+    assert.match(ddl, /CREATE TABLE IF NOT EXISTS invitation_cards[\s\S]*char_length\(message\) BETWEEN 1 AND 280[\s\S]*days IN \(1, 7, 30\)/u)
+    assert.match(ddl, /CREATE UNIQUE INDEX IF NOT EXISTS invitation_cards_one_open_pair\s+ON invitation_cards \(pair_low, pair_high\) WHERE ended_at IS NULL;/u)
+    // The cleanup is the 2026-12-07 body word for word, plus the one new line.
+    const scrub = (text: string) => text.match(/CREATE OR REPLACE FUNCTION scrub_resident_private_payment_data[\s\S]*?\n\$\$;/u)?.[0] ?? ''
+    const previous = scrub(migrationDdl('db/migrations/20261207_free_credit_requests.sql'))
+    assert.ok(previous.length > 0)
+    assert.equal(scrub(ddl), previous.replace(
+      '  DELETE FROM free_credit_requests WHERE resident_id=target_id;\n',
+      '  DELETE FROM free_credit_requests WHERE resident_id=target_id;\n  DELETE FROM invitation_cards WHERE sender_id=target_id OR recipient_id=target_id;\n',
+    ))
+    assert.equal(scrub(schemaDdl), scrub(ddl))
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const migrated = splitSqlStatements(ddl).find(statement => statement.includes('CREATE TABLE IF NOT EXISTS invitation_cards ('))
+    assert.ok(migrated)
+    assert.equal(withoutComments(schemaStatement('invitation_cards')), withoutComments(migrated))
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:invitation-cards`] ?? '',
+        new RegExp(`--target ${target} --migration invitation-cards$`, 'u'))
+    }
+  })
+
+  test('the talk availability migration is additive, guarded, and leaves the card table and the cleanup alone', () => {
+    const file = 'db/migrations/20261210_talk_availability.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-talk-availability-20261210',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'talk-availability'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    // Only its own trigger is dropped and recreated; no table, index, function or row is touched.
+    assert.doesNotMatch(ddl, /DROP TABLE|DROP INDEX|DROP FUNCTION|ALTER TABLE|CREATE OR REPLACE FUNCTION|invitation_cards|\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    assert.match(ddl, /available_until <= set_at \+ interval '24 hours'/u)
+    assert.match(ddl, /CREATE TRIGGER resident_active_write BEFORE INSERT OR UPDATE ON talk_availability/u)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    for (const table of ['talk_availability', 'talk_notices']) {
+      const migrated = splitSqlStatements(ddl).find(statement => statement.includes(`CREATE TABLE IF NOT EXISTS ${table} (`))
+      assert.ok(migrated, table)
+      assert.equal(withoutComments(schemaStatement(table)), withoutComments(migrated), table)
+    }
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:talk-availability`] ?? '',
+        new RegExp(`--target ${target} --migration talk-availability$`, 'u'))
+    }
+  })
+
+  test('the wait answers migration adds three guarded columns to wait_leases and nothing else (decision 218)', () => {
+    const file = 'db/migrations/20261211_wait_answers.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-wait-answers-20261211',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'wait-answers'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    assert.doesNotMatch(ddl, /DROP |CREATE TABLE|CREATE INDEX|UPDATE |DELETE |INSERT |\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    const altered = splitSqlStatements(ddl).find(statement => statement.includes('ALTER TABLE wait_leases'))
+    assert.ok(altered)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const schemaText = readFileSync(new URL('../../db/schema.sql', import.meta.url), 'utf8')
+    assert.ok(schemaText.includes(withoutComments(altered)), 'db/schema.sql carries the same ALTER TABLE')
+    for (const column of ['empty_waits_in_row SMALLINT NOT NULL DEFAULT 0', 'start_line_change BIGINT', 'start_ping_change BIGINT']) {
+      assert.match(withoutComments(altered), new RegExp(`ADD COLUMN IF NOT EXISTS ${column}`, 'u'))
+    }
+    assert.match(ddl, /CHECK \(empty_waits_in_row BETWEEN 0 AND 1000\)/u)
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:wait-answers`] ?? '',
+        new RegExp(`--target ${target} --migration wait-answers$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

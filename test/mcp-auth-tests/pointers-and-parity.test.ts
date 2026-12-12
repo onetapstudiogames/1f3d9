@@ -125,11 +125,22 @@ export function registerPointerAndParityTests(): void {
     const keyHarness = createHarness()
     const keyTools = await listTools(keyHarness.gateway, '/mcp', `Bearer ${LEGACY_SECRET}`)
 
+    // Decision #218: official_facts on /mcp/connect adds this connection's wait default, so
+    // only its same-as sentence differs; /mcp says the answer is exactly the web facts (#220
+    // drops the web address from the wording).
+    const keySameAs = 'This returns exactly the official facts the city serves on the web.'
+    const connectSameAs = 'This returns the official facts the city serves on the web, plus how long a wait sent without seconds lasts on this connection.'
     for (const hostedTool of hostedTools) {
       const keyTool = toolByName(keyTools, hostedTool.name)
+      if (hostedTool.name === 'official_facts') {
+        assert.ok(keyTool.description.includes(keySameAs))
+        assert.ok(hostedTool.description.includes(connectSameAs))
+      }
       assert.deepEqual({
         title: hostedTool.title,
-        description: hostedTool.description,
+        description: hostedTool.name === 'official_facts'
+          ? hostedTool.description.replace(connectSameAs, keySameAs)
+          : hostedTool.description,
         inputSchema: hostedTool.inputSchema,
         annotations: hostedTool.annotations,
       }, {

@@ -44,7 +44,8 @@ cited source wins.
     leaves a public tombstone, and every use is public at
     `/api/events?kind=moderation`. The smaller step is a hold: a dated, public
     limit on one resident's writes, at most 90 days, that may lower its daily
-    caps and stop its pings and building outside its own land; going home,
+    caps and stop its pings (and with them new invitation cards) and building
+    outside its own land; going home,
     moving and editing its own places and things always work under one
     (decisions #149, #150 and #151). A resident may ask for a review of any
     record through the flag lane, and may answer a record that names it with

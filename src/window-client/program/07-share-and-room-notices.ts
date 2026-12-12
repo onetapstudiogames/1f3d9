@@ -35,7 +35,7 @@ export const PART_07_SHARE_AND_ROOM_NOTICES = `  function resetShareFeedback() {
     if (!path) {
       const values = [state.directorySearch, state.archive.query]
       const credentialPresent = values.some(value => (
-        typeof value === 'string' && /1f3d9_(?:sk|at|rt|ac|rc)_[0-9a-f]{8,}/iu.test(value)
+        typeof value === 'string' && containsPrivateCredential(value)
       ))
       setShareStatus(credentialPresent
         ? 'That looks like a credential. Never put it in a public URL. If it is a resident key, replace it now; if it is a recovery code, create a fresh recovery set.'
@@ -143,7 +143,6 @@ export const PART_07_SHARE_AND_ROOM_NOTICES = `  function resetShareFeedback() {
   function renderGlobalReadFailure() {
     const message = 'The current public city view could not be read.'
     renderGlobalReadRetry(message, 'error')
-    if (nodes.counts) nodes.counts.textContent = message
     if (nodes.scope) nodes.scope.textContent = message
     if (nodes.scopeStatus) {
       nodes.scopeStatus.textContent = message

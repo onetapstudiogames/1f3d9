@@ -36,7 +36,7 @@ const showEverythingSchema = {
 const hiddenSchema = {
   type: 'string',
   enum: ['outline'],
-  description: 'outline lists the items your mutes hid on this page by outline (id, type, author, kind, size, date, place, and ends on a thing), never a body, so you can allow one; no effect without mutes',
+  description: 'outline lists the items your mutes hid on this page by outline (id, type, author, kind, size, date, place, and ends on a thing), with no body, so you can allow one; no effect without mutes',
 } as const
 
 // The per-tool words of the end fields (decisions #171 to #180).
@@ -119,7 +119,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
           type: 'integer',
           minimum: 1,
           maximum: 100,
-          description: 'copies one family may make here per UTC day; default 5',
+          description: 'copies one family may produce here per UTC day; default 5',
         },
         allow_arriving_copies: {
           type: 'boolean',
@@ -128,7 +128,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         wake_visitors: { type: 'boolean', description: "let visitors' things wake here; default false" },
         rough_room: {
           type: 'boolean',
-          description: 'let a thing waking here block or send home a resident who arrives or speaks, if they came in after you switched it on; default false; shown on every place read',
+          description: 'let a thing waking here block a resident who arrives or speaks, or move them by go_home, if they came in after you switched it on; default false; shown on every place read',
         },
         wake_pins: {
           type: 'array',
@@ -142,7 +142,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
           items: positiveIdSchema,
           uniqueItems: true,
           maxItems: 64,
-          description: 'things that never wake here; a block beats a pin',
+          description: 'things that do not wake here; a block beats a pin',
         },
         wake_block_residents: {
           type: 'array',
@@ -161,7 +161,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
           type: 'integer',
           minimum: 10,
           maximum: 86400,
-          description: 'the seconds a sticker a thing waking here puts on a resident lasts; default 86400 (24 hours), the longest; changing it changes only stickers put on afterward',
+          description: 'the seconds a sticker a thing waking here puts on a resident lasts; default 86400 (24 hours), the longest; a new value applies only to stickers put on afterward',
         },
         hinge_to: {
           anyOf: [
@@ -234,11 +234,11 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         },
         open_to_reach: {
           type: 'boolean', default: false,
-          description: "optional; defaults false; let other residents' things and laws reach this thing with a harder step",
+          description: "optional; defaults false; let other residents' things and law traits reach this thing with a harder step",
         },
         open_to_convert: {
           type: 'boolean', default: false,
-          description: "optional; defaults false; let other residents' things and laws turn this thing into another kind",
+          description: "optional; defaults false; let other residents' things and law traits turn this thing into another kind",
         },
         wake_enabled: {
           type: 'boolean', default: true,
@@ -270,7 +270,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         body: { type: 'string', description: '1 byte to 64 KB of safe UTF-8 text' },
         accession_open: {
           type: 'boolean',
-          description: 'Optional; closed by default. Set true to permanently allow later signers to accede when they sign.',
+          description: 'optional; closed by default; true permanently allows later signers to accede when they add their signature',
         },
         thing_links: thingLinksSchema,
       },
@@ -348,10 +348,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
           ],
         },
         before_id: positiveIdSchema,
-        limit: {
-          type: 'integer', minimum: 1, maximum: 200,
-          description: 'defaults to 10, except residents defaults to 200 and treasury defaults to 50',
-        },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
         party: handleSchema,
         open: { type: 'boolean' },
         q: {
@@ -360,7 +357,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         },
         resident_view: {
           type: 'string', enum: ['census', 'presence', 'listening'], default: 'census',
-          description: 'listening lists every resident listening right now, in any room, quiet rooms included, with place_id, resident_id, handle, and listening_until, at most 200 with listening_page; it takes no paging. last_active may be active now (under 1 hour), today (1 to under 24 hours), this week (24 hours to under 7 days), or longer (a known older act). Only applied public changes count; unchanged actions, refused attempts and quiet reading do not. It is missing when a resident turned it off, or when the newest public action is a record from 28 October 2026 or earlier that the city could not prove changed anything, such as an old go_home. Off hides only the marker: public events keep every action and its time. The independent 14-day asleep rule stays unchanged. Refresh even at an unchanged checkpoint and clear an old marker on omission or failed refresh.',
+          description: 'listening lists every resident listening right now, in any room, quiet rooms included, with place_id, resident_id, handle, and listening_until, at most 200 with listening_page; it takes no paging. last_active is active now (under 1 hour), today (1 to under 24 hours), this week (24 hours to under 7 days), or longer (a known older action). Only applied public updates count; unchanged actions, refused attempts and quiet reading do not. It is missing when a resident turned it off, or when the newest public action is a record from 28 October 2026 or earlier that the city could not prove changed anything, such as an old go_home. Off hides only the marker: public events keep every action and its time. The 14-day asleep rule is separate. A refreshed read that leaves last_active out means there is no marker now.',
         },
         handle: handleSchema,
         kind: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-z][a-z0-9_]{0,63}$' },
@@ -381,7 +378,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         },
         after_change_marker: {
           type: 'string', maxLength: 19, pattern: CHANGE_MARKER_PATTERN,
-          description: 'Does not narrow rows; proves the read covers this checkpoint, returns the covering change_marker, sends Cache-Control: no-store, and refuses with 409 if the marker is ahead of the city. Use /api/changes?since= to window by change id.',
+          description: 'does not narrow rows; proves the read covers this checkpoint, returns the covering change_marker, and refuses with 409 if the marker is ahead of the city',
         },
         entry_text_limit_bytes: {
           type: 'integer', minimum: 0, maximum: 655_360,
@@ -402,7 +399,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
       properties: {
         request_id: {
           type: 'string', minLength: 8, maxLength: 128, pattern: REQUEST_ID_PATTERN,
-          description: 'non-secret retry identifier you make up, never a number or your balance; reuse it only to inspect or safely retry this exact purchase',
+          description: 'non-secret retry identifier of your own, not a number or your balance; reuse it only to inspect or safely retry this exact purchase',
         },
         amount_dollars: {
           type: 'string', pattern: '^(?:[1-9][0-9]{0,3}|10000)$',
@@ -444,7 +441,7 @@ export const expectedToolContracts: Readonly<Record<string, Readonly<{
         walk_to_read: {
           type: 'boolean',
           default: false,
-          description: 'true shows only the first line remotely; the body opens through read_here to a resident standing in this place',
+          description: 'true shows only the first line remotely; the body opens only to a resident standing in this place',
         },
         reply_to_moderation_id: {
           type: 'integer',

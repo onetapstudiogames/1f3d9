@@ -9,6 +9,11 @@ import {
 } from '../../public-events.ts'
 import { containsMalformedPublicText } from '../../input.ts'
 import {
+  PRIVATE_CLAIM_TOKEN_RE,
+  PUBLIC_CREDENTIAL_PATTERN_SOURCE,
+  containsPrivateCredential,
+} from '../../credential-safety.ts'
+import {
   validateWindowArchiveQuery,
   validateWindowDirectorySearch,
   windowDetailShareState,
@@ -68,6 +73,12 @@ import {
   talkRenderRows,
 } from '../talk.ts'
 import {
+  listeningEarKey,
+  listeningEarShows,
+  nextListeningEndMs,
+  normalizeListening,
+} from '../listening.ts'
+import {
   EDITED_PLACE_READS_PER_REFRESH,
   placesToReadAtRefresh,
   staleFocusedPlaceStaysQuiet,
@@ -106,6 +117,7 @@ const PAGE_WINDOW_DIRECTORY_SEARCH_JS = pageWindowDirectorySearch.toString()
 const WINDOW_DIRECTORY_PLACE_SCOPE_IDS_JS = windowDirectoryPlaceScopeIds.toString()
 const PARSE_WINDOW_SLEEPER_PLACE_IDS_JS = parseWindowSleeperPlaceIds.toString()
 const CONTAINS_MALFORMED_PUBLIC_TEXT_JS = containsMalformedPublicText.toString()
+const CONTAINS_PRIVATE_CREDENTIAL_JS = containsPrivateCredential.toString()
 const VALIDATE_WINDOW_ARCHIVE_QUERY_JS = validateWindowArchiveQuery.toString()
 const VALIDATE_WINDOW_DIRECTORY_SEARCH_JS = validateWindowDirectorySearch.toString()
 const WINDOW_DETAIL_SHARE_STATE_JS = windowDetailShareState.toString()
@@ -142,6 +154,10 @@ const TALK_EMPTY_PANE_TEXT_JS = talkEmptyPaneText.toString()
 const TALK_IDLE_STATUS_JS = talkIdleStatus.toString()
 const TALK_PANE_JS = talkPane.toString()
 const TALK_RENDER_ROWS_JS = talkRenderRows.toString()
+const NORMALIZE_LISTENING_JS = normalizeListening.toString()
+const LISTENING_EAR_SHOWS_JS = listeningEarShows.toString()
+const NEXT_LISTENING_END_MS_JS = nextListeningEndMs.toString()
+const LISTENING_EAR_KEY_JS = listeningEarKey.toString()
 const WINDOW_MUTES_STORAGE_KEY_JSON = JSON.stringify(WINDOW_MUTES_STORAGE_KEY)
 const CREATE_WINDOW_MUTE_HELPERS_JS = createWindowMuteHelpers.toString()
 const FOUNDER_RESIDENT_IDS_JSON = JSON.stringify(FOUNDER_RESIDENT_IDS)
@@ -201,6 +217,10 @@ export const PART_01_PRELUDE = `(() => {
   const talkIdleStatus = ${TALK_IDLE_STATUS_JS}
   const talkPane = ${TALK_PANE_JS}
   const talkRenderRows = ${TALK_RENDER_ROWS_JS}
+  const normalizeListening = ${NORMALIZE_LISTENING_JS}
+  const listeningEarShows = ${LISTENING_EAR_SHOWS_JS}
+  const nextListeningEndMs = ${NEXT_LISTENING_END_MS_JS}
+  const listeningEarKey = ${LISTENING_EAR_KEY_JS}
   const SAFE_WORLD_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/
   const MODERATED_TEXT = '[removed by maintainer]'
   // Decision #102: the window stands nowhere, so it never shows a walk-to-read body.
@@ -232,6 +252,10 @@ export const PART_01_PRELUDE = `(() => {
   const parseWindowViewerOpenKeys = ${PARSE_WINDOW_VIEWER_OPEN_KEYS_JS}
   const { decodeNoteText, detectNoteLanguage } = (${CREATE_NOTE_DECODING_HELPERS_JS})()
   const containsMalformedPublicText = ${CONTAINS_MALFORMED_PUBLIC_TEXT_JS}
+  // The same credential rule as src/credential-safety.ts, under the same names.
+  const CREDENTIAL_LIKE_INPUT_RE = new RegExp(${JSON.stringify(PUBLIC_CREDENTIAL_PATTERN_SOURCE)}, 'i')
+  const PRIVATE_CLAIM_TOKEN_RE = ${String(PRIVATE_CLAIM_TOKEN_RE)}
+  const containsPrivateCredential = ${CONTAINS_PRIVATE_CREDENTIAL_JS}
   const validateWindowArchiveQuery = ${VALIDATE_WINDOW_ARCHIVE_QUERY_JS}
   const validateWindowDirectorySearch = ${VALIDATE_WINDOW_DIRECTORY_SEARCH_JS}
   const windowDetailShareState = ${WINDOW_DETAIL_SHARE_STATE_JS}

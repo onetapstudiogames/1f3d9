@@ -5,6 +5,7 @@ import { readPublicPings } from './room-ping-store.ts'
 import { TALK_EVENT_TARGETS } from './moderation.ts'
 import {
   WAIT_CUE_LINGER_SECONDS,
+  WAIT_EMPTY_COUNT_MAX,
   WAIT_NO_PLACE_REFUSAL,
   WAIT_LINES_MAX,
   WAIT_PINGS_MAX,
@@ -85,10 +86,25 @@ function residentFromRow(row: ListeningResidentRow): ListeningResident {
   }
 }
 
+export type WaitStart = Readonly<{ line: string; ping: string }>
+
+/**
+ * Opens the resident's one wait (decision #127). A wait sent without a cursor that takes over
+ * a wait of the same resident still holding in the same place since the same arrival starts
+ * where that wait started, so a re-sent call returns what the first would have (decision
+ * #218). The empty-wait count is kept only while the resident stays in the same place since
+ * the same arrival.
+ */
 export async function openWait(
-  input: Readonly<{ residentId: number; seconds: WaitSeconds }>,
+  input: Readonly<{
+    residentId: number
+    seconds: WaitSeconds
+    /** Where this wait starts; left out, it starts from now. */
+    start?: WaitStart
+    cursorless?: Readonly<{ line: boolean; ping: boolean }>
+  }>,
   database: TaggedSql = engineSql,
-): Promise<TalkOutcome<Readonly<{ lease: WaitLease }>>> {
+): Promise<TalkOutcome<Readonly<{ lease: WaitLease; start: WaitStart }>>> {
   return withEngineTransaction(database, async transaction => {
     const lockedPresence = await queryRows<Readonly<{ place_id: number | string | null }>>(transaction`
       SELECT presence.current_place_id AS place_id
@@ -108,20 +124,47 @@ export async function openWait(
     if (activePlaces[0]?.active !== true) return { ok: false, refusal: WAIT_NO_PLACE_REFUSAL }
 
     const leaseId = randomUUID()
-    const inserted = await queryRows<WaitLeaseRow>(transaction`
-      INSERT INTO wait_leases (resident_id, place_id, arrived_at, lease_id, started_at, expires_at)
+    const inserted = await queryRows<WaitLeaseRow & Readonly<{ start_line_change: string; start_ping_change: string }>>(transaction`
+      INSERT INTO wait_leases (resident_id, place_id, arrived_at, lease_id, started_at, expires_at,
+        start_line_change, start_ping_change, empty_waits_in_row)
       SELECT presence.resident_id, presence.current_place_id, presence.arrived_at, ${leaseId}::uuid,
-        stamp.now, stamp.now + make_interval(secs => ${input.seconds})
-      FROM resident_presence presence, (SELECT clock_timestamp() AS now) stamp
+        stamp.now, stamp.now + make_interval(secs => ${input.seconds}),
+        coalesce(${input.start?.line ?? null}::bigint, checkpoint.current_change_id),
+        coalesce(${input.start?.ping ?? null}::bigint, checkpoint.current_change_id), 0
+      FROM resident_presence presence, (SELECT clock_timestamp() AS now) stamp,
+        (SELECT current_change_id FROM public_change_state WHERE singleton = true) checkpoint
       WHERE presence.resident_id = ${input.residentId}
       ON CONFLICT (resident_id) DO UPDATE SET
         place_id = EXCLUDED.place_id, arrived_at = EXCLUDED.arrived_at, lease_id = EXCLUDED.lease_id,
-        started_at = EXCLUDED.started_at, expires_at = EXCLUDED.expires_at
-      RETURNING lease_id, place_id, started_at, expires_at
+        started_at = EXCLUDED.started_at, expires_at = EXCLUDED.expires_at,
+        start_line_change = CASE
+          WHEN ${input.cursorless?.line ?? true}::boolean AND wait_leases.start_line_change IS NOT NULL
+            AND wait_leases.expires_at > EXCLUDED.started_at
+            AND wait_leases.place_id = EXCLUDED.place_id AND wait_leases.arrived_at = EXCLUDED.arrived_at
+          THEN least(wait_leases.start_line_change, EXCLUDED.start_line_change)
+          ELSE EXCLUDED.start_line_change END,
+        start_ping_change = CASE
+          WHEN ${input.cursorless?.ping ?? true}::boolean AND wait_leases.start_ping_change IS NOT NULL
+            AND wait_leases.expires_at > EXCLUDED.started_at
+            AND wait_leases.place_id = EXCLUDED.place_id AND wait_leases.arrived_at = EXCLUDED.arrived_at
+          THEN least(wait_leases.start_ping_change, EXCLUDED.start_ping_change)
+          ELSE EXCLUDED.start_ping_change END,
+        empty_waits_in_row = CASE
+          WHEN wait_leases.place_id = EXCLUDED.place_id AND wait_leases.arrived_at = EXCLUDED.arrived_at
+          THEN wait_leases.empty_waits_in_row ELSE 0 END
+      RETURNING lease_id, place_id, started_at, expires_at,
+        start_line_change::text AS start_line_change, start_ping_change::text AS start_ping_change
     `)
     const row = inserted[0]
     if (row === undefined) return { ok: false, refusal: WAIT_NO_PLACE_REFUSAL }
-    return { ok: true, status: 201, answer: { lease: leaseFromRow(row) } }
+    return {
+      ok: true,
+      status: 201,
+      answer: {
+        lease: leaseFromRow(row),
+        start: { line: String(row.start_line_change), ping: String(row.start_ping_change) },
+      },
+    }
   })
 }
 
@@ -133,10 +176,12 @@ export async function releaseWait(
   input: Readonly<{ residentId: number; leaseId: string; linger?: boolean }>,
   database: TaggedSql = engineSql,
 ): Promise<Readonly<{ released: boolean }>> {
+  // A lingering lease has returned, so it no longer holds a start a re-sent wait could take.
   const touched = input.linger === true
     ? await queryRows<Readonly<{ resident_id: number | string }>>(database`
       UPDATE wait_leases
-      SET expires_at = clock_timestamp() + make_interval(secs => ${WAIT_CUE_LINGER_SECONDS})
+      SET expires_at = clock_timestamp() + make_interval(secs => ${WAIT_CUE_LINGER_SECONDS}),
+        start_line_change = NULL, start_ping_change = NULL
       WHERE resident_id = ${input.residentId} AND lease_id = ${input.leaseId}::uuid
       RETURNING resident_id
     `)
@@ -146,6 +191,27 @@ export async function releaseWait(
       RETURNING resident_id
     `)
   return { released: touched.length === 1 }
+}
+
+/**
+ * The empty-wait count on the resident's own lease (decision #218): one more when a wait
+ * ended with nothing and nobody else listening or looking here, back to 0 otherwise, never
+ * past WAIT_EMPTY_COUNT_MAX. Presentation state, never history (#136): one number per
+ * resident, overwritten, with no times, read only in that resident's own wait answer.
+ * Null when a newer wait already took the lease.
+ */
+export async function countEmptyWait(
+  input: Readonly<{ residentId: number; leaseId: string; empty: boolean }>,
+  database: TaggedSql = engineSql,
+): Promise<number | null> {
+  const rows = await queryRows<Readonly<{ empty_waits_in_row: number | string }>>(database`
+    UPDATE wait_leases
+    SET empty_waits_in_row = CASE WHEN ${input.empty}::boolean
+      THEN least(empty_waits_in_row + 1, ${WAIT_EMPTY_COUNT_MAX}) ELSE 0 END
+    WHERE resident_id = ${input.residentId} AND lease_id = ${input.leaseId}::uuid
+    RETURNING empty_waits_in_row
+  `)
+  return rows[0] === undefined ? null : Number(rows[0].empty_waits_in_row)
 }
 
 export async function readListening(

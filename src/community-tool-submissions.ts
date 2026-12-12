@@ -124,7 +124,8 @@ function singleLinePublicText(value: string | null, maximumCharacters: number): 
   return text && !/[\t\r\n]/u.test(text) ? text : null
 }
 
-function publicHostname(hostname: string): boolean {
+/** Why a link's host is not a public website name, or null when it is one. */
+export function hostnameProblem(hostname: string): 'ip_address' | 'not_public' | null {
   const normalized = hostname.toLowerCase().replace(/\.$/u, '')
   const literal = normalized.startsWith('[') && normalized.endsWith(']')
     ? normalized.slice(1, -1)
@@ -134,13 +135,16 @@ function publicHostname(hostname: string): boolean {
     index + 3 < labels.length
     && isIP(labels.slice(index, index + 4).join('.')) === 4
   )) || labels.some(label => isIP(label.replaceAll('-', '.')) === 4)
-  return isIP(literal) === 0
-    && normalized !== 'localhost'
-    && !INTERNAL_HOST_SUFFIXES.some(suffix => (
+  if (isIP(literal) !== 0 || embedsIp) return 'ip_address'
+  const internal = normalized === 'localhost'
+    || INTERNAL_HOST_SUFFIXES.some(suffix => (
       normalized === suffix.slice(1) || normalized.endsWith(suffix)
     ))
-    && !embedsIp
-    && normalized.includes('.')
+  return internal || !normalized.includes('.') ? 'not_public' : null
+}
+
+function publicHostname(hostname: string): boolean {
+  return hostnameProblem(hostname) === null
 }
 
 function httpsUrl(value: string | null): `https://${string}` | null {

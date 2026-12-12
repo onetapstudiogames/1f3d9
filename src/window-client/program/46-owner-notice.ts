@@ -1,7 +1,8 @@
 // The temporary owner notice above the tab bar (holder in src/window-page.ts,
-// text, link and instants in src/window-client/owner-notice.ts). It renders at start
+// optional title, text, link and instants in src/window-client/owner-notice.ts). It renders at start
 // and after every city refresh. Hide uses the same browser storage as the dialog.
 export const PART_46_OWNER_NOTICE = `  const ownerNoticeBox = document.getElementById('owner-notice')
+  const ownerNoticeTitle = document.getElementById('owner-notice-title')
   const ownerNoticeText = document.getElementById('owner-notice-text')
   const ownerNoticeHide = document.getElementById('owner-notice-hide')
   let ownerNoticeDismissed = ownerNoticeBox && readSeenAnnouncements().includes(OWNER_NOTICE.id)
@@ -31,7 +32,15 @@ export const PART_46_OWNER_NOTICE = `  const ownerNoticeBox = document.getElemen
     if (text === null || ownerNoticeDismissed) {
       ownerNoticeBox.hidden = true
       ownerNoticeText.replaceChildren()
+      if (ownerNoticeTitle) {
+        ownerNoticeTitle.hidden = true
+        ownerNoticeTitle.textContent = ''
+      }
       return
+    }
+    if (ownerNoticeTitle) {
+      ownerNoticeTitle.textContent = OWNER_NOTICE.title || ''
+      ownerNoticeTitle.hidden = !OWNER_NOTICE.title
     }
     if (!ownerNoticeBox.hidden && ownerNoticeText.textContent === text) return
     const linkAt = text.indexOf(OWNER_NOTICE.linkText)

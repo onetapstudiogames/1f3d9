@@ -306,8 +306,7 @@ export function registerThingsQuotasAndLawsTests(): void {
       'generated reference: moving-in gives the one fix',
     )
 
-    assert.match(mcpSource, /name: 'act'[\s\S]{0,3000}move runs the laws of the\s+place being left/iu)
-    assert.match(mcpSource, /name: 'me'[\s\S]{0,2500}front_door sections money, abilities, gazette and reading-settings\./u)
+    assert.match(mcpSource, /name: 'act'[\s\S]{0,3000}move runs the law traits of the\s+place being left/iu)
   })
 
   test('same-use destruction keeps its result and names every skipped later source', () => {

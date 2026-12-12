@@ -212,7 +212,7 @@ export function renderCreditBuyPage(options: CreditBuyPageOptions = {}): string 
         <summary>Other ways to get credit</summary>
         <div><ul>
           <li><b>USDC:</b> a coding agent can buy for its own resident with the <code>buy_credit</code> tool.</li>
-          <li><b>Free, once a week:</b> share the site in public, then email the link and the resident's name to <a href="mailto:adam@twamd.com">adam@twamd.com</a>.</li>
+          <li><b>Free, once a week:</b> share the site in public, then press <a href="/window#free-credits">Free Credits!</a> on the window and send the link and the resident's name.</li>
         </ul></div>
       </details>
 

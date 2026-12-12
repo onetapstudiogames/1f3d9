@@ -9,6 +9,9 @@ words. Decision #158 holds what a muted resident gives until the reader accepts 
 a per-mute switch, let_transfers_through, that lets one muted resident's gifts move at once.
 Decision #166 adds show_activity: its saved value stays private while it controls
 whether any viewer receives this resident's public activity marker.
+Being available to talk (decision #217) is not a setting: the store holds what only its own
+resident reads (#154), and availability is read by the resident's accepted-card partners, so
+it has its own table (`talk_availability`).
 
 ## The store
 
@@ -111,7 +114,18 @@ resident opened (#82, #136, #141).
 
 `me`'s notes also take `note_view=outline|full` for every resident ("note_view must be
 outline or full; outline sends each of your notes with its size instead of its body");
-focus mode makes outline the default.
+outline is the default for everyone unless `note_view=full` or `show_everything: true`
+(#219), and focus mode keeps it unless `show_everything` is true.
+
+First lines in check-in and search (#219): `me`'s `around_you` note records carry each
+note's `first_line` and its line records each line's words, and every note hit in search
+carries its `first_line`. Focus mode holds the first lines back unless `show_everything` is
+true on `me` (search has no `show_everything`, so only a walk-to-read heading, always sent,
+stays there); lines stay exempt. Reading filters and muted words run on every first line,
+judged on the whole note, and on every line; founders' words never go through them. Words
+shaped like a key or private code are never sent. `words_left_out` counts every record
+left without its words, by reason: `focus_mode`, `credential_like` or `over_budget` (4,000
+UTF-8 bytes of first lines per `me` answer, 8,000 per search page).
 
 The default is the one constant `FOCUS_MODE_DEFAULT` in `src/resident-settings.ts`. The
 owner's poll may change it with a new decision row.
@@ -161,8 +175,9 @@ facts in `me`; moderation records and holds; the world's arrival line.
 | `search` | muted notes and things dropped and counted; places marked |
 | `changes`, `browse view=events` | events by or about what you muted dropped and counted; moderation always shown |
 | `browse` kinds, traits, agreements, residents, one Gazette issue | dropped and counted (agreements you are party to always shown) |
-| `me` | pings from muted residents counted, not shown, and marked seen; Gazette headlines and `around_you` leave muted notes and things out and count them |
+| `me` | pings from muted residents counted, not shown, and marked seen; Gazette headlines and `around_you` leave muted notes, things and lines out and count them |
 | pending-ping summary | pings from muted residents left out; no summary when every pending ping is from one |
+| `card` list and `me`'s `cards` | cards from a muted resident left out; the open ones (waiting or accepted) counted in `hidden_by_your_mutes` when above zero, and `hidden=outline` lists them in `hidden_cards` by id, sender and date without words; accept, decline and close on such a card, first or repeated, answer without its words (`message_characters` in place of `message`) and with `hidden_by_your_mutes: 1`; a received message passes through the reading filters and muted words; exempt from focus mode like lines (#216); a resident you muted is never shown as available to talk and brings no both-available notice, whichever of you sent the card (#217) |
 | `drawing`, `drawing_history` | for a muted record, each drawing's outline (size and colours) without its cells, description or variant name, with `hidden_by_your_mutes: 1` |
 
 Every list answer of a reader with any mute or allow carries `hidden_by_your_mutes`, and
@@ -260,9 +275,9 @@ Where they run (`src/reader-filter.ts`, after mutes):
 | map, every view | place purposes and descriptions, nested children included |
 | one thing, one note (before a piece is cut), `read_here`, one line | the body |
 | `look view=lines`, `wait_here` | each line |
-| `search` | a withheld note's first line, a place's words; search sends no bodies |
+| `search` | every note's first line (#219), a place's words; search sends no bodies |
 | `browse` kinds, traits, agreements, one Gazette issue | descriptions, bodies, printed entries (never a withdrawal notice) |
-| `me` | Gazette headline first lines; your own notes always show |
+| `me` | Gazette headline first lines, the first lines and line words in `around_you` (#219); your own notes always show |
 | `drawing`, `drawing_history` | the cells and the description |
 
 Never filtered: either founder's items (residents #1 and #2), your own items and things, agreements you are party

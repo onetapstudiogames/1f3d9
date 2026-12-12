@@ -375,9 +375,6 @@ export async function installReadingFixture(
       })
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await refreshed
-      await expect(page.locator('#city-counts'),
-        `completed refresh note count compared with ${snapshot.totals.conversations}`)
-        .toContainText(`${snapshot.totals.conversations} notes`)
       await expect(page.locator('#window-status'), 'completed refresh status compared with Watching')
         .toContainText('Watching', { timeout: 15_000 })
       return snapshot.change_marker

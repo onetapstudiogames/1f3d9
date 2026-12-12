@@ -915,7 +915,7 @@ test('the prior visit marker and received-credit counts use one PostgreSQL snaps
       collectPlanNodes(explain.rows[0]!['QUERY PLAN'])
       const heavyRelations = new Set([
         'public_change_log', 'events', 'notes', 'places', 'residents', 'things',
-        'agreements', 'agreement_parties', 'agreement_signatures', 'moderation_actions',
+        'agreements', 'agreement_parties', 'agreement_signatures', 'moderation_actions', 'room_lines',
       ])
       const heavyScanNodes = planNodes.filter(node => heavyRelations.has(String(node['Relation Name'])))
       assert.ok(heavyScanNodes.length > 0, 'the explained heavy around-you branch must remain visible')

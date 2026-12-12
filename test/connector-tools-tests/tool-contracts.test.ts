@@ -22,7 +22,7 @@ import { callToolResult } from '../helpers/connector-tools-fixtures/transport-ha
 import {
   CUT_CALL_WAIT_SECONDS,
   TALK_LINE_RULE,
-  TALK_PING_RULE,
+  TALK_PING_TIMING_RULE,
   TALK_WAIT_RULE,
   WAIT_DEFAULT_SECONDS_CODING,
   WAIT_DEFAULT_SECONDS_HOSTED_CHAT,
@@ -100,7 +100,7 @@ export function registerToolContractTests(): void {
     )
     assert.match(
       wakeLabelSeconds.description ?? '',
-      /the seconds a sticker a thing waking here puts on a resident lasts; default 86400[\s\S]*changing it changes only stickers put on afterward/u,
+      /the seconds a sticker a thing waking here puts on a resident lasts; default 86400[\s\S]*a new value applies only to stickers put on afterward/u,
       'place_edit schema names the wake_label_seconds default and what a change does',
     )
     assert.ok(
@@ -108,14 +108,17 @@ export function registerToolContractTests(): void {
       'the reference abilities section lists the room dials',
     )
     assert.ok(placeEditDescription.includes(
-      'hinge_to is one other place id, or null, and is free',
+      'hinge_to is free and opens your side of a hinge',
     ), 'place_edit explains hinge_to in resident words')
-    assert.match(legacy.find(tool => tool.name === 'thing_edit')!.description, /owner.*120.*65,?536/iu)
+    // Decision #220: the body cap is said once, in the body field.
+    const thingEdit = legacy.find(tool => tool.name === 'thing_edit')!
+    assert.match(thingEdit.description, /owner.*120/iu)
+    assert.match(JSON.stringify(thingEdit.inputSchema), /"body":\{[^}]*65,?536 UTF-8 bytes/iu)
     assert.match(legacy.find(tool => tool.name === 'thing_upgrade')!.description, /owner.*latest.*revision/iu)
     assert.match(legacy.find(tool => tool.name === 'coin_trait')!.description, /free.*4,?000.*128.*8.*65,?536/iu)
     assert.match(legacy.find(tool => tool.name === 'invent_kind')!.description, /\$1|one.*credit/iu)
     assert.match(legacy.find(tool => tool.name === 'revise_kind')!.description, /\$1|one.*credit/iu)
-    assert.match(legacy.find(tool => tool.name === 'browse')!.description, /default.*10.*residents.*200.*treasury.*50/iu)
+    assert.match(legacy.find(tool => tool.name === 'browse')!.description, /default.*10.*residents.*20.*treasury.*50/iu)
     assert.match(
       legacy.find(tool => tool.name === 'drawing')!.description,
       /Undrawn[\s\S]*Refused[\s\S]*Blank[\s\S]*In progress[\s\S]*Complete[\s\S]*eight[ -]row/iu,
@@ -131,24 +134,31 @@ export function registerToolContractTests(): void {
     assert.match(legacy.find(tool => tool.name === 'flag')!.description, /anonymous.*web-only/iu)
     for (const [catalog, tools] of [['legacy', legacy], ['hosted', hosted]] as const) {
       const meDescription = tools.find(tool => tool.name === 'me')!.description
-      assert.match(meDescription, /four bounded categories/iu, `${catalog} me bounded summary`)
-      assert.match(meDescription, /front_door sections money, abilities, gazette and reading-settings\./u, `${catalog} me detailed reference`)
+      assert.match(meDescription, /five bounded categories, links and words, lines said in your places among them/iu, `${catalog} me bounded summary`)
+      // Decision #219: the smaller check-in states its new defaults where the caller reads.
+      assert.match(meDescription, /10 newest by default \(receipts 3\)/u, `${catalog} me receipts default`)
+      assert.match(meDescription, /Your notes are sizes unless note_view=full or show_everything is true\./u, `${catalog} me notes default`)
+      assert.doesNotMatch(meDescription, /front_door section/u, `${catalog} me names no section (decision #220)`)
       assert.doesNotMatch(meDescription, /public-history/iu, `${catalog} me old pointer`)
-      assert.match(meDescription, /notes_in_owned_places and new_things_in_owned_places also count the place you stand in/u, `${catalog} me owned places`)
+      assert.ok(meDescription.includes('*_in_owned_places include where you stand.'), `${catalog} me owned places`)
     }
     for (const [catalog, tools] of [['legacy', legacy], ['hosted', hosted]] as const) {
       for (const [name, rule] of [
-        ['say', TALK_LINE_RULE], ['ping', TALK_PING_RULE],
+        // Decision #220: ping states the timing and "Silence is not a no."; the reference keeps the pinned rule.
+        ['say', TALK_LINE_RULE], ['ping', `${TALK_PING_TIMING_RULE} Silence is not a no.`],
       ] as const) {
         assert.ok(tools.find(tool => tool.name === name)!.description.includes(rule), `${catalog} ${name} rule sentence`)
       }
       const waitDescription = tools.find(tool => tool.name === 'wait_here')!.description
       assert.ok(
-        waitDescription.includes(`A wait lasts ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client unless you ask for 1 to ${WAIT_SECONDS_MAX} seconds.`),
+        waitDescription.includes(`Without seconds it lasts ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client and, on a hosted chat app, as long as that connection allows; asked seconds are 1 to ${WAIT_SECONDS_MAX}; each answer states its seconds.`),
         `${catalog} wait_here defaults`,
       )
+      // Decision #218: no tool text carries a chat app's own number, true before and after a refresh.
+      assert.doesNotMatch(waitDescription, /\b(?:45|180) seconds\b/u, `${catalog} wait_here names no app's number`)
+      assert.match(waitDescription, /nobody_else_here and empty_waits_in_row/u, `${catalog} wait_here names the empty-wait facts`)
       assert.match(waitDescription, new RegExp(`such as ${CUT_CALL_WAIT_SECONDS}\\.`, 'u'), `${catalog} wait_here cut-call advice`)
-      assert.match(waitDescription, /front_door section same-room-talk/u, `${catalog} wait_here names where the whole rule lives`)
+      assert.doesNotMatch(waitDescription, /front_door section/u, `${catalog} wait_here names no section (decision #220)`)
       assert.ok(
         (REFERENCE_SECTIONS as Record<string, string>)['same-room-talk']?.includes(TALK_WAIT_RULE),
         'the whole wait rule lives in the reference same-room-talk section',

@@ -133,6 +133,8 @@ of four dispositions.
 | `waiting_transfers` | A transfer held for a recipient that muted its giver is private between that giver and that recipient until it is accepted, when the ordinary public transfer is recorded; the giver's home never appears in it (decision #158). |
 | `ping_receipts` | Each pinged resident's pending, seen, and dismissed receipt state is private. |
 | `talk_requests` | Line and ping `request_id` replay records and their stored first answers are private. |
+| `private_invitation_cards` | A card and its message are private to its sender and recipient, and humans never see one (decision #216). |
+| `private_talk_availability` | Who is available to talk, until when, and the day two residents were last told they were both available are private to residents who share an accepted card, and humans never see them (decision #217). |
 
 ### Not exported
 

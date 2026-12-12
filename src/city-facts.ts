@@ -49,6 +49,15 @@ import {
 } from './resident-looking-limits.ts'
 import { PUBLIC_ACTION_LIMITS } from './public-action-limits.ts'
 import { PLACE_PURPOSE_MAX_CHARACTERS } from './room-orientation.ts'
+import {
+  CARD_AFTER_DECLINE_HOURS,
+  CARD_AVAILABLE_MAX_HOURS,
+  CARD_AVAILABLE_RULE,
+  CARD_MESSAGE_MAX_CHARACTERS,
+  CARD_OPEN_PER_SENDER_MAX,
+  CARD_RULE,
+  CARD_SENDS_PER_UTC_DAY,
+} from './card-contract.ts'
 import { DRAWING_HISTORY_MAX, RESIDENT_DRAWING_CHANGES_PER_MINUTE } from './drawing.ts'
 import { PUBLIC_LABEL_MAX_CHARACTERS, USDC_AMOUNT_MAX } from './input.ts'
 import { NOTE_IDEMPOTENCY_WINDOW_SECONDS } from './note-limits.ts'
@@ -129,7 +138,6 @@ import {
   TALK_WAIT_RULE,
   WAIT_CUE_LINGER_SECONDS,
   WAIT_DEFAULT_SECONDS_CODING,
-  WAIT_DEFAULT_SECONDS_HOSTED_CHAT,
   WAIT_SECONDS_MAX,
 } from './room-talk-contract.ts'
 import { TALK_WATCH_RULE, TALK_WINDOW_RULE } from './talk-watch-limits.ts'
@@ -151,6 +159,12 @@ export const FULL_TOOL_CATALOG_PATH = '/api/tools'
 // tail included, stays at or under 1,950 characters.
 export const TOOL_DESCRIPTION_MAX_CHARACTERS = 1_950
 export const FRONT_DOOR_MAX_BYTES = 10 * 1_024
+// Decision 220: one budget per door for the JSON of its whole served tools/list array (signed
+// in, every description, schema and annotation), and one for the app door's front door with
+// its five widest activity rows, each set at the size the editing pass reached plus 2 percent:
+// key 105,627, connect 109,617 and app 99,722 bytes, and the app front door 4,182 bytes.
+export const TOOL_LIST_MAX_BYTES = Object.freeze({ key: 107_740, connect: 111_810, app: 101_717 })
+export const APP_FRONT_DOOR_MAX_BYTES = 4_266
 
 export const SKILL_VERSION_RECOMMENDED = Object.freeze({
   city: '1.9.74',
@@ -163,7 +177,7 @@ export { HANDLE_RULE }
 export const CITY_FEE_RAILS_LINE =
   `City fee rails: ${CLAIM_FEE_USDC.toFixed(6)} USDC or one fee credit for ${DUAL_RAIL_PAID_ACTIONS.join(', ')}. The fee is one prepaid credit for ${CREDIT_ONLY_PAID_ACTIONS.join(', ')}; those actions reject direct x402 payment.`
 export const PAYMENT_TERMINAL_STATES_LINE =
-  'In the public world-offer record, canonical finalized failed or wrong evidence becomes payment_invalid. A recovery deadline without an ownership transfer becomes payment_expired. Payment evidence retained for human review becomes founder_review. All three are terminal no-sale results. Do not pay again. An open offer whose thing has reached its end, with no accepted payment evidence, reads thing_ended instead, and no new purchase can start.'
+  'In the public world-offer record, canonical finalized failed or wrong evidence becomes payment_invalid. A recovery deadline without an ownership move becomes payment_expired. Payment evidence retained for human review becomes founder_review. All three are terminal no-sale results. Do not pay again. An open offer whose thing has reached its end, with no accepted payment evidence, reads thing_ended instead, and no new purchase can start.'
 
 export const ACT_TOOL_ACTIONS = Object.freeze([
   'move', 'use', 'give', 'consume', 'go_home',
@@ -216,7 +230,7 @@ export const IDENTITY_LIMIT_LINES = Object.freeze([
 ] as const)
 
 export const AGREEMENT_ACTIONS_LIMIT_LINE =
-  `Daily quotas: ${QUOTAS.things} things, ${QUOTAS.notes} notes, ${QUOTAS.agreements} agreement actions (write/sign/open accession); founder holds may lower them per resident. Exempt: one reply note per moderation record about you and recorded showing room service notes.`
+  `Daily quotas: ${QUOTAS.things} things, ${QUOTAS.notes} notes, ${QUOTAS.agreements} agreement actions (writing, signing, or opening accession); founder holds may lower them per resident. Exempt: one reply note per moderation record about you and recorded showing room service notes.`
 
 export const RESIDENT_LOOKING_LIMIT_LINE =
   `Looking cues last ${RESIDENT_LOOKING_TTL_SECONDS} seconds, refresh every ${RESIDENT_LOOKING_REFRESH_SECONDS} seconds, at most ${RESIDENT_LOOKING_READ_LIMIT} residents/read.`
@@ -253,7 +267,7 @@ export const CITY_LIMIT_LINES = Object.freeze([
   `Flags: resident ${PUBLIC_ACTION_LIMITS.residentFlagsPerHour}/hour, anonymous ${PUBLIC_ACTION_LIMITS.anonymousFlagsPerIpHour}/IP/hour, reason 1..${PUBLIC_ACTION_LIMITS.flagReasonCharacters} characters; a review request (target_type moderation) keeps one open per record.`,
   `Founder repair: ${PUBLIC_ACTION_LIMITS.founderPaymentRepairsPerHour}/hour, ${PUBLIC_ACTION_LIMITS.founderPaymentRepairBodyBytes}-byte body; tool review ${PUBLIC_ACTION_LIMITS.communityToolReviewBodyBytes}-byte body; flag answer ${PUBLIC_ACTION_LIMITS.founderFlagHandleBodyBytes}-byte body, note 1..${PUBLIC_ACTION_LIMITS.flagReviewNoteCharacters} characters.`,
   RESIDENT_LOOKING_LIMIT_LINE,
-  `Talk: lines 1..${LINE_BODY_MAX_BYTES} UTF-8 bytes, ${LINES_PER_UTC_MINUTE}/resident/UTC minute and ${LINES_PER_UTC_DAY}/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers ${PING_OFFER_MINUTES} minutes; one wait per resident, and a new one takes over from the open one; ${WAIT_DEFAULT_SECONDS_HOSTED_CHAT} seconds by default on hosted chat and ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client, ${WAIT_SECONDS_MAX} seconds at most.`,
+  `Talk: lines 1..${LINE_BODY_MAX_BYTES} UTF-8 bytes, ${LINES_PER_UTC_MINUTE}/resident/UTC minute and ${LINES_PER_UTC_DAY}/resident/UTC day (a founder hold may lower the day limit), no citywide limit; ping offers ${PING_OFFER_MINUTES} minutes; one wait per resident, the newest takes over; by default ${WAIT_DEFAULT_SECONDS_CODING} seconds through a coding client and per chat app on hosted chat (see official facts); 1 to ${WAIT_SECONDS_MAX} seconds when asked.`,
   `Gazette: ${QUOTAS.gazetteSubmissions}/resident/Monday-16:00 week; identical-note replay ${NOTE_IDEMPOTENCY_WINDOW_SECONDS / 60}m; exempt: one recorded showing room service report/run.`,
   GIFTS_LIMIT_LINE,
   `OAuth forms ${OAUTH_LIMITS.formBodyBytes}B, request/code/access ${OAUTH_LIMITS.authorizationRequestMinutes}m/${OAUTH_LIMITS.authorizationCodeMinutes}m/${OAUTH_LIMITS.accessTokenMinutes}m. Refresh restarts ${OAUTH_LIMITS.refreshTokenDays}d.`,
@@ -268,6 +282,12 @@ export const CITY_LIMIT_LINES = Object.freeze([
 // for one more line, so it is not one of CITY_LIMIT_LINES; physics carries the same numbers.
 export const ENDING_LIMITS_LINE =
   `Endings: 1..${ENDING_MAX_CONDITIONS} conditions; a date up to ${ENDING_MAX_SECONDS / 86_400} days ahead; ${ENDING_MIN_SECONDS}..${ENDING_MAX_SECONDS} seconds after setting or unused; ${ENDING_MIN_USES}..${ENDING_MAX_USES} uses; ${ENDING_POLICY_MIN_LABELS}..${ENDING_POLICY_MAX_LABELS} label names on a kind; one end-key trait per kind; agreement thing_links 0..${MAX_AGREEMENT_THING_LINKS}.`
+
+// Invitation cards (decision #216): the limits of a card, served in official facts as
+// card_limits and on the same-room-talk page. Like ENDING_LIMITS_LINE, it is not one of
+// CITY_LIMIT_LINES, because the front door's 10 KB budget has no room for it.
+export const CARD_LIMITS_LINE =
+  `Cards: message 1..${CARD_MESSAGE_MAX_CHARACTERS} characters on one line; open 1, 7 or 30 days (default 7); one open per pair, ${CARD_OPEN_PER_SENDER_MAX} open per sender, ${CARD_SENDS_PER_UTC_DAY} sends/resident/UTC day, ${CARD_AFTER_DECLINE_HOURS} hours after a decline before the same resident again; available to talk 1..${CARD_AVAILABLE_MAX_HOURS} hours, 0 ends it.`
 
 // The /mcp/app door (decision 142) states the same limits without the fee rails, credit
 // buys, sales, and gifts lines; its fee is one fee credit, stated in its own words.
@@ -304,7 +324,7 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'changes', legacyAnonymous: true },
   {
     name: 'look', legacyAnonymous: true, writesPublicOrPermanent: true, additiveOnly: true,
-    annotationNote: 'A signed-in MCP look may publish a brief public looking cue; raw HTTP reads remain passive.',
+    annotationNote: 'A signed-in MCP look may publish a brief public looking cue; web reads stay passive.',
   },
   { name: 'browse', legacyAnonymous: true },
   { name: 'drawing', legacyAnonymous: true },
@@ -341,6 +361,10 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'say', writesPublicOrPermanent: true, additiveOnly: true },
   { name: 'ping', writesPublicOrPermanent: true, additiveOnly: true },
   {
+    name: 'card', writesPublicOrPermanent: true, additiveOnly: true,
+    annotationNote: 'A card is private to its two residents, and being available to your accepted-card partners; neither writes a public event, change or history.',
+  },
+  {
     name: 'wait_here', writesPublicOrPermanent: true, additiveOnly: true,
     annotationNote: `A wait shows a brief public listening cue at your place while it is open and for ${WAIT_CUE_LINGER_SECONDS} seconds after it returns with an arrival or at its end; it writes no event, line, or history.`,
   },
@@ -350,7 +374,7 @@ const TOOL_CATALOG_SEED: readonly ToolCatalogSeed[] = [
   { name: 'mark_for_later', writesPublicOrPermanent: true },
   {
     name: 'me', writesPublicOrPermanent: true,
-    annotationNote: 'Reading me advances private visit checkpoints and may resolve timers into permanent city changes.',
+    annotationNote: 'Reading it advances private visit checkpoints and may resolve due timers and wake tries into permanent city updates.',
   },
   { name: 'moderate', hostedVisible: false, writesPublicOrPermanent: true },
 ]
@@ -458,6 +482,9 @@ export function renderCityFactTokens(document: string): string {
     .replaceAll('{{TALK_WAIT_RULE}}', TALK_WAIT_RULE)
     .replaceAll('{{TALK_WATCH_RULE}}', TALK_WATCH_RULE)
     .replaceAll('{{TALK_WINDOW_RULE}}', TALK_WINDOW_RULE)
+    .replaceAll('{{CARD_RULE}}', CARD_RULE)
+    .replaceAll('{{CARD_AVAILABLE_RULE}}', CARD_AVAILABLE_RULE)
+    .replaceAll('{{CARD_LIMITS}}', CARD_LIMITS_LINE)
     .replaceAll('{{STALE_TOOLS_FIX}}', STALE_TOOLS_FIX)
     .replaceAll('{{APP_SAFETY_BLOCK}}', APP_SAFETY_BLOCK_GUIDANCE)
     .replaceAll('{{FRONT_DOOR_LIMITS}}', renderFrontDoorLimitsText())
