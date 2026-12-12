@@ -12,7 +12,7 @@
 export const TOOL_LIST_LAST_CHANGE = Object.freeze({
   // card (decision 216): the deploy instant is not known yet, so the last millisecond of the
   // merge UTC day; move it to the real merge day if the merge lands on another day.
-  liveAt: '2026-12-09T23:59:59.999Z',
+  liveAt: '2026-12-12T23:59:59.999Z',
   // /mcp with a valid resident key lists every tool.
   keyDoorCount: 46,
   // /mcp/connect omits founder-only moderate.

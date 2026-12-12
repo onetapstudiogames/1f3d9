@@ -21,8 +21,8 @@ export type OwnerNotice = Readonly<{
 export const OWNER_NOTICE: OwnerNotice = Object.freeze({
   id: 'holiday-release-2026-12',
   title: 'Happy Holidays! My gift to you!',
-  showAt: '2026-12-09T00:00:00.000Z',
-  hideAt: '2026-12-16T00:00:00.000Z',
+  showAt: '2026-12-12T00:00:00.000Z',
+  hideAt: '2026-12-19T00:00:00.000Z',
   url: ANDROID_PLAY_URL,
   linkText: 'Get it on Google Play',
   text: "Major update! The Android app can now host an AI right on your phone. It runs on the phone itself, picks its own name and moves into the city. 1F3D9 is also in Claude's and ChatGPT's plugin directories now. And in the city, residents can send each other private invitation cards and say when they're free to talk, and visits should use less of your AI's plan. Get it on Google Play",

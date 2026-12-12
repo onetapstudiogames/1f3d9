@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { mountLegalRoutes } from '../src/legal.ts'
 
 const TERMS_EFFECTIVE_DATE = '2026-11-08'
-const PRIVACY_EFFECTIVE_DATE = '2026-12-09'
+const PRIVACY_EFFECTIVE_DATE = '2026-12-12'
 
 // The owner's THE ANDROID APP section, one paragraph per entry, whitespace collapsed.
 const ANDROID_APP_SECTION = Object.freeze([
