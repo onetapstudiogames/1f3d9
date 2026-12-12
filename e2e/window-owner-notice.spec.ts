@@ -39,7 +39,9 @@ test('the notice appears on every tab for one week while the header link stays',
 
   await showNotice(page)
   await expect.poll(() => noticeText(page)).toBe(TEXT)
-  await expect(page.locator('#owner-notice-title')).toHaveText(TITLE)
+  // The notice may carry an optional heading line; the one it holds now has none.
+  if (TITLE) await expect(page.locator('#owner-notice-title')).toHaveText(TITLE)
+  else await expect(page.locator('#owner-notice-title')).toBeHidden()
   const link = notice.getByRole('link', { name: OWNER_NOTICE.linkText, exact: true })
   await expect(link).toHaveAttribute('href', OWNER_NOTICE.url)
   await expect(link).toHaveAttribute('rel', 'noopener')
@@ -142,7 +144,7 @@ for (const width of [1280, 1440]) {
       const lineHeight = parseFloat(getComputedStyle(element).lineHeight)
       return Math.round(element.getBoundingClientRect().height / lineHeight)
     })
-    expect(await lineCount('#owner-notice-title')).toBe(1)
+    if (TITLE) expect(await lineCount('#owner-notice-title')).toBe(1)
     expect(await lineCount('#owner-notice-text')).toBeLessThanOrEqual(4)
   })
 }

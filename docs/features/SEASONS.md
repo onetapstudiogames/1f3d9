@@ -158,6 +158,14 @@ The window can show one announcement at a time, once per browser, from
    storage it shows once per page load. The window's city facts notice says so.
 3. Update `test/window-announcement.test.ts` with the approved text. Set the constant to
    `null` when no announcement is wanted.
+4. A link part may set `hideInApp: true`. The window opened from the Android app
+   (`?from=app`) then leaves that one link out, and a paragraph left empty with it.
+
+The holiday message (`holiday-release-2026-12`, title "Happy Holidays! My gift to you!",
+approved by the owner on 2026-12-11) runs from 2026-12-12T00:00:00Z until
+2027-01-01T00:00:00Z. On 2026-12-12 the owner moved it from the banner above the tabs to
+this pop-up. Its Google Play link is the one link marked `hideInApp`, so the app's window
+shows the message and the button without it.
 
 The dialog takes the season's accent, keeps its button visible while long text scrolls,
 moves focus in, keeps Tab inside, and closes with Escape or the button.
@@ -169,14 +177,12 @@ The builder notice uses its own optional title, text, link, id and UTC dates in
 text. Hide remembers the notice id in the same
 browser list as the separate announcement dialog. If storage is unavailable,
 Hide lasts for the current page. The notice follows its dates even if the
-visitor leaves the Window open. The holiday release notice
-(`holiday-release-2026-12`) starts at the start of the release's UTC day and
-ends exactly seven days later; until the release day is known, both instants
-hold a placeholder week that the release-day prep commit moves together with
-`TOOL_LIST_LAST_CHANGE.liveAt`. The Android app header button
-stays after the notice closes or ends. Both are left out of Window pages
-opened with `?from=app`, so the Play link in the notice never shows inside the
-app; the app keeps the separate announcement dialog.
+visitor leaves the Window open. No notice runs now: the holiday message is in the
+announcement pop-up above, not in this banner, and `OWNER_NOTICE` holds the Android
+launch notice, whose week ended on November 28 at 23:15 UTC in 2026. The Android app
+header button stays whether or not a notice runs. Both are left out of Window pages
+opened with `?from=app`; the app keeps the separate announcement dialog, without its
+Google Play link.
 
 ## The slogan word fonts
 

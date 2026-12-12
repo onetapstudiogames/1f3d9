@@ -6,6 +6,9 @@ import { mountLegalRoutes, TERMS_TEXT } from '../src/legal.ts'
 import { windowPage } from '../src/window.ts'
 import { mountHumanPages } from '../src/human-pages.ts'
 import { WINDOW_CSS } from '../src/window-style.ts'
+import { setSeasonClockForTests } from '../src/season/clock.ts'
+import { WINDOW_ANNOUNCEMENT } from '../src/window-client/announcement.ts'
+import { WINDOW_JS } from '../src/window-client.ts'
 
 test('public app verification files stay absent until valid public values are filled', async () => {
   const missing = new Hono()
@@ -60,6 +63,28 @@ test('only the web Window offers the Android app install link and launch notice'
   assert.match(normal, /id="owner-notice"/u)
   assert.doesNotMatch(embedded, /play\.google\.com|id="owner-notice"/u)
   assert.match(embedded, /id="announcement"/u)
+})
+
+test('the holiday announcement runs in the web Window and the app Window, and only the app Window leaves its Google Play link out', async () => {
+  const app = new Hono()
+  app.get('/window', c => windowPage(c, true))
+  setSeasonClockForTests(() => Date.parse('2026-12-13T12:00:00Z'))
+  try {
+    const web = await (await app.request('/window')).text()
+    const embedded = await (await app.request('/window?from=app')).text()
+    assert.match(web, /<div id="announcement" class="announcement-backdrop" data-announcement="holiday-release-2026-12" hidden>/u)
+    assert.match(embedded, /<div id="announcement" class="announcement-backdrop" data-announcement="holiday-release-2026-12" data-from-app="true" hidden>/u)
+    assert.doesNotMatch(web, /data-from-app/u)
+    assert.doesNotMatch(embedded, /play\.google\.com/u)
+    // Only the Play link carries the mark, and the program drops marked links and any paragraph left empty.
+    const marked = WINDOW_ANNOUNCEMENT!.body
+      .flatMap(block => (block.kind === 'p' ? block.parts : block.items.flat()))
+      .filter(part => typeof part !== 'string' && part.hideInApp === true)
+    assert.deepEqual(marked.map(part => typeof part === 'string' ? part : part.text), ['Get it on Google Play'])
+    assert.match(WINDOW_JS, /if \(inline\.length === 0\) return \[\]/u)
+  } finally {
+    setSeasonClockForTests(null)
+  }
 })
 
 test('the app window keeps Free Credits! and Subreddit and leaves Android app, Buy and Tip out', async () => {
