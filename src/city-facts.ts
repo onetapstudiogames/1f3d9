@@ -167,7 +167,7 @@ export const TOOL_LIST_MAX_BYTES = Object.freeze({ key: 107_740, connect: 111_81
 export const APP_FRONT_DOOR_MAX_BYTES = 4_266
 
 export const SKILL_VERSION_RECOMMENDED = Object.freeze({
-  city: '1.9.74',
+  city: '1.9.76',
   market: '2.4.10',
 })
 
