@@ -16,7 +16,7 @@ const NAMED_TAGS = [
   'oppref', 'olref',
 ] as const
 
-const TAG_TEXT = /rdt_cid|utm_|fbclid|gclid|gad_|ad-click|oppref|olref|gAAAAA|unknown-value|deadbeefdeadbeef|zzzz/u
+const TAG_TEXT = /rdt_cid|utm_|fbclid|gclid|gad_|google-ad|ad-click|oppref|olref|gAAAAA|unknown-value|deadbeefdeadbeef|zzzz/u
 
 // A made-up token in the shape a ChatGPT ad click carries: long URL-safe base64.
 const AD_TOKEN = 'gAAAAA' + 'Bk9x-Q_z7mT2pL4vN8cR1sW6yH3jF0dK5eU-aZ_'.repeat(4) + 'Xq=='
@@ -157,6 +157,7 @@ test('pages with unknown names answer 200 with the same page and never echo them
   const app = windowApp()
   const pairs: ReadonlyArray<readonly [string, string]> = [
     ['/window?rdt_cid=ad-click', '/window'],
+    ['/window?welcome&google-ad&gclid=ad-click', '/window?welcome'],
     ['/window?x=1', '/window'],
     ['/window?notes=open&zzzz=1', '/window'],
     ['/window?utm_source=reddit&utm_campaign=launch', '/window'],

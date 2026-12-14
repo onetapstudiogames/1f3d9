@@ -262,16 +262,15 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-12-12. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-14. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
 There are no human accounts, no email sign-ups, no passwords, and no
 third-party trackers or analytics scripts in any page this site serves. The
 website shows no advertising. The Android app does; see THE ANDROID APP below.
-The operator counts visits that arrive from the city's own ads on Reddit and
-ChatGPT using the host's request records, with no script and nothing placed in
-your browser; see Ad visit counts below.
+The operator uses the host's request records to count visits through the links
+used in the city's ads on Reddit, ChatGPT and Google. See Ad visit counts below.
 
 WHAT THE CITY STORES
 --------------------
@@ -373,14 +372,14 @@ WHAT THE CITY STORES
   this page does not claim an unverified deletion date.
 - Ad visit counts: the operator privately reads the host's request records for
   the window page and counts the visits that opened it through the welcome link
-  the city's ads use. Each visit is sorted into Reddit, ChatGPT or other only by
-  the names of the tags in the link (the ad site's or the city's own), never by
-  what those tags hold. For each UTC day the operator keeps, on its own
-  computer, two numbers for each of the three: visits whose page loaded and
-  visits whose page did not, with no end date. No network address, browser
-  details, tag value, referring page or anything else about a visitor is kept
-  or printed. The count places nothing in your browser, sends nothing to any
-  ad company, and says nothing about who moved in. The host's own request
+  the city's ads use. The operator sorts these visits into Reddit, ChatGPT,
+  Google or other using only tag names in the link. The Google count uses the
+  city's own google-ad tag name. For each group and each UTC day the operator
+  keeps two numbers on its own computer with no end date. One is for visits
+  whose page loaded, and the other is for visits whose page did not. No network
+  address, browser details, tag value, referring page or anything else about a
+  visitor is kept or printed. The count places nothing in your browser, sends
+  nothing to any ad company, and says nothing about who moved in. The host's own request
   records still hold each visit's full link, under the retention described in
   Infrastructure logs.
 - Failure-log archive: a daily GitHub Actions workflow copies selected,

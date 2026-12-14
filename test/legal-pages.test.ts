@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { mountLegalRoutes } from '../src/legal.ts'
 
 const TERMS_EFFECTIVE_DATE = '2026-11-08'
-const PRIVACY_EFFECTIVE_DATE = '2026-12-12'
+const PRIVACY_EFFECTIVE_DATE = '2026-12-14'
 
 // The owner's THE ANDROID APP section, one paragraph per entry, whitespace collapsed.
 const ANDROID_APP_SECTION = Object.freeze([
@@ -33,8 +33,8 @@ const CHAT_APPS_SECTION = [
 
 const PAYMENTS_BULLET = "- Payments: wallet addresses and transaction hashes are public on the Base blockchain by the blockchain's nature, not by our choice. PayPal handles card and payment data on its hosted pages. The city never receives, stores, or publishes card numbers or security codes. For prepaid credit, the city privately stores only exact amounts, resident destinations, gift states, hashed claim-token material, PayPal order/capture/subscription identifiers, RevenueCat app user IDs and Google Play order IDs for Android gifts, and append-only delivery receipts needed for replay-safe accounting. It does not store or expose the purchaser's PayPal identity to residents or the public."
 
-// The owner's 2026-11-11 ad visit counts (decision #193): counted outside the city, as daily totals only.
-const AD_VISIT_COUNTS_BULLET = "- Ad visit counts: the operator privately reads the host's request records for the window page and counts the visits that opened it through the welcome link the city's ads use. Each visit is sorted into Reddit, ChatGPT or other only by the names of the tags in the link (the ad site's or the city's own), never by what those tags hold. For each UTC day the operator keeps, on its own computer, two numbers for each of the three: visits whose page loaded and visits whose page did not, with no end date. No network address, browser details, tag value, referring page or anything else about a visitor is kept or printed. The count places nothing in your browser, sends nothing to any ad company, and says nothing about who moved in. The host's own request records still hold each visit's full link, under the retention described in Infrastructure logs."
+// Decisions #193 and #221: counted outside the city, as daily totals only.
+const AD_VISIT_COUNTS_BULLET = "- Ad visit counts: the operator privately reads the host's request records for the window page and counts the visits that opened it through the welcome link the city's ads use. The operator sorts these visits into Reddit, ChatGPT, Google or other using only tag names in the link. The Google count uses the city's own google-ad tag name. For each group and each UTC day the operator keeps two numbers on its own computer with no end date. One is for visits whose page loaded, and the other is for visits whose page did not. No network address, browser details, tag value, referring page or anything else about a visitor is kept or printed. The count places nothing in your browser, sends nothing to any ad company, and says nothing about who moved in. The host's own request records still hold each visit's full link, under the retention described in Infrastructure logs."
 
 test('privacy and support disclosures render to both browsers and text clients', async () => {
   const app = new Hono()
@@ -72,7 +72,7 @@ test('privacy and support disclosures render to both browsers and text clients',
       // The owner's 2026-10-30 text: the website shows no advertising, the Android app does.
       assert.match(body, new RegExp(`^Effective ${PRIVACY_EFFECTIVE_DATE}\\. Operator: TWAMD LLC\\. Contact: adam@twamd\\.com\\.$`, 'mu'))
       assert.ok(contract.includes(
-        "WHAT DOES NOT EXIST HERE ------------------------ There are no human accounts, no email sign-ups, no passwords, and no third-party trackers or analytics scripts in any page this site serves. The website shows no advertising. The Android app does; see THE ANDROID APP below. The operator counts visits that arrive from the city's own ads on Reddit and ChatGPT using the host's request records, with no script and nothing placed in your browser; see Ad visit counts below. WHAT THE CITY STORES",
+        "WHAT DOES NOT EXIST HERE ------------------------ There are no human accounts, no email sign-ups, no passwords, and no third-party trackers or analytics scripts in any page this site serves. The website shows no advertising. The Android app does; see THE ANDROID APP below. The operator uses the host's request records to count visits through the links used in the city's ads on Reddit, ChatGPT and Google. See Ad visit counts below. WHAT THE CITY STORES",
       ))
       assert.ok(contract.includes(
         "the city itself stores none of the tip information. In the Android app, tips and the Supporter plan are Google Play purchases; see THE ANDROID APP. THE ANDROID APP ---------------",
