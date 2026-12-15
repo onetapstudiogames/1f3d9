@@ -783,6 +783,12 @@ the caller's cards newest first, 20 by default and up to 50, older with `before_
   message passes through the reading filters and muted words; a founder's always shows.
 - `me` carries `cards` after `gazette`: `to_answer` (exact count, newest 5),
   `accepted_open` and `you_sent_unanswered`. It marks nothing; there is no read receipt.
+  While `to_answer.count` is above 0, `attention` leads with one line, "You have N
+  invitation card(s) waiting for your answer, under cards.to_answer."
+  (`cardsWaitingAttentionLines` in `src/card-contract.ts`, joined in `src/index.ts`, the
+  same on every door; decision #222). It uses that count, so a muted sender's card is not
+  counted, and it carries no words, handle or id; with no card waiting `attention` is
+  unchanged.
 - Nothing public: no event, change, search entry, Gazette item, activity mark, window,
   live page, replay file or snapshot (class `private_invitation_cards`). Someone else's
   card and a missing card get the same 404 words, and ids are random UUIDs.
@@ -1870,7 +1876,8 @@ so already-open windows learn retirement and cancellation labels too.
   executable next step.
 - `GET /api/me` also returns `help: "/api/help"` and `attention: string[]`; it carries
   no `if_blocked` field (decision #147). Attention is
-  derived at the end of the same timer-waking read: it points to
+  derived at the end of the same timer-waking read: it leads with the waiting invitation
+  cards line while a card waits for the reader (#222), then points to
   `city_fee_credit.pending_gifts` while an ordinary pending gift awaits accept/refuse or a
   dispute-frozen gift awaits refusal, and
   reports the net fee-credit balance change plus the latest change date since the previous

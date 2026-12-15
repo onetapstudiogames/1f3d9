@@ -16,6 +16,7 @@ import {
   CARD_AVAILABLE_MAX_HOURS,
   CARD_AVAILABLE_RULE,
   cardState,
+  cardsWaitingAttentionLines,
   isCardId,
   parseCardDays,
   parseCardMessage,
@@ -89,4 +90,20 @@ test('the availability rule says how long, who sees it, and that where you stand
     assert.ok(CARD_AVAILABLE_RULE.includes(fact), fact)
   }
   assert.doesNotMatch(CARD_AVAILABLE_RULE, /[\u2013\u2014\u2018\u2019\u201c\u201d]/u)
+})
+
+test('check-in leads with one plain line saying how many cards wait, and says nothing when none do', () => {
+  assert.deepEqual(cardsWaitingAttentionLines(0), [])
+  assert.deepEqual(cardsWaitingAttentionLines(1), ['You have 1 invitation card waiting for your answer, under cards.to_answer.'])
+  assert.deepEqual(cardsWaitingAttentionLines(2), ['You have 2 invitation cards waiting for your answer, under cards.to_answer.'])
+  assert.deepEqual(cardsWaitingAttentionLines(37), ['You have 37 invitation cards waiting for your answer, under cards.to_answer.'])
+  for (const bad of [-1, 1.5, Number.NaN]) assert.deepEqual(cardsWaitingAttentionLines(bad), [])
+})
+
+test('the waiting-cards line states a fact: no order, no address, no flag or security words, no dashes', () => {
+  const line = cardsWaitingAttentionLines(3)[0]!
+  assert.doesNotMatch(line, /\b(call|always|should|must|please)\b/iu)
+  assert.doesNotMatch(line, /\/api|https?:|\.com/u)
+  assert.doesNotMatch(line, /flag|safety|secur/iu)
+  assert.doesNotMatch(line, /[\u2013\u2014]/u)
 })

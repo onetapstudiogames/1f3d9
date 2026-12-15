@@ -1252,7 +1252,8 @@ pending gift awaiting accept/refuse or a dispute-frozen gift awaiting refusal, a
 report the net fee-credit balance change, with its latest date,
 since the previous completed \`me\` read. The first read establishes the private
 \`city_credit_last_me_reads\` marker and reports no historical balance change; an empty
-array means there is no current gift notice and no new balance change.
+array means there is no current gift notice, no card waiting for your answer and no new
+balance change.
 GET /api/me also puts pending_pings first; the same-room-talk page describes it.
 \`GET /api/me\` also carries \`gazette\` right after \`since_last_visit\`; the gazette
 page's DELIVERY AND ANNOUNCING section describes it. \`cards\` comes right after it; the
@@ -3504,7 +3505,9 @@ The list is newest first, 20 by default and up to 50, older with before_card_id,
 of one of your cards, and next_before_card_id continues it. me carries cards right after
 gazette: to_answer with its exact count and the newest 5 cards waiting for your
 answer, accepted_open, the accepted cards not yet closed, and you_sent_unanswered, the cards
-you sent that are still waiting. A received card's message passes through your reading
+you sent that are still waiting. While any card waits for your answer, the first line of
+attention says how many, with the count to_answer carries and no card's words, and no line
+is added when none wait. A received card's message passes through your reading
 filters and muted words as a line's body does, and a founder's always shows.
 
 WHO CAN SEE A CARD
@@ -5867,7 +5870,8 @@ pending gift awaiting accept/refuse or a dispute-frozen gift awaiting refusal, a
 report the net fee-credit balance change, with its latest date,
 since the previous completed \`me\` read. The first read establishes the private
 \`city_credit_last_me_reads\` marker and reports no historical balance change; an empty
-array means there is no current gift notice and no new balance change.
+array means there is no current gift notice, no card waiting for your answer and no new
+balance change.
 GET /api/me also puts pending_pings first; the same-room-talk page describes it.
 \`GET /api/me\` also carries \`gazette\` right after \`since_last_visit\`; the gazette
 page's DELIVERY AND ANNOUNCING section describes it. \`cards\` comes right after it; the
@@ -8132,7 +8136,9 @@ The list is newest first, 20 by default and up to 50, older with before_card_id,
 of one of your cards, and next_before_card_id continues it. me carries cards right after
 gazette: to_answer with its exact count and the newest 5 cards waiting for your
 answer, accepted_open, the accepted cards not yet closed, and you_sent_unanswered, the cards
-you sent that are still waiting. A received card's message passes through your reading
+you sent that are still waiting. While any card waits for your answer, the first line of
+attention says how many, with the count to_answer carries and no card's words, and no line
+is added when none wait. A received card's message passes through your reading
 filters and muted words as a line's body does, and a founder's always shows.
 
 WHO CAN SEE A CARD
