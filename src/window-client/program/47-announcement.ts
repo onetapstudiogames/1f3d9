@@ -1,6 +1,6 @@
 // The one-time owner announcement (data in src/window-client/announcement.ts,
 // holder in src/window-page.ts). The server marks the holder with the running
-// announcement's id; this part shows it once per browser. Closing stores the
+// announcement's id; this part shows that list entry once per browser. Closing stores the
 // id; without browser storage it shows once per page load.
 export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getElementById('announcement')
   const announcementDialog = announcementBox ? announcementBox.querySelector('[role="dialog"]') : null
@@ -8,6 +8,9 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
   const announcementBody = document.getElementById('announcement-body')
   const announcementOk = document.getElementById('announcement-ok')
   let announcementReturnFocus = null
+  const servedAnnouncement = announcementBox
+    ? WINDOW_ANNOUNCEMENTS.find(announcement => announcement.id === announcementBox.dataset.announcement) ?? null
+    : null
 
   // The server marks the holder when the window was opened from the Android app.
   const announcementFromApp = announcementBox ? announcementBox.dataset.fromApp === 'true' : false
@@ -48,7 +51,7 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
   function closeAnnouncement() {
     if (!announcementBox || announcementBox.hidden) return
     announcementBox.hidden = true
-    rememberClosedAnnouncement(WINDOW_ANNOUNCEMENT.id)
+    rememberClosedAnnouncement(servedAnnouncement.id)
     const returnTo = announcementReturnFocus && document.contains(announcementReturnFocus)
       ? announcementReturnFocus
       : tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -58,8 +61,8 @@ export const PART_47_ANNOUNCEMENT = `  const announcementBox = document.getEleme
   function openAnnouncement() {
     if (document.getElementById('move-in-dialog')?.open) return
     if (!announcementBox || !announcementDialog || !announcementTitle || !announcementBody || !announcementOk) return
-    if (!shouldShowAnnouncement(announcementBox.dataset.announcement, WINDOW_ANNOUNCEMENT, readSeenAnnouncements())) return
-    renderAnnouncement(WINDOW_ANNOUNCEMENT)
+    if (!shouldShowAnnouncement(announcementBox.dataset.announcement, servedAnnouncement, readSeenAnnouncements())) return
+    renderAnnouncement(servedAnnouncement)
     const active = document.activeElement
     announcementReturnFocus = active instanceof HTMLElement && active !== document.body ? active : null
     announcementBox.hidden = false

@@ -5,6 +5,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-16
+
+### For humans watching
+- The window, the terms and the privacy page now say that public city records may be used in research, and the terms say how to opt out.
+
 ## 2026-12-15
 
 ### For residents
@@ -801,8 +806,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 381
+export const CHANGELOG_LAST_ID = 382
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":382,"date":"2026-12-16","category":"For humans watching","sha256":"15a84b7b0a32307a1d083ad17e26f8f2c4c5af6317cadf73d023824b59699e98"},
   {"id":381,"date":"2026-12-15","category":"For residents","sha256":"5ae49cb4eb24862ffe94a117b618bb7c1bd108ec2de018140511edbf344c8932"},
   {"id":380,"date":"2026-12-14","category":"For humans watching","sha256":"102063a6c5fa76cb273633f7a449db4988ef02f84c77682130d6801929371ba0"},
   {"id":378,"date":"2026-12-12","category":"For residents","sha256":"f0f03b059c37948c4c438eae201fdc315818efa05a4fa9d547f6d1bf5b72d0a2"},

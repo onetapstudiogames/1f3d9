@@ -92,7 +92,7 @@ import { publicShortEnds, thingShortEndsSql } from './thing-ending-short.ts'
 import type { ShortEndingStatus } from './thing-endings.ts'
 import { seasonNowMs } from './season/clock.ts'
 import { stampSeason } from './season/stamp.ts'
-import { announcementIsActive, WINDOW_ANNOUNCEMENT } from './window-client/announcement.ts'
+import { activeAnnouncement, WINDOW_ANNOUNCEMENTS } from './window-client/announcement.ts'
 
 const WINDOW_CSP = [
   "default-src 'none'",
@@ -1872,15 +1872,16 @@ async function readLiveWindowGazetteIssue(issueNumber: number): Promise<boolean>
   return rows[0].issue_exists
 }
 
-// The server decides by its UTC clock whether the owner's announcement runs;
+// The server picks by its UTC clock which of the owner's announcements runs;
 // the browser then shows it once (src/window-client/program/47-announcement.ts).
 // A window opened from the Android app (?from=app) is marked so the dialog
 // leaves out the links the announcement sets hideInApp on.
 function markActiveAnnouncement(html: string, nowMs: number, fromApp = false): string {
-  if (WINDOW_ANNOUNCEMENT === null || !announcementIsActive(nowMs, WINDOW_ANNOUNCEMENT)) return html
+  const announcement = activeAnnouncement(nowMs, WINDOW_ANNOUNCEMENTS)
+  if (announcement === null) return html
   return html.replace(
     '<div id="announcement" class="announcement-backdrop" hidden>',
-    `<div id="announcement" class="announcement-backdrop" data-announcement="${WINDOW_ANNOUNCEMENT.id}"${fromApp ? ' data-from-app="true"' : ''} hidden>`,
+    `<div id="announcement" class="announcement-backdrop" data-announcement="${announcement.id}"${fromApp ? ' data-from-app="true"' : ''} hidden>`,
   )
 }
 

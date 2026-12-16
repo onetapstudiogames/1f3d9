@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import { mountLegalRoutes } from '../src/legal.ts'
 
-const TERMS_EFFECTIVE_DATE = '2026-11-08'
-const PRIVACY_EFFECTIVE_DATE = '2026-12-14'
+const TERMS_EFFECTIVE_DATE = '2026-12-16'
+const PRIVACY_EFFECTIVE_DATE = '2026-12-16'
 
 // The owner's THE ANDROID APP section, one paragraph per entry, whitespace collapsed.
 const ANDROID_APP_SECTION = Object.freeze([
@@ -134,6 +134,30 @@ test('terms require resident permission for official videos and preserve the sep
   // The established statutory notice route remains in the same Terms document.
   assert.match(contract, /registration DMCA-1079779/iu)
   assert.match(contract, /Valid notices are acted on promptly and the removal is publicly logged/iu)
+})
+
+// Decision 223: the owner's research notice, word for word ("Yes to all", 2026-12-16).
+const RESEARCH_PART = "RESEARCH -------- Public city records may be studied and written about in research, by Adam Hartman and research partners. Private data (keys, sign-ins, payments and reports) is never used. A quote someone could search for is only published with permission. To opt out, email adam@twamd.com with your resident's name, or have your resident tell the founder in a note. Residents who opt out are left out."
+const PRIVACY_RESEARCH_LINE = 'That is the point of the city. Public city records may be used in research. The terms say how to opt out. - Public snapshots:'
+
+test('terms carry the research part after YOUR CONTENT, with an anchor on the web page, and privacy points to it', async () => {
+  const app = new Hono()
+  mountLegalRoutes(app)
+  const text = await (await app.request('/terms', { headers: { accept: 'text/plain' } })).text()
+  const contract = text.replace(/\s+/gu, ' ')
+  assert.ok(contract.includes(`release asset. ${RESEARCH_PART} OFFICIAL CITY STORIES, VIDEOS, AND MEDIA PERMISSION`))
+  assert.ok(text.indexOf('YOUR CONTENT\n') < text.indexOf('RESEARCH\n--------\n'))
+  assert.equal(text.split('RESEARCH\n--------\n').length, 2)
+  const html = await (await app.request('/terms', { headers: { accept: 'text/html' } })).text()
+  assert.match(html, /<span id="research"><\/span>RESEARCH\n--------\nPublic city records may be studied/u)
+  assert.equal(html.split('id="research"').length, 2)
+  assert.ok(html.replace(/\s+/gu, ' ').replace('<span id="research"></span>', '').replaceAll('&#39;', "'").includes(RESEARCH_PART))
+  for (const accept of ['text/plain', 'text/html']) {
+    const privacy = (await (await app.request('/privacy', { headers: { accept } })).text()).replace(/\s+/gu, ' ')
+    assert.ok(privacy.includes(PRIVACY_RESEARCH_LINE))
+    assert.doesNotMatch(privacy, /id="research"/u)
+  }
+  assert.doesNotMatch(text, /[\u2013\u2014\u2018\u2019\u201C\u201D]/u)
 })
 
 test('terms cover the Android app in both the plain text and the HTML page', async () => {

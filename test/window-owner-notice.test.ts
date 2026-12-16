@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { OWNER_NOTICE, ownerNoticeFor } from '../src/window-client/owner-notice.ts'
-import { WINDOW_ANNOUNCEMENT } from '../src/window-client/announcement.ts'
+import { WINDOW_ANNOUNCEMENTS } from '../src/window-client/announcement.ts'
 import { WINDOW_JS } from '../src/window-client.ts'
 import { WINDOW_HTML } from '../src/window-page.ts'
 import { WINDOW_CSS } from '../src/window-style.ts'
@@ -43,7 +43,7 @@ test('no notice shows above the tabs from the holiday release day on, and the ho
   assert.equal(OWNER_NOTICE.id.includes('holiday'), false)
   assert.equal(OWNER_NOTICE.title ?? '', '')
   assert.ok(!OWNER_NOTICE.text.includes(HOLIDAY_BODY_START))
-  assert.equal(WINDOW_ANNOUNCEMENT?.title, HOLIDAY_TITLE)
+  assert.equal(WINDOW_ANNOUNCEMENTS[0]?.title, HOLIDAY_TITLE)
   assert.equal(WINDOW_JS.split(JSON.stringify(HOLIDAY_TITLE).slice(1, -1)).length, 2, 'the title appears once, in the announcement')
   assert.equal(WINDOW_JS.split(JSON.stringify(HOLIDAY_BODY_START).slice(1, -1)).length, 2, 'the holiday text appears once, in the announcement')
 })

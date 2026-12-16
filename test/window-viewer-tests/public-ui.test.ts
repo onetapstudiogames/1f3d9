@@ -51,6 +51,8 @@ export function registerWindowPublicUiTests(): void {
     assert.match(cityFooter, /href="\/terms"/)
     assert.match(cityFooter, /href="\/privacy"/)
     assert.match(cityFooter, /href="\/support"/)
+    // Decision 223: one research line always at the bottom of the window, linking to the Terms' Research part.
+    assert.match(cityFooter, /<p class="research-line">Public city records may be used in research\. <a href="\/terms#research">How to opt out<\/a><\/p>\s*<\/div>\s*$/u)
     assert.match(cityFooter, /href="https:\/\/1f3ea\.com\/window"[^>]*>The market window<\/a>/)
     assert.match(cityFooter, /hosted_button_id=UE3PGQE3YYN2W/)
     assert.doesNotMatch(cityFooter, /reddit|TheAiCity/i)

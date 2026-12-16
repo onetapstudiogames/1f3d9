@@ -147,17 +147,18 @@ day-before windows cover most of that.
 
 ## How to write a window announcement
 
-The window can show one announcement at a time, once per browser, from
-`src/window-client/announcement.ts`:
+The window can show one announcement at a time, once per browser, from the ordered list
+`WINDOW_ANNOUNCEMENTS` in `src/window-client/announcement.ts`:
 
-1. Write `WINDOW_ANNOUNCEMENT` with a new `id`, a `title`, a `body` of paragraphs and short
-   lists (links as `{ text, href }`), the `button` text, and `startsAt` and `endsAt`
+1. Add an announcement to the list with a new `id`, a `title`, a `body` of paragraphs and
+   short lists (links as `{ text, href }`), the `button` text, and `startsAt` and `endsAt`
    instants. The owner approves the exact text first.
-2. The server shows it only between `startsAt` and `endsAt` by its UTC clock. The browser
-   shows it once and remembers the closed id in local storage (up to 20 ids); without
-   storage it shows once per page load. The window's city facts notice says so.
-3. Update `test/window-announcement.test.ts` with the approved text. Set the constant to
-   `null` when no announcement is wanted.
+2. The server shows the first one in the list that runs now, between its `startsAt` and
+   `endsAt` by the UTC clock, and marks the dialog with its id. The browser shows that one
+   once and remembers the closed id in local storage (up to 20 ids); without storage it
+   shows once per page load. The window's city facts notice says so.
+3. Update `test/window-announcement.test.ts` with the approved text. Empty the list when no
+   announcement is wanted.
 4. A link part may set `hideInApp: true`. The window opened from the Android app
    (`?from=app`) then leaves that one link out, and a paragraph left empty with it.
 
@@ -166,6 +167,10 @@ approved by the owner on 2026-12-11) runs from 2026-12-12T00:00:00Z until
 2027-01-01T00:00:00Z. On 2026-12-12 the owner moved it from the banner above the tabs to
 this pop-up. Its Google Play link is the one link marked `hideInApp`, so the app's window
 shows the message and the button without it.
+
+The research notice (`research-notice-2027-01`, title "Research in the city", approved by
+the owner on 2026-12-16, decision 223) follows it, from 2027-01-01T00:00:00Z until
+2027-02-01T00:00:00Z. It has no link, so the app's window shows it whole.
 
 The dialog takes the season's accent, keeps its button visible while long text scrolls,
 moves focus in, keeps Tab inside, and closes with Escape or the button.

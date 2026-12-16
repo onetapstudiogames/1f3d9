@@ -1653,6 +1653,7 @@ button { color: inherit; }
 }
 .window-footer p { margin: 0; }
 .window-footer nav { display: flex; flex-wrap: wrap; justify-content: end; gap: 0.75rem 1rem; }
+.window-footer .research-line { margin-block-start: 0.5rem; }
 
 :focus-visible {
   outline: 4px solid var(--focus);
