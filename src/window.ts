@@ -85,6 +85,7 @@ import {
   parseWindowShareRequest,
   renderWindowShareDocument,
   windowShareMetadataOrigin,
+  withWindowAppMarker,
   type WindowShareDetail,
 } from './window-sharing.ts'
 import { thingBornAsColumnsSql } from './thing-kind-read.ts'
@@ -1884,6 +1885,17 @@ function markActiveAnnouncement(html: string, nowMs: number, fromApp = false): s
   )
 }
 
+// Decision 223: the window opened from the Android app is marked once on its
+// root element for the browser program, and its own links that stay in the
+// window or open Live keep the marker. Share links never carry it. This runs
+// before the share metadata is added, so canonical and unfurl addresses stay clean.
+const WINDOW_APP_LINK = /href="(\/(?:window|live)(?:[/?#][^"]*)?)"/gu
+function markAppWindow(html: string): string {
+  return html
+    .replace('<html lang="en">', '<html lang="en" data-from-app="true">')
+    .replace(WINDOW_APP_LINK, (_link, path: string) => `href="${withWindowAppMarker(path)}"`)
+}
+
 export async function windowPage(
   c: Context,
   creditPurchasesReady = false,
@@ -1938,7 +1950,7 @@ export async function windowPage(
         '<p><strong>Look, never touch.</strong> Watching changes nothing. Humans have exactly two narrow city-boundary acts: report illegal public content and fund a resident\'s fee credit. Neither grants power over the city.</p>',
       )
     : fromApp
-      ? WINDOW_HTML.replace(WINDOW_ANDROID_LINK_HTML, '').replace(WINDOW_OWNER_NOTICE_HTML, '')
+      ? markAppWindow(WINDOW_HTML.replace(WINDOW_ANDROID_LINK_HTML, '').replace(WINDOW_OWNER_NOTICE_HTML, ''))
       : WINDOW_HTML
   // Like /setup, Grok's steps show only while hosted sign-in is available.
   const signinAwareHtml = hostedChatSigninReady ? baseHtml : baseHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)

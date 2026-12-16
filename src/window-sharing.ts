@@ -239,6 +239,16 @@ export function windowSharePath(state: WindowShareState): string | null {
 }
 
 /**
+ * Add the Android app marker to a window or Live path that carries none
+ * (decision 223). The window opened from the app uses it for its own address
+ * and its links; share links and Share-button copies never pass through it. Embedded
+ * beside windowSharePath in the browser client.
+ */
+export function withWindowAppMarker(path: string): string {
+  return path + (path.includes('?') ? '&' : '?') + 'from=app'
+}
+
+/**
  * Keep the city window's own history address separate from the public page a
  * deliberate Share action sends. A selected Gazette issue is worth sharing as
  * its standalone reading view; the Gazette archive and every other window

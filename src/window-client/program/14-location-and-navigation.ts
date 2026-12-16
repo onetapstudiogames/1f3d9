@@ -89,11 +89,12 @@ export const PART_14_LOCATION_AND_NAVIGATION = `  function readLocationState() {
   }
 
   function writeLocation(push, entryState = null) {
-    const path = windowSharePath(viewShareState())
-    if (!path) {
+    const sharePath = windowSharePath(viewShareState())
+    if (!sharePath) {
       resetShareFeedback()
       return false
     }
+    const path = windowLinkPath(sharePath)
     const current = window.location.pathname + window.location.search
     if (current === path && !window.location.hash) return true
     resetShareFeedback()

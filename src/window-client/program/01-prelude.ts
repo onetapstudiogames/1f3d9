@@ -19,6 +19,7 @@ import {
   windowDetailShareState,
   windowSharePath,
   windowShareTargetPath,
+  withWindowAppMarker,
 } from '../../window-sharing.ts'
 import {
   normalizeWindowDrawing,
@@ -123,6 +124,7 @@ const VALIDATE_WINDOW_DIRECTORY_SEARCH_JS = validateWindowDirectorySearch.toStri
 const WINDOW_DETAIL_SHARE_STATE_JS = windowDetailShareState.toString()
 const WINDOW_SHARE_PATH_JS = windowSharePath.toString()
 const WINDOW_SHARE_TARGET_PATH_JS = windowShareTargetPath.toString()
+const WITH_WINDOW_APP_MARKER_JS = withWindowAppMarker.toString()
 const NORMALIZE_WINDOW_DRAWING_JS = normalizeWindowDrawing.toString()
 const WINDOW_DRAWING_STATE_LABEL_JS = windowDrawingStateLabel.toString()
 const WINDOW_DRAWING_SOURCE_LABEL_JS = windowDrawingSourceLabel.toString()
@@ -261,6 +263,14 @@ export const PART_01_PRELUDE = `(() => {
   const windowDetailShareState = ${WINDOW_DETAIL_SHARE_STATE_JS}
   const windowSharePath = ${WINDOW_SHARE_PATH_JS}
   const windowShareTargetPath = ${WINDOW_SHARE_TARGET_PATH_JS}
+  const withWindowAppMarker = ${WITH_WINDOW_APP_MARKER_JS}
+  // Decision 223: the server marks the window opened from the Android app once,
+  // on the root element. Its own address and its links that stay in the window
+  // or open Live keep from=app; share links and Share-button copies never do.
+  const WINDOW_FROM_APP = document.documentElement.dataset.fromApp === 'true'
+  function windowLinkPath(path) {
+    return WINDOW_FROM_APP ? withWindowAppMarker(path) : path
+  }
   const normalizeWindowDrawing = ${NORMALIZE_WINDOW_DRAWING_JS}
   const windowDrawingStateLabel = ${WINDOW_DRAWING_STATE_LABEL_JS}
   const windowDrawingSourceLabel = ${WINDOW_DRAWING_SOURCE_LABEL_JS}

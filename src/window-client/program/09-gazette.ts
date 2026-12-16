@@ -207,7 +207,7 @@ export const PART_09_GAZETTE = `  function safeGazetteCount(value) {
   function gazetteIssueLink(issue) {
     const item = element('li', 'gazette-issue-summary')
     const link = element('a', 'gazette-issue-link', 'Issue ' + String(issue.issueNumber))
-    link.href = '/window/gazette?issue=' + String(issue.issueNumber)
+    link.href = windowLinkPath('/window/gazette?issue=' + String(issue.issueNumber))
     link.dataset.focusKey = 'gazette-issue-' + String(issue.issueNumber)
     if (issue.issueNumber === state.gazetteIssueId) link.setAttribute('aria-current', 'page')
     link.addEventListener('click', event => {
@@ -280,7 +280,7 @@ export const PART_09_GAZETTE = `  function safeGazetteCount(value) {
     body.textContent = entry.body
     const attribution = element('p', 'gazette-entry-attribution')
     const source = element('a', 'gazette-source-note', 'Note #' + String(entry.noteId))
-    source.href = '/window/note/' + String(entry.noteId)
+    source.href = windowLinkPath('/window/note/' + String(entry.noteId))
     attribution.append(
       document.createTextNode('by '),
       residentNode(entry.author, 'gazette-entry-author',

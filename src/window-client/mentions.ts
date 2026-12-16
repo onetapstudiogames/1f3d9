@@ -8,6 +8,7 @@ export function appendWindowNoteMentions(
   mutedHandle: (handle: string) => boolean,
   mutedLabel: string,
   chooseHandle: (handle: string) => void,
+  linkPath: (path: string) => string = path => path,
 ): void {
   const tokens = new RegExp(tokenSource, 'gi')
   let cursor = 0
@@ -26,7 +27,7 @@ export function appendWindowNoteMentions(
       link.className = 'note-mention'
       link.dataset.mentionOffset = String(start)
       link.textContent = text.slice(start, end)
-      link.href = '/window/conversations?resident=' + encodeURIComponent(handle)
+      link.href = linkPath('/window/conversations?resident=' + encodeURIComponent(handle))
       link.addEventListener('click', event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()

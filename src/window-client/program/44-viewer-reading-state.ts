@@ -100,7 +100,7 @@ export const PART_44_VIEWER_READING_STATE = `  const viewerInvalidatedRecordKeys
     if (!state.detail) return false
     if (node.dataset.viewerRecordKey ===
         state.detail.kind + ':' + String(state.detail.id)) return true
-    const detailPath = '/window/' + state.detail.kind + '/' + String(state.detail.id)
+    const detailPath = windowLinkPath('/window/' + state.detail.kind + '/' + String(state.detail.id))
     return [...node.querySelectorAll('.detail-link[href]')].some(link =>
       link.getAttribute('href') === detailPath)
   }

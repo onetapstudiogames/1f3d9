@@ -78,7 +78,7 @@ export const PART_28_PEOPLE_AND_DETAIL_LINKS = `  // Decision #75: a resident li
 
   function openDetailLink(kind, id, label, className) {
     const link = element('a', className || 'detail-link', label)
-    link.href = '/window/' + kind + '/' + String(id)
+    link.href = windowLinkPath('/window/' + kind + '/' + String(id))
     link.addEventListener('click', event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
@@ -112,7 +112,7 @@ export const PART_28_PEOPLE_AND_DETAIL_LINKS = `  // Decision #75: a resident li
         closeDirectorySearchResults()
         navigate({ view: 'conversations', resident: handle, placeId: null,
           conversationContext: false, directorySearch: '', directorySearchIndex: -1, detail: null })
-      })
+      }, windowLinkPath)
     return body
   }
 
