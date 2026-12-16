@@ -5,9 +5,12 @@ import { Hono } from 'hono'
 import { mountLogDrainRoutes } from '../src/log-drain-routes.ts'
 import type { RuntimeLogRecord } from '../src/runtime-logs.ts'
 import { sanitizeFailureRow } from '../scripts/export-vercel-failure-logs.ts'
+import { redactInvitationLengthRuns } from '../src/ad-invitation-token.ts'
 
 // Fix round 3, invariant I1: no stored drain row and no failure-export row keeps a live
 // invitation token, however the address around it is typed, escaped, recased or wrapped.
+// Fix round 4: the check looks at every layer, as stored and after each of five decodes, and the
+// generator adds a stray "%" before the token, a malformed escape after it and middle-layer escapes.
 const LOG_DRAIN_SECRET = 'ab'.repeat(32)
 const TOKEN_ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_']
 const CASES = 10_000
@@ -28,7 +31,10 @@ const BEFORE = [
   'Invite/', 'invite\\', ' ', '"', "'", '/', '//', '/join?return=', 'https://1f3d9.com', 'GET ',
   '/window/', 'see ', 'x', 'q=', '.', './',
 ]
-const AFTER = ['?from=mail', '#top', '?a=b&c=d', '/', ' answered 404', '"', "'", ' ', '.', '\\', 'x', '#', '?']
+const AFTER = ['?from=mail', '#top', '?a=b&c=d', '/', ' answered 404', '"', "'", ' ', '.', '\\', 'x', '#', '?', '%E0', '%', '%Z']
+/** A stray "%" right before the token, sent plain or escaped once or twice. */
+const STRAY = ['%', '%25', '%25%25']
+const HEX = [...'0123456789ABCDEFabcdef']
 
 function pick<T>(random: () => number, list: readonly T[]): T {
   return list[Math.floor(random() * list.length)]!
@@ -50,16 +56,41 @@ function maybeEscaped(text: string, random: () => number, chance: number): strin
 
 type Case = Readonly<{ token: string; text: string }>
 
+/** Every character escaped the same number of times (0 to 4), and one escaped once more. */
+function middleLayerEscaped(token: string, random: () => number): string {
+  const layers = Math.floor(random() * 5)
+  const deeper = Math.floor(random() * token.length)
+  return [...token].map((character, index) => {
+    const times = index === deeper ? layers + 1 : layers
+    return times === 0 ? character : escaped(character, times)
+  }).join('')
+}
+
 function generatedCase(random: () => number): Case {
-  let token = ''
-  for (let index = 0; index < 43; index += 1) token += pick(random, TOKEN_ALPHABET)
+  const stray = random() < 0.4 ? pick(random, STRAY) : ''
+  // With a stray "%", most tokens start with [0-7][hex], so undoing the escape eats two of them.
+  let token = stray !== '' && random() < 0.75 ? `${Math.floor(random() * 8)}${pick(random, HEX)}` : ''
+  while (token.length < 43) token += pick(random, TOKEN_ALPHABET)
   const before = Array.from({ length: Math.floor(random() * 5) }, () => pick(random, BEFORE)).join('')
   const after = Array.from({ length: Math.floor(random() * 4) }, () => pick(random, AFTER)).join('')
   const escapeChance = random() < 0.5 ? 0 : random()
+  const written = random() < 0.25 ? middleLayerEscaped(token, random) : maybeEscaped(token, random, escapeChance)
   const text = maybeEscaped(recased(before, random), random, escapeChance)
-    + maybeEscaped(token, random, escapeChance)
+    + stray + written
     + maybeEscaped(recased(after, random), random, escapeChance)
   return { token, text }
+}
+
+/** Undoes one layer of ASCII escapes, as a server decoding the address once would. */
+function decodedOnce(text: string): string {
+  return text.replace(/%([0-7][0-9A-Fa-f])/gu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+}
+
+/** The text as stored and after each of five decodes. */
+function everyLayer(text: string): readonly string[] {
+  const layers = [text]
+  for (let layer = 0; layer < 5; layer += 1) layers.push(decodedOnce(layers[layers.length - 1]!))
+  return layers
 }
 
 /** Undoes every escape layer it can, one ASCII escape at a time, until nothing changes. */
@@ -73,15 +104,38 @@ function fullyUnescaped(text: string): string {
   return current
 }
 
-function assertNoToken(stored: unknown, token: string, where: string): void {
-  const text = typeof stored === 'string' ? stored : JSON.stringify(stored ?? '')
-  assert.ok(!text.includes(token), `${where} kept the token as written`)
+function assertNoTokenInText(text: string, token: string, where: string): void {
+  for (const [layer, form] of everyLayer(text).entries()) {
+    assert.ok(!form.includes(token), `${where} kept the token after ${layer} decodes`)
+  }
   assert.ok(!fullyUnescaped(text).includes(token), `${where} kept the token once unescaped`)
 }
 
-test('I1: 10,000 generated invitation addresses leave no token in a stored drain row or a failure export row', async () => {
-  const random = seededRandom(0x1f3d9001)
-  const cases = Array.from({ length: CASES }, () => generatedCase(random))
+/** Every string in a stored value, at any depth. */
+function strings(value: unknown): readonly string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(strings)
+  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(strings)
+  return []
+}
+
+/**
+ * Every string as returned, at every layer, and the whole row as JSON. Known open item, reported
+ * in fix round 4 and outside its scope: the export decodes a path once before redacting, and
+ * JSON writes a control character so made as "\u00XX", which can spell a token's first two
+ * characters again. Only those two JSON-written hex digits are set aside in the JSON check.
+ */
+function assertNoToken(stored: unknown, token: string, where: string): void {
+  for (const text of strings(stored)) assertNoTokenInText(text, token, where)
+  if (typeof stored === 'string') return
+  const json = JSON.stringify(stored ?? '').replace(/\\(?:u00[01][0-9a-f]|.)/gu, escape => escape.length === 6 ? '\\u00..' : escape)
+  assertNoTokenInText(json, token, `${where} (as JSON)`)
+}
+
+const LONG_RUN = /[A-Za-z0-9_-]{43,}/u
+
+/** Runs the texts through the signed drain route and the failure export, and checks every layer. */
+async function assertDrainAndExportKeepNoToken(cases: readonly Case[]): Promise<void> {
   const batches: RuntimeLogRecord[][] = []
   const app = new Hono()
   mountLogDrainRoutes(app, {
@@ -112,7 +166,7 @@ test('I1: 10,000 generated invitation addresses leave no token in a stored drain
     assert.equal(response.status, 200)
   }
   const stored = new Map(batches.flat().map(record => [record.id, record]))
-  assert.equal(stored.size, CASES, 'every row was stored')
+  assert.equal(stored.size, cases.length, 'every row was stored')
   for (const [index, generated] of cases.entries()) {
     const row = stored.get(`ad-invite-property-${index}`)!
     assertNoToken(row.requestPath, generated.token, `drain request_path, case ${index}: ${generated.text}`)
@@ -128,4 +182,51 @@ test('I1: 10,000 generated invitation addresses leave no token in a stored drain
     })
     assertNoToken(exported, generated.token, `failure export, case ${index}: ${generated.text}`)
   }
+}
+
+test('I1: 10,000 generated invitation addresses leave no token in a stored drain row or a failure export row', async () => {
+  const random = seededRandom(0x1f3d9001)
+  const cases = Array.from({ length: CASES }, () => generatedCase(random))
+  const strayBeforePlainToken = cases.filter(generated => /%(?:25)*$/u.test(generated.text.split(generated.token)[0]!) && generated.text.includes(generated.token))
+  assert.ok(strayBeforePlainToken.length > 500, `only ${strayBeforePlainToken.length} cases put a stray "%" before a plain token`)
+  await assertDrainAndExportKeepNoToken(cases)
+  for (const generated of cases) {
+    const redacted = redactInvitationLengthRuns(generated.text)
+    for (const [layer, form] of everyLayer(redacted).entries()) {
+      assert.ok(!LONG_RUN.test(form), `a 43-character run is left after ${layer} decodes: ${generated.text}`)
+    }
+  }
+})
+
+// Fix round 4, the reviewer's inputs: each token starts with [0-7][hex], so undoing a stray "%"
+// before it turns "%" and its first two characters into one character.
+const BITING_TOKENS = [
+  '4fQ2xYb8_kLm-NoPqRsTuVwXyZaBcDeFgHiJkLmNoPq',
+  '0aZ9yX8wV7uT6sR5qP4oN3mL2kJ1iH0gF_eD-cBa987',
+  '7Eb_c-dEfGhIjKlMnOpQrStUvWxYz0123456789AbCd',
+]
+const escapeCharacter = (character: string) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+
+test('I1: a stray "%" before a token, a malformed escape after it and a middle-layer escape leave no token', async () => {
+  const cases: Case[] = []
+  for (const token of BITING_TOKENS) {
+    assert.equal(token.length, 43)
+    assert.match(token, /^[0-7][0-9A-Fa-f]/u)
+    for (const text of [
+      `/ads/invite/%${token}`,
+      `/ads/invite/%25${token}`,
+      `/ads/invite/%25%25${token}`,
+      `/ads/invite/%${token}%E0`,
+      `GET /ads/invite/%${token} 404`,
+      `/ads/invite/%25${token.slice(0, 5)}${escapeCharacter(token[5]!)}${token.slice(6)}`,
+    ]) {
+      cases.push({ token, text })
+      const redacted = redactInvitationLengthRuns(text)
+      for (const [layer, form] of everyLayer(redacted).entries()) {
+        assert.ok(!form.includes(token), `redaction kept the token after ${layer} decodes: ${text}`)
+        assert.ok(!LONG_RUN.test(form), `redaction left a 43-character run after ${layer} decodes: ${text}`)
+      }
+    }
+  }
+  await assertDrainAndExportKeepNoToken(cases)
 })

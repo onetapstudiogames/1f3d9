@@ -2737,7 +2737,7 @@ sharp's `metadata()`, which decodes no pixels, with the same options as the rebu
 error it throws is a refusal, and so are more than one page, a format that is not the one
 the bytes said, a size other than 1456 by 180 and an EXIF orientation that shows it on its
 side. Last, every run of 43 or more letters, digits, `-` and `_` in the link (as sent and as
-parsed), the line and the email, plain and with up to five layers of percent escapes undone,
+parsed), the line and the email, as sent and after each of up to five decodes,
 is cut into every 43-character window, each window is hashed as invitation tokens are, and
 one query looks the hashes up in `ad_invitations`; any match is refused as a private code.
 Text that only looks like an invitation link, with no token the city made, is not refused
@@ -2761,9 +2761,9 @@ deleted 30 days after a decline, a withdrawal or a close, when a request is sent
 `city-ops/scripts/ads-list`, a page on his own computer that shows each rebuilt picture
 and the link as plain text. An invitation token is 32 random bytes in base64url, exactly 43
 characters. The log drain (`request_path`, `user_agent` and `message`) and the failure-log
-export (`requestPath`, `requestReferer` and the diagnostics' `path`) undo up to five layers of
-percent escapes and then replace every run of 43 or more letters, digits, `-` and `_` with
-`[redacted invitation]`, with no keyword needed, so no typo, escape, case change or text
+export (`requestPath`, `requestReferer` and the diagnostics' `path`) replace every run of 43
+or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each of
+up to five decodes, with no keyword needed, so no typo, escape, case change or text
 around a link can leave its token behind. Other runs that long are redacted there too, for
 example a 64-character hex hash in a log message; that is the accepted cost. Accept, paying
 and showing ads come later.

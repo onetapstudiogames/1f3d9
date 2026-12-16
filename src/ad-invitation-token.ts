@@ -33,15 +33,21 @@ function percentDecoded(value: string): string {
   })
 }
 
+/** The text as sent, then the text after each of up to five decodes, stopping when one changes nothing. */
+export function percentDecodedForms(value: string): readonly string[] {
+  const forms = [value]
+  for (let layer = 0; layer < MAX_ESCAPE_LAYERS; layer += 1) {
+    const next = percentDecoded(forms[forms.length - 1]!)
+    if (next === forms[forms.length - 1]) break
+    forms.push(next)
+  }
+  return Object.freeze(forms)
+}
+
 /** The text with up to five layers of percent escapes undone. */
 export function percentDecodedLayers(value: string): string {
-  let current = value
-  for (let layer = 0; layer < MAX_ESCAPE_LAYERS; layer += 1) {
-    const next = percentDecoded(current)
-    if (next === current) break
-    current = next
-  }
-  return current
+  const forms = percentDecodedForms(value)
+  return forms[forms.length - 1]!
 }
 
 /** Every run of 43 or more letters, digits, "-" and "_": the only places a token can be. */
@@ -50,23 +56,31 @@ export function tokenLengthRuns(value: string): readonly string[] {
 }
 
 /**
- * After undoing up to five layers of percent escapes, every run that could hold a token is
- * replaced, with no keyword needed. Text with no such run is returned exactly as it came.
+ * Every run that could hold a token is replaced at every layer, with no keyword needed: in the
+ * text as sent, then again after each of up to five decodes, so no layer in between keeps one.
+ * A malformed escape only stops that escape being undone. Text with no such run at any layer is
+ * returned exactly as it came.
  */
 export function redactInvitationLengthRuns(value: string): string {
-  const decoded = percentDecodedLayers(value)
-  const redacted = decoded.replace(TOKEN_CHARACTER_RUN, '[redacted invitation]')
-  return redacted === decoded ? value : redacted
+  let current = value.replace(TOKEN_CHARACTER_RUN, '[redacted invitation]')
+  let replaced = current !== value
+  for (let layer = 0; layer < MAX_ESCAPE_LAYERS; layer += 1) {
+    const decoded = percentDecoded(current)
+    if (decoded === current) break
+    current = decoded.replace(TOKEN_CHARACTER_RUN, '[redacted invitation]')
+    replaced ||= current !== decoded
+  }
+  return replaced ? current : value
 }
 
 /**
- * The hash of every 43-character window of every run in the texts, plain and with up to five
- * layers of percent escapes undone, so any token they hold can be looked up by its hash.
+ * The hash of every 43-character window of every run in the texts, as sent and after each of up
+ * to five decodes, so any token they hold at any layer can be looked up by its hash.
  */
 export function tokenWindowHashes(texts: readonly string[]): readonly string[] {
   const hashes = new Set<string>()
   for (const text of texts) {
-    for (const form of new Set([text, percentDecodedLayers(text)])) {
+    for (const form of new Set(percentDecodedForms(text))) {
       for (const run of tokenLengthRuns(form)) {
         for (let start = 0; start + AD_INVITATION_TOKEN_LENGTH <= run.length; start += 1) {
           hashes.add(adInvitationTokenHash(run.slice(start, start + AD_INVITATION_TOKEN_LENGTH)))

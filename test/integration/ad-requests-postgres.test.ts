@@ -8,6 +8,7 @@ import { Hono } from 'hono'
 import { Pool } from 'pg'
 import sharp from 'sharp'
 import { mountAdRoutes } from '../../src/ad-routes.ts'
+import type { Resident } from '../../src/core.ts'
 import {
   AD_REQUEST_REFUSALS,
   AD_REQUESTS_WAITING_MAX,
@@ -193,14 +194,21 @@ test('PostgreSQL: a live invitation token in a new request is refused with no tr
   const { pool, query, transaction, stop } = await adDatabase()
   try {
     const picture = await sharp({ create: { width: 1456, height: 180, channels: 3, background: '#2a6' } }).png().toBuffer()
-    const first = await saveAdRequest(transaction, Object.freeze({
-      spot: 'talk', picture, pictureType: 'image/png',
-      link: 'https://bramblecrumb.example/order', line: 'first', email: 'hello@bramblecrumb.example',
-    }), 'test')
-    if (first.outcome !== 'saved') throw new Error('first save failed')
-    const approval = await approveAdRequest(query, first.requestId)
-    if (approval.outcome !== 'approved') throw new Error('approval failed')
-    const token = approval.token
+    // Fix round 4: approve until a token starts with [0-7][hex], so a second decode of the
+    // middle-layer form below eats its first two characters (about 1 approval in 23).
+    let token = ''
+    for (let approvals = 0; !/^[0-7][0-9A-Fa-f]/u.test(token); approvals += 1) {
+      if (approvals >= 1_000) throw new Error('no token with a [0-7][hex] start in 1,000 approvals')
+      const first = await saveAdRequest(transaction, Object.freeze({
+        spot: 'talk', picture, pictureType: 'image/png',
+        link: 'https://bramblecrumb.example/order', line: 'first', email: 'hello@bramblecrumb.example',
+      }), 'test')
+      if (first.outcome !== 'saved') throw new Error('first save failed')
+      const approval = await approveAdRequest(query, first.requestId)
+      if (approval.outcome !== 'approved') throw new Error('approval failed')
+      token = approval.token
+    }
+    assert.notEqual(await readOpenAdInvitation(query, token), null)
 
     const ORIGIN = 'https://1f3d9.com'
     let address = 0
@@ -210,13 +218,13 @@ test('PostgreSQL: a live invitation token in a new request is refused with no tr
       environment: { ADS_OPEN: 'on' },
       query,
       transaction,
-      authenticate: async () => null,
+      authenticate: async c => c.req.header('authorization') === 'Bearer founder-key' ? ({ id: 1 } as Resident) : null,
       addressHash: () => (address += 1).toString(16).padStart(64, '0'),
       addressHashReady: () => true,
     })
-    const send = (override: Record<string, unknown>) => app.request('/advertise/send', {
+    const send = (override: Record<string, unknown>, path = '/advertise/send', headers: Record<string, string> = {}) => app.request(path, {
       method: 'POST',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
+      headers: { origin: ORIGIN, 'content-type': 'application/json', ...headers },
       body: JSON.stringify({
         spot: 'talk', picture: picture.toString('base64'), link: 'https://bramblecrumb.example/order',
         line: 'Bramblecrumb Bakery', email: 'hello@bramblecrumb.example', ...override,
@@ -249,8 +257,29 @@ test('PostgreSQL: a live invitation token in a new request is refused with no tr
       assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret, JSON.stringify(override))
     }
     assert.deepEqual(await counts(), before, 'no try was used and nothing was stored')
+
+    // The reviewer's B2: the token shows only after one decode, not as sent and not after all.
+    const middle = `%25${token.slice(0, 5)}${escapeOnce(token[5]!)}${token.slice(6)}`
+    assert.ok(!middle.includes(token))
+    assert.ok(decodeURIComponent(middle).includes(token))
+    assert.ok(!decodeURIComponent(decodeURIComponent(middle)).includes(token))
+    for (const path of ['/advertise/send', '/api/founder/ads/test-send']) {
+      for (const override of [{ line: `see ${middle}` }, { link: `https://example.org/${middle}` }]) {
+        const response = await send(override, path, path === '/advertise/send' ? {} : { authorization: 'Bearer founder-key' })
+        assert.equal(response.status, 400, `${path} ${JSON.stringify(override)}`)
+        assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret, `${path} ${JSON.stringify(override)}`)
+      }
+    }
+    assert.deepEqual(await counts(), before, 'the middle-layer sends used no try and stored nothing')
+    assert.notEqual(await readOpenAdInvitation(query, token), null, 'the invitation is still open')
+
     const stored = (await pool.query(`SELECT link, line, email FROM ad_requests UNION ALL SELECT link, line, email FROM ad_versions`)).rows
     assert.ok(!JSON.stringify(stored).includes(token))
+    for (const field of stored.flatMap(row => [row.link, row.line, row.email] as string[])) {
+      let decoded = field
+      try { decoded = decodeURIComponent(field) } catch { /* A malformed escape is checked as written. */ }
+      assert.ok(!decoded.includes(token), 'no stored field holds the token after one decode')
+    }
 
     for (const link of ['https://example.org/ads/invite/', 'https://example.org/ads/invite/abc', `https://1f3d9.com/ads/invite/${'R'.repeat(43)}`]) {
       const response = await send({ link })

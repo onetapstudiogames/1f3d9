@@ -360,6 +360,31 @@ test('I2: a live invitation token in any field is refused with no try, and a loo
   assert.equal(response.status, 201, 'a token-shaped run for no invitation is not refused for that reason')
 })
 
+// Fix round 4, the reviewer's B2: a token that shows only after one decode (not as sent and not
+// after every decode) is found too. The token starts with [0-7][hex], so a second decode eats it.
+test('I2: a token visible only in a middle layer is refused with no try on both send paths', async () => {
+  const token = '4fQ2xYb8_kLm-NoPqRsTuVwXyZaBcDeFgHiJkLmNoPq'
+  const middle = `%25${token.slice(0, 5)}%${token.charCodeAt(5).toString(16).toUpperCase()}${token.slice(6)}`
+  assert.ok(!middle.includes(token))
+  assert.ok(decodeURIComponent(middle).includes(token))
+  assert.ok(!decodeURIComponent(decodeURIComponent(middle)).includes(token))
+  const { app, calls, saved } = harness({ liveTokens: [token] })
+  for (const [override, headers, path] of [
+    [{ line: `see ${middle}` }, {}, '/advertise/send'],
+    [{ link: `https://example.org/${middle}` }, {}, '/advertise/send'],
+    [{ line: `see ${middle}` }, { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send'],
+    [{ link: `https://example.org/${middle}` }, { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send'],
+  ] as const) {
+    const before = calls.length
+    const response = await send(app, await body(override), headers, path)
+    assert.equal(response.status, 400, `${path} ${JSON.stringify(override)}`)
+    assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret)
+    assert.ok(calls.slice(before).includes('ads:tokens'))
+    assert.ok(!calls.slice(before).includes('ads:admit'), `no try: ${path} ${JSON.stringify(override)}`)
+  }
+  assert.deepEqual(saved, [])
+})
+
 // Fix round 3, invariant I3: a picture whose header cannot be read, or fails a pre-decode check, is
 // refused before a try; only pictures that pass the header read may use one.
 function seededRandom(seed: number): () => number {
