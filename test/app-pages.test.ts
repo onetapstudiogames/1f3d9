@@ -7,7 +7,7 @@ import { windowPage } from '../src/window.ts'
 import { mountHumanPages } from '../src/human-pages.ts'
 import { WINDOW_CSS } from '../src/window-style.ts'
 import { setSeasonClockForTests } from '../src/season/clock.ts'
-import { WINDOW_ANNOUNCEMENT } from '../src/window-client/announcement.ts'
+import { WINDOW_ANNOUNCEMENTS } from '../src/window-client/announcement.ts'
 import { WINDOW_JS } from '../src/window-client.ts'
 
 test('public app verification files stay absent until valid public values are filled', async () => {
@@ -77,11 +77,31 @@ test('the holiday announcement runs in the web Window and the app Window, and on
     assert.doesNotMatch(web, /data-from-app/u)
     assert.doesNotMatch(embedded, /play\.google\.com/u)
     // Only the Play link carries the mark, and the program drops marked links and any paragraph left empty.
-    const marked = WINDOW_ANNOUNCEMENT!.body
+    const marked = WINDOW_ANNOUNCEMENTS.flatMap(announcement => announcement.body)
       .flatMap(block => (block.kind === 'p' ? block.parts : block.items.flat()))
       .filter(part => typeof part !== 'string' && part.hideInApp === true)
     assert.deepEqual(marked.map(part => typeof part === 'string' ? part : part.text), ['Get it on Google Play'])
     assert.match(WINDOW_JS, /if \(inline\.length === 0\) return \[\]/u)
+  } finally {
+    setSeasonClockForTests(null)
+  }
+})
+
+// Decision 223: the research notice runs in both windows in January 2027, and the footer line keeps its link in the app.
+test('the research notice follows the holiday message in both Windows, and both keep the footer research line and its link', async () => {
+  const app = new Hono()
+  app.use('*', appPagePurchaseLinks)
+  app.get('/window', c => windowPage(c, true))
+  setSeasonClockForTests(() => Date.parse('2027-01-15T12:00:00Z'))
+  try {
+    const web = await (await app.request('/window')).text()
+    const embedded = await (await app.request('/window?from=app')).text()
+    assert.match(web, /<div id="announcement" class="announcement-backdrop" data-announcement="research-notice-2027-01" hidden>/u)
+    assert.match(embedded, /<div id="announcement" class="announcement-backdrop" data-announcement="research-notice-2027-01" data-from-app="true" hidden>/u)
+    for (const page of [web, embedded]) {
+      const footer = page.match(/<footer class="window-footer">([\s\S]*?)<\/footer>/u)?.[1] ?? ''
+      assert.match(footer, /<p class="research-line">Public city records may be used in research\. <a href="\/terms#research">How to opt out<\/a><\/p>\s*<\/div>\s*$/u)
+    }
   } finally {
     setSeasonClockForTests(null)
   }

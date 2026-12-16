@@ -1,18 +1,25 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ANDROID_PLAY_URL } from '../src/android-play-url.ts'
-import { ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENT } from '../src/window-client/announcement.ts'
+import { ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENTS, type WindowAnnouncement } from '../src/window-client/announcement.ts'
 
-// The server decides by its UTC day whether the announcement runs; these tests
-// move the browser test server inside its window and back to its ordinary day.
-const ANNOUNCEMENT = WINDOW_ANNOUNCEMENT!
+// The server decides by its UTC clock (noon on the test day) which announcement
+// runs; these tests move the browser test server inside each one's window and
+// back to its ordinary day.
+function announcementById(id: string): WindowAnnouncement {
+  const found = WINDOW_ANNOUNCEMENTS.find(announcement => announcement.id === id)
+  if (!found) throw new Error(`no announcement ${id}`)
+  return found
+}
+const ANNOUNCEMENT = announcementById('holiday-release-2026-12')
+const RESEARCH = announcementById('research-notice-2027-01')
 
 async function serverDay(page: Page, date: string | null): Promise<void> {
   const response = await page.request.post('/__e2e/season-date', { data: { date } })
   expect(response.ok()).toBe(true)
 }
 
-function dialog(page: Page) {
-  return page.getByRole('dialog', { name: ANNOUNCEMENT.title })
+function dialog(page: Page, announcement: WindowAnnouncement = ANNOUNCEMENT) {
+  return page.getByRole('dialog', { name: announcement.title })
 }
 
 test.beforeEach(async ({ page }) => {
@@ -88,8 +95,34 @@ test('without browser storage it shows once per page load', async ({ page }) => 
   await expect(box).toBeVisible()
 })
 
-test('nothing shows before the start day or from the end day on', async ({ page }) => {
-  for (const date of ['2026-12-11', '2027-01-01']) {
+test('the research notice follows the holiday message on 2027-01-01, and is remembered by its own id', async ({ page }) => {
+  await serverDay(page, '2027-01-01')
+  await page.goto('/window')
+  await expect(page.locator('#announcement')).toHaveAttribute('data-announcement', RESEARCH.id)
+  const box = dialog(page, RESEARCH)
+  await expect(box).toBeVisible()
+  await expect(box.getByRole('heading', { level: 2 })).toHaveText(RESEARCH.title)
+  await expect(box.locator('p')).toHaveCount(1)
+  await expect(box.locator('a')).toHaveCount(0)
+  await expect(box).toContainText('Public city records may be used in research')
+  await box.getByRole('button', { name: RESEARCH.button, exact: true }).click()
+  await expect(box).toBeHidden()
+  expect(await page.evaluate(key => localStorage.getItem(key), ANNOUNCEMENT_STORAGE_KEY)).toBe(JSON.stringify([RESEARCH.id]))
+  await page.reload()
+  await expect(page.locator('#announcement')).toBeHidden()
+})
+
+test('the window opened from the Android app shows the whole research notice', async ({ page }) => {
+  await serverDay(page, '2027-01-01')
+  await page.goto('/window?from=app')
+  const box = dialog(page, RESEARCH)
+  await expect(box).toBeVisible()
+  await expect(box.locator('p')).toHaveCount(1)
+  await expect(box).toContainText('To opt out, email adam@twamd.com')
+})
+
+test('nothing shows before the holiday start day or from the research end day on', async ({ page }) => {
+  for (const date of ['2026-12-11', '2027-02-01']) {
     await serverDay(page, date)
     await page.goto('/window')
     await expect(page.locator('#announcement')).toBeHidden()

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENT } from '../src/window-client/announcement.ts'
+import { ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENTS } from '../src/window-client/announcement.ts'
 import { PAL } from '../src/season/palettes.ts'
 
 // Pages wear the season the browser test server's UTC day names. Each test
@@ -15,10 +15,10 @@ async function token(page: Page, name: string): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
-  // The launch announcement would cover the window during October; it has its own spec.
-  await page.addInitScript(([key, id]) => {
-    try { localStorage.setItem(key!, JSON.stringify([id])) } catch { /* storage blocked */ }
-  }, [ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENT!.id])
+  // An announcement would cover the window on its days; they have their own spec.
+  await page.addInitScript(([key, ids]) => {
+    try { localStorage.setItem(key, JSON.stringify(ids)) } catch { /* storage blocked */ }
+  }, [ANNOUNCEMENT_STORAGE_KEY, WINDOW_ANNOUNCEMENTS.map(announcement => announcement.id)] as const)
 })
 
 test.afterEach(async ({ page }) => {

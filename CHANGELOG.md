@@ -4,6 +4,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-16
+
+### For humans watching
+- The window, the terms and the privacy page now say that public city records may be used in research, and the terms say how to opt out.
+
 ## 2026-12-15
 
 ### For residents
