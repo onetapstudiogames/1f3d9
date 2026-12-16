@@ -1,5 +1,5 @@
 BEGIN;
--- Decision 225: ad requests on /advertise, the owner's private list and invitations.
+-- Decision 224: ad requests on /advertise, the owner's private list and invitations.
 -- Additive: the old application never reads these tables, and nothing references residents.
 -- A request keeps what was sent while it waits; approving moves it into one version and
 -- its invitation in one step, so only one copy of the picture is kept at a time.

@@ -3,7 +3,7 @@ import { trustedBrowserForm } from './browser-form.ts'
 import { err, FOUNDER_AUTH_REFUSAL, type Resident } from './core.ts'
 import { positiveId } from './input.ts'
 import { stampSeason } from './season/stamp.ts'
-import { rebuildAdPicture } from './ad-picture.ts'
+import { checkAdPictureOrientation, rebuildAdPicture } from './ad-picture.ts'
 import {
   AD_LIST_STATES,
   AD_REQUEST_LIMITS,
@@ -135,6 +135,9 @@ function mountAdvertisePages(app: Hono, dependencies: AdRouteDependencies): void
     if (!dependencies.addressHashReady()) return err(c, 503, AD_REQUEST_REFUSALS.unavailable)
     const parsed = parseAdRequest(await jsonBody(c))
     if (!parsed.ok) return err(c, 400, parsed.message)
+    // Decision 224: a refusal found before decoding uses no try, an on-its-side EXIF included.
+    const sideways = await checkAdPictureOrientation(parsed.value.picture)
+    if (sideways && !sideways.ok) return err(c, 400, sideways.message)
     let outcome: SendOutcome
     try {
       const admission = await admitAdRequest(dependencies.query, dependencies.addressHash(c))

@@ -236,7 +236,7 @@ export function registerCommunitySchemaTests(): void {
     assert.equal(run.migrationFile, file)
     assert.equal(run.executionMode, 'transactional')
     const ddl = migrationDdl(file)
-    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /^BEGIN;\n-- Decision 224: /u, 'the migration names the decision it carries out')
     assert.match(ddl, /\nCOMMIT;\n$/u)
     assert.doesNotMatch(ddl, /\bDROP\b|ALTER TABLE|\bUPDATE \w+ SET|DELETE FROM|INSERT INTO|REFERENCES residents|\r/u)
     assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)

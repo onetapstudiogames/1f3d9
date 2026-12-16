@@ -40,7 +40,7 @@ export const ADVERTISE_RULES: readonly string[] = Object.freeze([
   '<b>Prices.</b> Introductory. You keep yours while you keep paying. New prices apply to new bookings only.',
   '<b>Approval.</b> The builder approves every ad and can say no. Any change is a new review.',
   '<b>Not accepted.</b> Gambling, crypto and tokens, adult, weapons, payday loans, political ads, anything that looks like a city button, anything that shows, names or links to a resident or speaks for the city.',
-  `<b>Picture.</b> One still PNG or JPEG, exactly ${AD_PICTURE.width} by ${AD_PICTURE.height}, up to ${KB} KB. Your name and 2 or 3 big words, 6 at most, capitals at least 60 px tall. No QR code or second web address. The city rebuilds it and keeps only its own copy, with no hidden details.`,
+  `<b>Picture.</b> One still PNG or JPEG, exactly ${AD_PICTURE.width} by ${AD_PICTURE.height}, up to ${KB} KB. Your name and 2 or 3 big words, 6 at most, capitals at least 60 px tall. No QR code or second web address. The city rebuilds it and keeps only its own copy, without the details saved in your file.`,
   '<b>Link.</b> The final public https page. No shorteners or redirects. It opens in a new tab through a 1f3d9.com link.',
   '<b>Sharing.</b> Ads share a spot. Each page open picks one, equal chance. No number of views is promised. Ask for monthly totals of picture loads and link opens.',
   `<b>Sending.</b> Up to ${AD_REQUESTS_PER_ADDRESS_DAY} requests a day from one connection. When ${AD_REQUESTS_WAITING_MAX} ads are waiting for an answer, try again later.`,

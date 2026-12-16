@@ -488,3 +488,19 @@ test('every showing room migration refusal and table check has a reviewed SQL in
   const documentedChecks = [...checkSection.matchAll(/^\| `([^`]+)` \|/gmu)].map(match => match[1])
   assert.deepEqual(documentedChecks, checks)
 })
+
+test('the census summary counts and its HTTP table match what the scan finds', () => {
+  const manifest = parseRefusalManifest(auditText)
+  const included = manifest.filter(row => row.disposition === 'included').length
+  const summary = auditText.match(/There are \*\*(\d+) resolved source refusal producers\*\*: \*\*(\d+) caller-visible\*\* and \*\*(\d+) internal-only\*\*/u)
+  assert.ok(summary, 'the summary sentence is present')
+  assert.deepEqual(summary.slice(1).map(Number), [manifest.length, included, manifest.length - included])
+
+  const http = discoverHttpBoundaries(projectRoot)
+  const tableStart = auditText.indexOf('| Registration |')
+  const tableRows = auditText.slice(tableStart).split(/\r?\n/u).slice(2)
+  const table = tableRows.slice(0, tableRows.findIndex(line => !line.startsWith('| '))).map(line => line.slice(2, -2))
+  assert.deepEqual(table, http.registrations)
+  const stated = auditText.match(/The scan found \*\*(\d+) non-identity route registrations\*\*/u)?.[1]
+  assert.equal(Number(stated), http.registrations.length)
+})

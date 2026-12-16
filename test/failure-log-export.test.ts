@@ -614,3 +614,23 @@ test('failure rows never keep an ad invitation token, in the path or the referri
   assert.equal(safe.requestPath, '/ads/invite/[redacted invitation]')
   assert.doesNotMatch(JSON.stringify(safe), new RegExp(token, 'u'))
 })
+
+test('a mistyped or twice-escaped invitation link never keeps its token in a failure row (decision 224)', () => {
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const paths = [
+    `/ads/invite/%20${token}`,
+    `/ads/invite/%22${token}`,
+    `/ads/invite%2F%2520${token}`,
+  ]
+  for (const path of paths) {
+    const safe = sanitizeFailureRow('1f3d9', {
+      requestId: 'request-1',
+      timestamp: 1_765_000_000_000,
+      requestMethod: 'GET',
+      requestPath: path,
+      statusCode: 404,
+      requestReferer: `https://1f3d9.com${path}`,
+    })
+    assert.doesNotMatch(JSON.stringify(safe), new RegExp(token, 'u'), path)
+  }
+})

@@ -438,3 +438,27 @@ test('a stored log row never keeps an ad invitation token, plain or percent-esca
   assert.equal(storedEscaped!.requestPath, '/ads/invite/[redacted invitation]')
   assert.doesNotMatch(JSON.stringify(batches), new RegExp(token, 'u'))
 })
+
+test('a mistyped or twice-escaped ad invitation link still leaves no token in a stored log row (decision 224)', async () => {
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const mistyped = [
+    `/ads/invite/%20${token}`,
+    `/ads/invite/%22${token}`,
+    `/ads/invite/%20%20${token}`,
+    `/join?return=%252Fads%252Finvite%252F${token}`,
+    `/join?return=%25252Fads%25252Finvite%25252F${token}`,
+  ]
+  const records = mistyped.map((path, index) => delivery({
+    id: `15738172502832546510972021${String(index).padStart(2, '0')}`,
+    message: `GET https://1f3d9.com${path} answered 404`,
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path, statusCode: 404 },
+  }))
+  const body = records.map(record => JSON.stringify(record)).join('\n')
+  const { app, batches } = routeHarness()
+  const response = await app.request('/api/internal/log-drain', { method: 'POST', headers: signedHeaders(body), body })
+  assert.equal(response.status, 200)
+  assert.equal(batches[0]!.length, mistyped.length)
+  for (const [index, stored] of batches[0]!.entries()) {
+    assert.doesNotMatch(JSON.stringify(stored), new RegExp(token, 'u'), mistyped[index])
+  }
+})

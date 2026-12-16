@@ -261,3 +261,47 @@ test('every founder ad route refuses a missing key and any resident but founder 
   assert.equal(wrongState.status, 400)
   assert.match((await wrongState.json()).error, /needs_you, waiting, invited, showing, ended/u)
 })
+
+test('a pasted invitation link is refused as a private code in the link, the line or the email, and uses no try', async () => {
+  const { app, calls, saved } = harness()
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const cases: readonly Record<string, unknown>[] = [
+    { link: `https://1f3d9.com/ads/invite/${token}` },
+    { link: `https://bramblecrumb.example/order?from=https%3A%2F%2F1f3d9.com%2Fads%2Finvite%2F${token}` },
+    { line: `see 1f3d9.com/ads/invite/${token}` },
+    { line: `see 1f3d9.com/ADS/Invite/${token}` },
+    { email: `x/ads/invite/${token}@bramblecrumb.example` },
+  ]
+  for (const override of cases) {
+    const response = await send(app, await body(override))
+    assert.equal(response.status, 400, JSON.stringify(override))
+    assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret)
+  }
+  assert.deepEqual(calls, [], 'no try was counted')
+  assert.deepEqual(saved, [])
+})
+
+test('a website name with an empty part is not a public website and uses no try', async () => {
+  const { app, calls } = harness()
+  for (const link of ['https://.../', 'https://localhost../', 'https://example..org/', 'https://.example.org/']) {
+    const response = await send(app, await body({ link }))
+    assert.equal(response.status, 400, link)
+    assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.linkHost, link)
+  }
+  assert.deepEqual(calls, [], 'no try was counted')
+  const trailingDot = await send(app, await body({ link: 'https://bramblecrumb.example./order' }))
+  assert.equal(trailingDot.status, 201, 'one trailing dot still names the same public website')
+})
+
+test('a JPEG that shows on its side is refused before any try is used', async () => {
+  const { app, calls, saved } = harness()
+  const sideways = await sharp({ create: { width: 1456, height: 180, channels: 3, background: '#2a6' } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer()
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await send(app, await body({ picture: sideways.toString('base64') }))
+    assert.equal(response.status, 400)
+    assert.equal((await response.json()).error, 'Your picture must be exactly 1456 by 180 pixels. Nothing was saved.')
+  }
+  assert.deepEqual(calls, [], 'no try was counted')
+  assert.deepEqual(saved, [])
+})

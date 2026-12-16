@@ -308,12 +308,13 @@ WHAT THE CITY STORES
   deleted when that resident's retirement is completed. Requests are never public or in a
   snapshot.
 - Ad requests: when you ask for an ad on /advertise, the city keeps the spot,
-  the picture as the city rebuilt it (the picture you sent is never kept, nor any
-  details hidden in it), your link, your line about the picture, your email and
-  the time, in a private list that only founder resident #1 reads. To allow each
-  connection 3 requests per UTC day, the city keeps a keyed hash of your network
-  address and a count; it never keeps the address itself. Old hashes and counts
-  are deleted the next time someone sends a request. If the builder says yes, the
+  the picture as the city rebuilt it (the picture you sent is never kept, nor the
+  camera, place or other details saved in its file), your link, your line about
+  the picture, your email and the time, in a private list that only founder
+  resident #1 reads. To allow each connection 3 requests per UTC day, the city
+  keeps a keyed hash of your network address and a count; it never keeps the
+  address itself. Old hashes and counts are deleted the next time someone sends a
+  request or the founder reads or answers the list. If the builder says yes, the
   city keeps a hash of your invitation link, its deadline and when it closed, never
   the link itself. A request nobody answers closes after 30 days, and an
   invitation closes after 7 days or when it is withdrawn. Everything about a

@@ -77,9 +77,36 @@ export function checkAdPictureHeader(bytes: Buffer): AdPictureCheck {
   return refused(AD_PICTURE_REFUSALS.type)
 }
 
+/**
+ * Reads only the picture's header and EXIF (no pixels are decoded), so a picture whose EXIF
+ * turns it on its side is refused before a try is used. A header the reader cannot open is
+ * left to the rebuild, which decodes it after the try.
+ */
+export async function checkAdPictureOrientation(bytes: Buffer): Promise<AdPictureCheck | null> {
+  try {
+    const metadata = await sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, pages: 1, animated: false }).metadata()
+    return (metadata.orientation ?? 1) >= 5 ? refused(AD_PICTURE_REFUSALS.size) : null
+  } catch {
+    return null
+  }
+}
+
 export type AdPictureRebuild =
   | Readonly<{ ok: true; bytes: Buffer; type: AdPictureType }>
   | Readonly<{ ok: false; message: string }>
+
+/** A fully see-through pixel shows nothing, so its color is cleared: nothing can hide there. */
+async function rebuiltPng(image: sharp.Sharp, hasAlpha: boolean): Promise<{ data: Buffer; info: sharp.OutputInfo }> {
+  if (!hasAlpha) return image.png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: true })
+  const { data, info } = await image.toColourspace('srgb').ensureAlpha().raw({ depth: 'uchar' }).toBuffer({ resolveWithObject: true })
+  const cleared = Buffer.from(data)
+  for (let alpha = 3; alpha < cleared.length; alpha += 4) {
+    if (cleared[alpha] === 0) cleared.fill(0, alpha - 3, alpha)
+  }
+  return sharp(cleared, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .png({ compressionLevel: 9 })
+    .toBuffer({ resolveWithObject: true })
+}
 
 /**
  * Decodes one page with a pixel limit no larger than the one allowed size, refuses any
@@ -99,7 +126,7 @@ export async function rebuildAdPicture(bytes: Buffer, type: AdPictureType): Prom
     // Turn it the way its EXIF says before the metadata is dropped, so it is stored as it shows.
     const oriented = image.autoOrient()
     const { data: rebuilt, info } = type === 'image/png'
-      ? await oriented.png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: true })
+      ? await rebuiltPng(oriented, metadata.hasAlpha === true)
       : await oriented.jpeg({ quality: 90, mozjpeg: true }).toBuffer({ resolveWithObject: true })
     if (info.width !== AD_PICTURE.width || info.height !== AD_PICTURE.height) {
       return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.size })

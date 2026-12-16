@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { containsPrivateCredential } from './credential-safety.ts'
+import { containsAdInvitationLink } from './log-redaction.ts'
 import { hostnameProblem } from './community-tool-submissions.ts'
 import { positiveId } from './input.ts'
 import { checkAdPictureHeader, type AdPictureType } from './ad-picture.ts'
@@ -100,6 +101,10 @@ function adLink(raw: string): Readonly<{ ok: true; href: string }> | Readonly<{ 
   if (SHORTENER_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.+$/u, '').replace(/^www\./u, ''))) {
     return refused(AD_REQUEST_REFUSALS.linkShortener)
   }
+  // Every part of a public website name has letters in it: "...", "localhost.." and "a..org" do not.
+  if (parsed.hostname.replace(/\.$/u, '').split('.').some(label => label.length === 0)) {
+    return refused(AD_REQUEST_REFUSALS.linkHost)
+  }
   if (parsed.href.length > AD_REQUEST_LIMITS.linkCharacters) return refused(AD_REQUEST_REFUSALS.linkLong)
   return Object.freeze({ ok: true as const, href: parsed.href })
 }
@@ -117,7 +122,10 @@ export function parseAdRequest(body: unknown): AdRequestParse {
   ) return refusal(AD_REQUEST_REFUSALS.shape)
   const spot = input.spot as string
   const text = [input.link, input.line, input.email] as string[]
-  if (text.some(containsPrivateCredential)) return refusal(AD_REQUEST_REFUSALS.secret)
+  // An invitation link is a private code too: pasted into a request it would be kept and shown again.
+  if (text.some(value => containsPrivateCredential(value) || containsAdInvitationLink(value))) {
+    return refusal(AD_REQUEST_REFUSALS.secret)
+  }
   if (!(SPOT_NAMES as string[]).includes(spot)) return refusal(AD_REQUEST_REFUSALS.spot)
   const encoded = input.picture as string
   if (encoded.length === 0 || encoded.length % 4 !== 0 || !BASE64.test(encoded)) return refusal(AD_REQUEST_REFUSALS.picture)

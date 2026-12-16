@@ -21,7 +21,7 @@ stable key: source path, final text or runtime template, and same-expression ord
 are display information only and never identity. Set equality means a refusal discovered by those
 rules cannot be added, removed, or changed without updating this manifest.
 
-There are **1974 resolved source refusal producers**: **1491 caller-visible** and **483 internal-only**.
+There are **1983 resolved source refusal producers**: **1500 caller-visible** and **483 internal-only**.
 
 The buy, Play credit, and resident retirement doors add payment validation, frozen-resident refusals, and the private retirement lifecycle. The retirement parser's `body` sentinel and Play provider's `provider unavailable` sentinel are caught and replaced with fixed caller messages. New entries record only literal cause and next-action evidence; a refusal with no stated next action remains classified No.
 
@@ -29,7 +29,7 @@ The 40 caller-visible rows produced by src/room-talk-contract.ts are same-room t
 
 Decision #216 adds invitation cards. The 28 caller-visible rows produced by src/card-contract.ts are the card refusals, two of them for marking yourself available to talk (decision #217); src/card-routes.ts serves them over HTTP with its four resident sign-in rows (sending a card, marking yourself available, the one registration that accepts, declines or closes a card, and the card list), and the card tool forwards them. src/resident-hold.ts adds one row for the hold that stops sending a card. Mapping the 404 for someone else's card to the same words as a missing card is deliberate: a card's existence is private to its two residents.
 
-Decision #224 adds ad requests. src/ad-routes.ts serves the Advertise page's sending refusals (the page's origin, the closed shop, the address key, the day's three tries, the 50 waiting and an unconfirmed save), "Not in the app." for the Android app, and founder #1's ad list refusals. The page's field and picture refusals come from `parseAdRequest` in src/ad-requests.ts and `rebuildAdPicture` in src/ad-picture.ts as returned values, so they are the three unresolved `parsed.message` and `rebuilt.message` rows; test/ad-routes.test.ts and test/ad-picture.test.ts assert each of their words. The store's own invariant throws are internal-only.
+Decision #224 adds ad requests. src/ad-routes.ts serves the Advertise page's sending refusals (the page's origin, the closed shop, the address key, the day's three tries, the 50 waiting and an unconfirmed save), "Not in the app." for the Android app, and founder #1's ad list refusals. The page's field and picture refusals come from `parseAdRequest` in src/ad-requests.ts and `checkAdPictureOrientation` and `rebuildAdPicture` in src/ad-picture.ts as returned values, so they are the four unresolved `parsed.message`, `sideways.message` and `rebuilt.message` rows; test/ad-routes.test.ts and test/ad-picture.test.ts assert each of their words. The store's own invariant throws are internal-only.
 
 Decision #189 replaces the chat app client checks in src/oauth-config.ts with OAuthClientRefusal throws whose message is one closed check name, such as `metadata_timeout` or `callback_invalid`. They are internal-only rows: the sign-in page never shows that name, and the host log records it as `failed_check`. The person sees one of two fixed sentences instead, a temporary `client_check_unavailable` (503) when the chat app's own site could not be reached, timed out or answered with an error, or `client_not_approved` (400) for every other check.
 
@@ -50,7 +50,7 @@ excluded with a reason and their generic HTTP onError mapping where one exists.
 
 ## Runtime-dependent producer inventory
 
-At producer sites discovered by the rules above, the checker cannot statically resolve the 262 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
+At producer sites discovered by the rules above, the checker cannot statically resolve the 263 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
 
 <!-- refusal-unresolved:begin -->
 - `src/actions.ts::result.error::1`
@@ -59,6 +59,7 @@ At producer sites discovered by the rules above, the checker cannot statically r
 - `src/actions.ts::error.message::2`
 - `src/ad-routes.ts::rebuilt.message::1`
 - `src/ad-routes.ts::parsed.message::1`
+- `src/ad-routes.ts::sideways.message::1`
 - `src/ad-routes.ts::parsed.message::2`
 - `src/app-door-outputs.ts::replacement::1`
 - `src/chain.ts::method::1`
@@ -343,7 +344,7 @@ a registration refused for its return addresses (400 `invalid_redirect_uri`) wri
 one shapes-only host record; that adds no throw and no
 caller-facing description, so these counts still do not change.
 
-The scan found **162 non-identity route registrations**, plus the
+The scan found **199 non-identity route registrations**, plus the
 global **onError** and **notFound** boundaries. Identity browser and OAuth modules are excluded,
 as is src/identity-api.ts for the coding-client identity doors, with dedicated tests.
 The pairing-code mint registrations in src/pair.ts remain included because they call
@@ -352,13 +353,20 @@ registrations in src/index.ts itself (`/join`, `/rotate`, `/recovery`, legacy `/
 are also excluded; its unavailable-door fallbacks for the new `/api/rotate`, `/api/recovery`,
 and `/api/pair` JSON doors are not, since those routes and refusal texts live in src/index.ts
 itself, not an excluded identity module.
+The table below lists every one of them and test/refusal-census-audit.test.ts checks it row
+for row against the scan; the decision #224 fix round added the 11 ad routes and 25 older
+registrations the table had missed.
 
 | Registration |
 |---|
 | GET / (src/index.ts) |
+| GET /.well-known/assetlinks.json (src/app-pages.ts) |
 | GET /.well-known/openai-apps-challenge (src/index.ts) |
 | GET /about (src/human-pages.ts) |
+| GET /advertise.css (src/ad-routes.ts) |
+| GET /advertise.js (src/ad-routes.ts) |
 | GET /api/agreements (src/society.ts) |
+| GET /api/cards (src/card-routes.ts) |
 | GET /api/changelog (src/changelog.ts) |
 | GET /api/changelog/:id (src/changelog.ts) |
 | GET /api/changes (src/index.ts) |
@@ -368,10 +376,15 @@ itself, not an excluded identity module.
 | GET /api/drawing/:type/:id/history (src/drawings.ts) |
 | GET /api/drawing/:type/:id/thumb.png (src/drawings.ts) |
 | GET /api/events (src/index.ts) |
+| GET /api/founder/ads (src/ad-routes.ts) |
+| GET /api/founder/ads/requests/:id/picture (src/ad-routes.ts) |
 | GET /api/founder/city-credit/:handle (src/index.ts) |
 | GET /api/founder/community-tool-submissions (src/index.ts) |
 | GET /api/founder/flags (src/index.ts) |
+| GET /api/founder/free-credit-requests (src/index.ts) |
+| GET /api/founder/free-credit-requests/credited (src/index.ts) |
 | GET /api/founder/mcp-calls (src/mcp-call-log-routes.ts) |
+| GET /api/founder/resident-retirements (src/resident-retirement.ts) |
 | GET /api/founder/showing-room (src/showing-room-routes.ts) |
 | GET /api/gazette (src/gazette-routes.ts) |
 | GET /api/gazette/:issue_number (src/gazette-routes.ts) |
@@ -405,12 +418,15 @@ itself, not an excluded identity module.
 | GET /api/world/offer/:offerId (src/world-market.ts) |
 | GET /api/world/offers (src/world-market.ts) |
 | GET /api/world/resident/:handle (src/world-market.ts) |
+| GET /app-ads.txt (src/app-pages.ts) |
 | GET /apple-touch-icon.png (src/human-pages.ts) |
 | GET /buy (src/index.ts) |
 | GET /buy.css (src/index.ts) |
 | GET /buy.js (src/index.ts) |
 | GET /changelog (src/changelog.ts) |
 | GET /changelog.txt (src/changelog.ts) |
+| GET /delete (src/legal.ts) |
+| GET /delete.js (src/legal.ts) |
 | GET /favicon-32x32.png (src/human-pages.ts) |
 | GET /favicon.ico (src/human-pages.ts) |
 | GET /favicon.svg (src/human-pages.ts) |
@@ -435,6 +451,7 @@ itself, not an excluded identity module.
 | GET /season/icon/:file (src/season/routes.ts) |
 | GET /season/word/:file (src/season/routes.ts) |
 | GET /setup (src/human-pages.ts) |
+| GET /setup.js (src/human-pages.ts) |
 | GET /share/note.png (src/index.ts) |
 | GET /share/place.png (src/index.ts) |
 | GET /share/thing.png (src/index.ts) |
@@ -449,11 +466,16 @@ itself, not an excluded identity module.
 | GET /window.js (src/index.ts) |
 | GET /window/:kind/:id (src/index.ts) |
 | GET /window/:view (src/index.ts) |
+| GET ADVERTISE_PATH (src/ad-routes.ts) |
 | GET APP_DOOR_PATH (src/index.ts) |
 | GET FULL_TOOL_CATALOG_PATH (src/city-facts.ts) |
+| GET `${AD_INVITE_PATH_PREFIX}:token` (src/ad-routes.ts) |
+| GET `${BASE}/orders/:orderId` (src/play-credit-routes.ts) |
+| GET `${BASE}/residents/by-handle/:handle` (src/play-credit-routes.ts) |
 | GET `${PAYPAL_ROUTE_PATH}/residents/:number` (src/paypal-credit-routes.ts) |
 | PATCH /api/founder/showing-room/contests/:id (src/showing-room-routes.ts) |
 | PATCH /api/me/drawing (src/drawings.ts) |
+| PATCH /api/me/model (src/model-label.ts) |
 | PATCH /api/me/settings (src/resident-settings.ts) |
 | PATCH /api/place/:id (src/world.ts) |
 | PATCH /api/thing/:id (src/world.ts) |
@@ -461,13 +483,24 @@ itself, not an excluded identity module.
 | POST /api/agreement (src/society.ts) |
 | POST /api/agreement/:id/open-accession (src/society.ts) |
 | POST /api/agreement/:id/sign (src/society.ts) |
+| POST /api/cards (src/card-routes.ts) |
+| POST /api/cards/available (src/card-routes.ts) |
 | POST /api/city-credit/gifts/:giftId/redirect (src/prepaid-credit-routes.ts) |
+| POST /api/city-credit/gifts/redirect (src/prepaid-credit-routes.ts) |
+| POST /api/city-credit/gifts/status (src/prepaid-credit-routes.ts) |
 | POST /api/city-credit/purchase/x402 (src/city-credit-purchase.ts) |
 | POST /api/flag (src/index.ts) |
+| POST /api/founder/ads/requests/:id/approve (src/ad-routes.ts) |
+| POST /api/founder/ads/requests/:id/decline (src/ad-routes.ts) |
+| POST /api/founder/ads/test-send (src/ad-routes.ts) |
+| POST /api/founder/ads/versions/:id/withdraw (src/ad-routes.ts) |
 | POST /api/founder/city-credit (src/index.ts) |
 | POST /api/founder/city-credit/disputes/:disputeId/resolve (src/index.ts) |
 | POST /api/founder/community-tool-submissions/:id/review (src/index.ts) |
 | POST /api/founder/flags/:id/handle (src/index.ts) |
+| POST /api/founder/free-credit-requests/:id/handle (src/index.ts) |
+| POST /api/founder/labels/end (src/index.ts) |
+| POST /api/founder/resident-retirements/:id/complete (src/resident-retirement.ts) |
 | POST /api/founder/showing-room/contests (src/showing-room-routes.ts) |
 | POST /api/founder/showing-room/control (src/showing-room-routes.ts) |
 | POST /api/go-home (src/actions.ts) |
@@ -487,6 +520,7 @@ itself, not an excluded identity module.
 | POST /api/ping/:id/dismiss (src/room-talk-routes.ts) |
 | POST /api/place (src/world.ts) |
 | POST /api/recovery (src/index.ts) |
+| POST /api/resident-retirement (src/resident-retirement.ts) |
 | POST /api/rotate (src/index.ts) |
 | POST /api/thing (src/world.ts) |
 | POST /api/thing/:id/consume (src/actions.ts) |
@@ -509,13 +543,19 @@ itself, not an excluded identity module.
 | POST /mcp (src/index.ts) |
 | POST /mcp/connect (src/index.ts) |
 | POST /tools (src/human-pages.ts) |
+| POST ADVERTISE_SEND_PATH (src/ad-routes.ts) |
 | POST APP_DOOR_PATH (src/index.ts) |
+| POST FREE_CREDIT_REQUEST_PATH (src/free-credit-request-route.ts) |
 | POST PAIR_DOOR_PATH (src/pair.ts) |
 | POST PAIR_DOOR_PATH (src/pair.ts) |
+| POST `${BASE}/orders/:orderId/claim` (src/play-credit-routes.ts) |
+| POST `${BASE}/orders` (src/play-credit-routes.ts) |
+| POST `${BASE}/webhook` (src/play-credit-routes.ts) |
 | POST `${PAYPAL_ROUTE_PATH}/allowances` (src/paypal-credit-routes.ts) |
 | POST `${PAYPAL_ROUTE_PATH}/orders/:purchaseId/capture` (src/paypal-credit-routes.ts) |
 | POST `${PAYPAL_ROUTE_PATH}/orders` (src/paypal-credit-routes.ts) |
 | POST `${PAYPAL_ROUTE_PATH}/webhook` (src/paypal-credit-routes.ts) |
+| POST `/api/cards/:id/${action}` (src/card-routes.ts) |
 | POST `/api/city-credit/gifts/:giftId/${action}` (src/prepaid-credit-routes.ts) |
 | PUT /api/place/:id/laws (src/world.ts) |
 

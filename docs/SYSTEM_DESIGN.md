@@ -2726,14 +2726,18 @@ not open yet, and founder #1's private `POST /api/founder/ads/test-send` still s
 no address count) for practice runs. The body is at most 256 KB of JSON: the spot, the
 picture as base64, the final https link, one line of at most 100 characters and an email.
 Every check that needs no decoding comes first and uses no try: the shape, a private
-credential, the spot, the picture's byte size (at most 150 KB) and header (PNG or JPEG,
-exactly 1456 by 180, no animation chunk), and the link (https, no login, a public website
-name, not a known shortener, at most 2,048 characters). Then one statement uses one of the
+credential or an ad invitation link in any field (plain or percent-escaped), the spot, the
+picture's byte size (at most 150 KB) and header (PNG or JPEG, exactly 1456 by 180, no
+animation chunk), the link (https, no login, a public website name with no empty part, not
+a known shortener, at most 2,048 characters), and the picture's EXIF orientation, read with
+sharp's `metadata()`, which decodes no pixels (a picture shown on its side is refused).
+Then one statement uses one of the
 connection's 3 tries for the UTC day, counted under HMAC-SHA256 of `ad-request:ip:<address>`
 with the same `COMMUNITY_TOOL_IP_HASH_KEY`, unless 50 requests already wait, which uses no
 try. Only then is the picture decoded (sharp, one page, a pixel limit of 1456 by 180,
-`failOn: 'warning'`) and rebuilt without metadata; a picture that will not decode has used
-its try. The save takes a transaction lock and checks the 50 again, so two sends for the
+`failOn: 'warning'`) and rebuilt without metadata, with the color of every fully
+see-through PNG pixel cleared; a picture that will not decode has used its try. Old day
+counts and their address hashes are deleted on the same occasions as never-paid rows below. The save takes a transaction lock and checks the 50 again, so two sends for the
 last place save one. `ad_requests` keeps what was sent while it waits or after a decline;
 approving moves it in one statement into `ad_versions` with its price and makes its
 `ad_invitations` row, open 7 days, keeping only the SHA-256 of the 32-byte invitation token,
@@ -2742,8 +2746,10 @@ invitation at its deadline, both judged when read; no job runs. Never-paid rows 
 deleted 30 days after a decline, a withdrawal or a close, when a request is sent or founder
 #1 reads or answers the list. The owner reads and answers the list through
 `city-ops/scripts/ads-list`, a page on his own computer that shows each rebuilt picture
-and the link as plain text. The failure-log export keeps only `/ads/invite/[redacted
-invitation]` for an invitation path. Accept, paying and showing ads come later.
+and the link as plain text. The log drain and the failure-log export keep only `/ads/invite/[redacted
+invitation]` for an invitation path, after undoing up to five layers of percent escapes,
+and text that mentions an invitation also loses every token-shaped run of 32 or more
+letters, digits, `-` and `_`, so a mistyped link cannot leave the token behind. Accept, paying and showing ads come later.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

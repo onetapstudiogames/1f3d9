@@ -109,3 +109,23 @@ test('a JPEG turned by its EXIF is stored the way it shows, and one that shows o
   assert.equal(checkAdPictureHeader(await orientedJpeg(6)).ok, true, 'stored 1456 by 180 but shown 180 by 1456')
   assert.deepEqual(await rebuildAdPicture(await orientedJpeg(6), 'image/jpeg'), { ok: false, message: AD_PICTURE_REFUSALS.size })
 })
+
+test('a PNG keeps no color hidden under fully see-through pixels once rebuilt', async () => {
+  const marker = Buffer.from('hidden-marker-in-clear-pixels')
+  const raw = Buffer.alloc(width * height * 4)
+  for (let at = 0; at < width * height; at += 1) {
+    raw[at * 4 + 1] = 120
+    raw[at * 4 + 3] = at < marker.length ? 0 : 255
+    if (at < marker.length) raw[at * 4] = marker[at]!
+  }
+  const sent = await sharp(raw, { raw: { width, height, channels: 4 } }).png().toBuffer()
+  const rebuilt = await rebuildAdPicture(sent, 'image/png')
+  assert.ok(rebuilt.ok)
+  const { data, info } = await sharp(rebuilt.bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  assert.equal(info.channels, 4)
+  for (let at = 0; at < marker.length; at += 1) {
+    assert.equal(data[at * 4 + 3], 0, 'the clear pixels stay clear')
+    assert.deepEqual([...data.subarray(at * 4, at * 4 + 3)], [0, 0, 0], 'a clear pixel keeps no color')
+  }
+  assert.deepEqual([...data.subarray(marker.length * 4, marker.length * 4 + 4)], [0, 120, 0, 255], 'seen pixels are unchanged')
+})

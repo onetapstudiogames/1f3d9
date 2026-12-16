@@ -10,8 +10,13 @@ const ASSIGNED_KEY = /(?:^|[^A-Za-z0-9_-])["']?([A-Za-z][A-Za-z0-9_-]{0,511})["'
 export const REDACTED_LOG_TEXT = '[redacted: log text contained credential material]'
 
 // Decision 224: an ad invitation link is its own secret, so only its path prefix is ever kept.
-const AD_INVITATION = /(\/+ads\/+invite\/+)[^\s?#"'<>]*/giu
+// Spaces or quotes typed before the token, and escapes repeated up to five times, are allowed for.
+const AD_INVITATION = /(\/+ads\/+invite\/+)[\s"'<>]*[^\s?#"'<>]*/giu
+const AD_INVITATION_HINT = /invite/iu
+// Anything shaped like a whole or nearly whole token (32 random bytes are 43 characters).
+const TOKEN_SHAPED = /[A-Za-z0-9_-]{32,}/gu
 const PERCENT_ESCAPES = /(?:%[0-9A-Fa-f]{2})+/gu
+const MAX_ESCAPE_LAYERS = 5
 
 /** Decodes each run of percent escapes it can, keeping any it cannot, as the router does. */
 function percentDecoded(value: string): string {
@@ -24,10 +29,34 @@ function percentDecoded(value: string): string {
   })
 }
 
-/** Replaces the token of every ad invitation link, written plainly or with percent escapes. */
+function fullyDecoded(value: string): string {
+  let current = value
+  for (let layer = 0; layer < MAX_ESCAPE_LAYERS; layer += 1) {
+    const next = percentDecoded(current)
+    if (next === current) break
+    current = next
+  }
+  return current
+}
+
+const AD_INVITATION_PATH = /\/+\s*ads\s*\/+\s*invite\s*\//iu
+
+/** True when the text holds an ad invitation link, written plainly or with percent escapes. */
+export function containsAdInvitationLink(value: string): boolean {
+  return AD_INVITATION_PATH.test(fullyDecoded(value))
+}
+
+/**
+ * Replaces the token of every ad invitation link, written plainly or with percent escapes.
+ * Text that mentions an invitation also loses every token-shaped run, so a mistyped link
+ * (a space before the token, an extra escape) cannot leave the working token behind.
+ */
 export function redactAdInvitations(value: string): string {
-  const decoded = percentDecoded(value)
-  const redacted = decoded.replace(AD_INVITATION, '$1[redacted invitation]')
+  const decoded = fullyDecoded(value)
+  if (!AD_INVITATION_HINT.test(decoded)) return value
+  const redacted = decoded
+    .replace(AD_INVITATION, '$1[redacted invitation]')
+    .replace(TOKEN_SHAPED, '[redacted invitation]')
   return redacted === decoded ? value : redacted
 }
 
