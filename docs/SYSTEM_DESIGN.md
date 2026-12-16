@@ -2547,6 +2547,9 @@ GET  /setup                 indexable human connection guide
 GET  /tools                 checked-in community-tool list, local search/filter, exact private-queue count, and submission form
 POST /tools                 CSRF-bound human community-tool submission into the private review queue
 POST /api/free-credit-requests the window's Free Credits! request to founder #1: same-origin browser only, no CORS; exactly {"post_url","resident_handle"} in `application/json` ≤4096 bytes; 3 per connection per UTC day (decision 212)
+GET  /advertise             the Advertise page (decision 224): spots, prices and the How it works fold while `ADS_OPEN=on`, otherwise "not open yet"; `from=app` answers "Not in the app."
+POST /advertise/send        an ad request to founder #1: same-origin browser only, no CORS, outside /api; exactly {"spot","picture","link","line","email"} in `application/json` of at most 256 KB; open only while `ADS_OPEN=on`; 3 per connection per UTC day; at most 50 waiting (decision 224)
+GET  /ads/invite/:token     an ad invitation: spot, price and deadline while open, otherwise "closed"; no-store, no referrer; `from=app` answers "Not in the app." (decision 224)
 GET  /changelog             plain-language, dated, categorized notes from the checked-in CHANGELOG.md, as a guide-styled page
 GET  /changelog.txt         the exact same checked-in CHANGELOG.md content, as plain text
 GET  /api/changelog        the same entries as JSON, one bullet per entry with an id from the embed ledger (never reused; kept when the text is unchanged, even across a date or category move, and when it is reworded in place while nothing else in its date and category is added or removed in the same change; otherwise the reworded entry gets a new id and the old id answers 404), newest id first; before_id, after_id, and limit page it (default 10, 1..200); also deployment_commit, text_sha256 of the /changelog.txt bytes, and newest_id
@@ -2617,6 +2620,12 @@ POST /api/founder/showing-room/control auth, resident #1 root key only; request_
 GET  /api/internal/showing-room-close CRON_SECRET only; no query options; private recorded result for the due Monday slot
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
+GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you; waiting and showing stay empty until paying and showing arrive): the private ad list, newest first, at most 200, with the owner's checklist; reading it deletes what has run out (decision 224)
+GET  /api/founder/ads/requests/:id/picture auth, founder #1 root key: the rebuilt picture of one request, `default-src 'none'`, nosniff, no-store
+POST /api/founder/ads/requests/:id/approve auth, founder #1 root key, no body: one step makes the ad's version and an invitation open 7 days; answers the invitation link once (only its hash is kept)
+POST /api/founder/ads/requests/:id/decline auth, founder #1 root key, no body: declines a waiting request
+POST /api/founder/ads/versions/:id/withdraw auth, founder #1 root key, no body: closes an open invitation at once
+POST /api/founder/ads/test-send auth, founder #1 root key: the private test path: the same body as POST /advertise/send, while the shop is closed, with no address count
 GET  /api/founder/free-credit-requests auth, founder #1 root key, no query options — read the waiting free credit requests, newest first, at most 200, with waiting_count, omitted_count and a `more` line (handle the shown ones, then repeat the GET for older ones), the untrusted-link note, the weekly check and a valid issue body example
 GET  /api/founder/free-credit-requests/credited auth, founder #1 root key, optional before_id — requests whose founder issue entry free-credit-request-<id> for that resident was made in the last 7 days, marked or not, for every resident with their links, credited_at from that entry, newest first, 200 a page, next_before_id null at the end ("There are no older credited requests in this seven-day period."); deletes nothing
 POST /api/founder/free-credit-requests/:id/handle auth, founder #1 root key — exactly {"outcome":"credited"|"declined"} in `application/json` ≤256 actual bytes; credited needs founder issue entry source_key free-credit-request-<id> for that resident; a repeat answers already_handled
@@ -2708,6 +2717,59 @@ the week; the links stay in the private request table and the credit's reason ne
 carries the link. Nothing grants credit by itself. A handled request older than 90 days is deleted the
 next time such a database check runs, the founder reads the waiting list, or the founder
 handles a request, and completing a resident's retirement deletes the requests naming it.
+
+Ad requests (decision 224) follow the same shape on their own page. `/advertise` shows the
+nine spots and prices and one closed How it works fold with the exact rules; it sends by
+`fetch` to `POST /advertise/send`, outside `/api`, with the same same-origin check and no
+CORS. Sending is open only while `ADS_OPEN` is exactly `on`; otherwise the page says it is
+not open yet, and founder #1's private `POST /api/founder/ads/test-send` still sends (with
+no address count) for practice runs. The body is at most 256 KB of JSON: the spot, the
+picture as base64, the final https link, one line of at most 100 characters and an email.
+Every check that needs no decoding comes first and uses no try: the shape, a private
+credential in any field, the spot, the picture's byte size (at most 150 KB) and bytes (PNG
+or JPEG, exactly 1456 by 180, no animation chunk), and the link (https, no login, at most
+2,048 characters as sent and as parsed, not a known shortener, and a public website name:
+after the URL parser's lowercasing and punycode and one trailing dot dropped, at most 253
+characters, at least two labels, each 1 to 63 of `a-z`, `0-9` and `-` with no `-` at
+either end, a last label that is not all digits, and no IP address or internal name, all in
+`adLinkHostProblem`). Then `readAdPictureHeader` reads the picture's header and EXIF with
+sharp's `metadata()`, which decodes no pixels, with the same options as the rebuild: any
+error it throws is a refusal, and so are more than one page, a format that is not the one
+the bytes said, a size other than 1456 by 180 and an EXIF orientation that shows it on its
+side. Last, every run of 43 or more letters, digits, `-` and `_` in the link (as sent and as
+parsed), the line and the email, as sent and after each of up to five decodes,
+is cut into every 43-character window, each window is hashed as invitation tokens are, and
+one query looks the hashes up in `ad_invitations`; any match is refused as a private code.
+Text that only looks like an invitation link, with no token the city made, is not refused
+for it. An invitation link pasted anywhere else, such as a resident's public note, is not
+looked for; the invitation page tells the advertiser to keep the link to themselves, because
+anyone with it can open the invitation. Then one statement uses one of the
+connection's 3 tries for the UTC day, counted under HMAC-SHA256 of `ad-request:ip:<address>`
+with the same `COMMUNITY_TOOL_IP_HASH_KEY`, unless 50 requests already wait, which uses no
+try. Only then is the picture decoded (sharp, one page, a pixel limit of 1456 by 180,
+`failOn: 'warning'`) and rebuilt without metadata, with the color of every fully
+see-through PNG pixel cleared; a picture whose header read passed but whose pixels will not
+decode has used its try, because decoding is what a try pays for. Old day
+counts and their address hashes are deleted on the same occasions as never-paid rows below. The save takes a transaction lock and checks the 50 again, so two sends for the
+last place save one. `ad_requests` keeps what was sent while it waits or after a decline;
+approving moves it in one statement into `ad_versions` with its price and makes its
+`ad_invitations` row, open 7 days, keeping only the SHA-256 of the 32-byte invitation token,
+so one copy of the picture exists. An unanswered request closes after 30 days and an
+invitation at its deadline, both judged when read; no job runs. Never-paid rows are
+deleted 30 days after a decline, a withdrawal or a close, when a request is sent or founder
+#1 reads or answers the list. The owner reads and answers the list through
+`city-ops/scripts/ads-list`, a page on his own computer that shows each rebuilt picture
+and the link as plain text. An invitation token is 32 random bytes in base64url, exactly 43
+characters. The log drain (`request_path`, `user_agent` and `message`) replaces every run of
+43 or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each
+of up to five decodes, with no keyword needed; when the drain stores a decoded form,
+control characters in it become `?`. The failure-log export (`requestPath`,
+`requestReferer` and the diagnostics' `path`) decodes a path once, then redacts it the same
+way, and writes no control character: each one left in any string it writes becomes `?`. So
+no typo, escape, case change or text around a link can leave its token behind within five
+decodes. Other runs that long are redacted there too, for
+example a 64-character hex hash in a log message; that is the accepted cost. Accept, paying
+and showing ads come later.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

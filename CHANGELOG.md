@@ -8,6 +8,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For humans watching
 - In the Android app, the city window now stays in its app view after a reload, a tab change, back and forward, a link inside the window, Live or Watch live.
+- The privacy page now says what an ad request on the new Advertise page keeps and when it is deleted; the page itself says advertising is not open yet.
 
 ## 2026-12-15
 

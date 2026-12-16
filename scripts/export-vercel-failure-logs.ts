@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { redactLogSecrets } from '../src/log-redaction.ts'
+import { redactLogSecrets, redactLogText } from '../src/log-redaction.ts'
 
 const REQUEST_LOGS_URL = 'https://vercel.com/api/logs/request-logs'
 const DAY_MS = 24 * 60 * 60 * 1_000
@@ -76,9 +76,9 @@ export interface FailureFetchInput {
   readonly endMs: number
 }
 
-function boundedText(value: unknown, limit = 2_048): string | null {
+function boundedText(value: unknown, limit = 2_048, redact: (text: string) => string = redactLogSecrets): string | null {
   if (typeof value !== 'string' || value.length === 0) return null
-  const redacted = redactLogSecrets(value)
+  const redacted = redact(value)
   if (redacted.length <= limit) return redacted
   if (redacted !== value) return '[redacted]'
   return redacted.slice(0, limit)
@@ -89,7 +89,8 @@ function requestPath(value: unknown): string | null {
   const pathOnly = value.split(/[?#]/u, 1)[0] ?? ''
   let decodedPath = pathOnly
   try { decodedPath = decodeURIComponent(pathOnly) } catch { /* Keep malformed URL escapes as written. */ }
-  return boundedText(decodedPath)
+  // Paths and referring pages also lose every run long enough to hold an ad invitation token (decision 224).
+  return boundedText(decodedPath, 2_048, text => redactLogText(text))
 }
 
 function finiteInteger(value: unknown): number | null {
@@ -279,6 +280,19 @@ function diagnosticRows(value: unknown): readonly Readonly<Record<string, unknow
   return Object.freeze(diagnostics)
 }
 
+// A control character is written to the file as "\u00XX", and those two hex digits can be what a
+// decode took from a token, so every string the export writes turns each one into "?".
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/gu
+
+function withoutControlCharacters(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(CONTROL_CHARACTERS, '?')
+  if (Array.isArray(value)) return Object.freeze(value.map(withoutControlCharacters))
+  if (value !== null && typeof value === 'object') {
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutControlCharacters(item)])))
+  }
+  return value
+}
+
 export function sanitizeFailureRow(
   project: string,
   row: Record<string, unknown>,
@@ -300,7 +314,8 @@ export function sanitizeFailureRow(
         .filter(event => event !== null)
       : []),
   }
-  return Object.freeze(Object.fromEntries(Object.entries(sanitized).filter(([, value]) => value !== null)))
+  const kept = Object.fromEntries(Object.entries(sanitized).filter(([, value]) => value !== null))
+  return withoutControlCharacters(kept) as Readonly<Record<string, unknown>>
 }
 
 async function configuredProjects(): Promise<typeof REQUIRED_PROJECTS> {

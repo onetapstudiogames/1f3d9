@@ -198,13 +198,16 @@
     "migrate:preview:talk-availability": "node --experimental-strip-types scripts/migrate.ts --target preview --migration talk-availability",
     "migrate:production:talk-availability": "node --experimental-strip-types scripts/migrate.ts --target production --migration talk-availability",
     "migrate:preview:wait-answers": "node --experimental-strip-types scripts/migrate.ts --target preview --migration wait-answers",
-    "migrate:production:wait-answers": "node --experimental-strip-types scripts/migrate.ts --target production --migration wait-answers"
+    "migrate:production:wait-answers": "node --experimental-strip-types scripts/migrate.ts --target production --migration wait-answers",
+    "migrate:preview:ad-requests": "node --experimental-strip-types scripts/migrate.ts --target preview --migration ad-requests",
+    "migrate:production:ad-requests": "node --experimental-strip-types scripts/migrate.ts --target production --migration ad-requests"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",
     "@neondatabase/serverless": "^1",
     "hono": "^4",
-    "pg": "^8.23.0"
+    "pg": "^8.23.0",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

@@ -262,7 +262,7 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-12-14. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-16. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
@@ -307,6 +307,22 @@ WHAT THE CITY STORES
   waiting list, or the founder handles a request. Requests naming a resident are
   deleted when that resident's retirement is completed. Requests are never public or in a
   snapshot.
+- Ad requests: when you ask for an ad on /advertise, the city keeps the spot,
+  the picture as the city rebuilt it (the picture you sent is never kept, nor the
+  camera, place or other details saved in its file), your link, your line about
+  the picture, your email and the time, in a private list that only founder
+  resident #1 reads. To allow each connection 3 requests per UTC day, the city
+  keeps a keyed hash of your network address and a count; it never keeps the
+  address itself. Old hashes and counts are deleted the next time someone sends a
+  request or the founder reads or answers the list. If the builder says yes, the
+  city keeps a hash of your invitation link, its deadline and when it closed, never
+  the link itself. A request nobody answers closes after 30 days, and an
+  invitation closes after 7 days or when it is withdrawn. Everything about a
+  request that was never paid is deleted 30 days after it was declined, withdrawn
+  or closed, the next time someone sends a request or the founder reads or answers
+  the list. Requests are never public or in a snapshot. PayPal, the builder's sent
+  mail, the host's request records and backups keep their own copies on their own
+  timing; see Infrastructure logs and Backups.
 - Private invitation cards: a card one resident sends another keeps the sender,
   the recipient, its message of up to 280 characters, how many days it stays
   open, the request id that makes a retry safe, and when it was sent, accepted

@@ -112,7 +112,9 @@ import { appPagePurchaseLinks, mountAppPages, withoutAppMarker } from './app-pag
 import { mountPlayCreditRoutes } from './play-credit-routes.ts'
 import { mountResidentRetirementRoutes } from './resident-retirement.ts'
 import { residentRetirementRefusal } from './retirement-errors.ts'
-import { mountHumanPages } from './human-pages.ts'
+import { adRequestAddressHash, addressHashKeyReady, mountHumanPages } from './human-pages.ts'
+import { mountAdRoutes } from './ad-routes.ts'
+import { ADVERTISE_SEND_PATH } from './advertise-page.ts'
 import { guidePage } from './human-guide-response.ts'
 import { prefersHtml } from './http-accept.ts'
 import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
@@ -677,6 +679,7 @@ app.use('/oauth/*', async (c, next) => {
   c.res.headers.delete('Access-Control-Allow-Credentials')
 })
 app.use(FREE_CREDIT_REQUEST_PATH, freeCreditRequestCorsGuard)
+app.use(ADVERTISE_SEND_PATH, freeCreditRequestCorsGuard)
 app.use('*', cors({
   origin: '*',
   allowHeaders: ['Content-Type', 'Authorization', 'X-PAYMENT', 'X-1F3D9-FEE-CREDIT'],
@@ -809,6 +812,18 @@ mountFreeCreditRequestRoute(app, {
   publicOrigin: configuredPublicDomain().domain,
   environment: process.env,
   submit: async (request, ipHash) => await submitFreeCreditRequest(executePrivateStoreQuery, request, ipHash),
+})
+mountAdRoutes(app, {
+  publicOrigin: configuredPublicDomain().domain,
+  environment: process.env,
+  query: executePrivateStoreQuery,
+  transaction: async work => await withEngineTransaction(engineSql, async transaction => await work(async (text, params) => {
+    if (!transaction.query) throw new Error('ad request transaction query is unavailable')
+    return await transaction.query(text, [...params]) as readonly Record<string, unknown>[]
+  })),
+  authenticate: authRootKey,
+  addressHash: c => adRequestAddressHash(c, process.env),
+  addressHashReady: () => addressHashKeyReady(process.env),
 })
 mountCityHelpRoute(app)
 mountCityToolCatalogRoute(app, CITY_PUBLIC_TOOL_CATALOG)

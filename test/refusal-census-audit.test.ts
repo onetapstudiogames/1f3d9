@@ -271,7 +271,9 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // and POST /api/founder/free-credit-requests/:id/handle.
   // Decision #216 adds POST /api/cards, the one POST /api/cards/:id/${action} registration
   // for accept, decline and close, and GET /api/cards; #217 adds POST /api/cards/available.
-  assert.equal(http.registrations.length, 188)
+  // Decision #224 adds GET /advertise, /advertise.css and /advertise.js, POST /advertise/send,
+  // GET /ads/invite/:token and six founder-only ad routes under /api/founder/ads.
+  assert.equal(http.registrations.length, 199)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)
@@ -485,4 +487,20 @@ test('every showing room migration refusal and table check has a reviewed SQL in
   const checkSection = auditText.split('<!-- showing-room-checks:begin -->')[1]?.split('<!-- showing-room-checks:end -->')[0] ?? ''
   const documentedChecks = [...checkSection.matchAll(/^\| `([^`]+)` \|/gmu)].map(match => match[1])
   assert.deepEqual(documentedChecks, checks)
+})
+
+test('the census summary counts and its HTTP table match what the scan finds', () => {
+  const manifest = parseRefusalManifest(auditText)
+  const included = manifest.filter(row => row.disposition === 'included').length
+  const summary = auditText.match(/There are \*\*(\d+) resolved source refusal producers\*\*: \*\*(\d+) caller-visible\*\* and \*\*(\d+) internal-only\*\*/u)
+  assert.ok(summary, 'the summary sentence is present')
+  assert.deepEqual(summary.slice(1).map(Number), [manifest.length, included, manifest.length - included])
+
+  const http = discoverHttpBoundaries(projectRoot)
+  const tableStart = auditText.indexOf('| Registration |')
+  const tableRows = auditText.slice(tableStart).split(/\r?\n/u).slice(2)
+  const table = tableRows.slice(0, tableRows.findIndex(line => !line.startsWith('| '))).map(line => line.slice(2, -2))
+  assert.deepEqual(table, http.registrations)
+  const stated = auditText.match(/The scan found \*\*(\d+) non-identity route registrations\*\*/u)?.[1]
+  assert.equal(Number(stated), http.registrations.length)
 })

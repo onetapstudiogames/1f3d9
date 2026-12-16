@@ -1,3 +1,5 @@
+import { redactInvitationLengthRuns } from './ad-invitation-token.ts'
+
 const CITY_CREDENTIAL = /1f3(?:d9|ea)_(?:sk|at|rt|ac|rc|pc)_[A-Za-z0-9_-]{24,256}\b/giu
 const GIFT_CLAIM = /gift_claim_[0-9a-f]{64}\b/giu
 const BEARER_CREDENTIAL = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,2048}/giu
@@ -46,4 +48,12 @@ export function redactLogSecrets(value: string, logDrainSecret?: string): string
     .replace(DATABASE_URL, '[redacted database URL]')
     .replace(CREDENTIAL_URL, '$1[redacted]@')
     .replace(COMMON_TOKEN, '[redacted token]')
+}
+
+/**
+ * Free log text (a request path, a referring page, a message): secrets as above, then every
+ * run long enough to hold an ad invitation token (decision 224), with no keyword needed.
+ */
+export function redactLogText(value: string, logDrainSecret?: string): string {
+  return redactInvitationLengthRuns(redactLogSecrets(value, logDrainSecret))
 }

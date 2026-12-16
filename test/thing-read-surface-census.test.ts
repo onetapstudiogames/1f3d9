@@ -43,6 +43,7 @@ const PAGE = 'none: a served page, script, style or picture that is the same for
 const SIGN_IN = 'none: a sign-in, key or identity step; it names no thing'
 const CREDIT = 'none: fee credit or a payment door for credit; it names no thing'
 const FOUNDER_TOOLS = 'none: a founder operations read or act; it names no thing'
+const ADS = 'none: an ad request, invitation or the founder ad list outside the city; it names no thing'
 const TALK = 'none: lines, pings and waits; a line names no thing'
 const NOTE = 'none: notes; a note names no thing'
 const KIND = 'none: kinds and traits; a kind answer names no thing'
@@ -99,6 +100,17 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/human-pages.ts GET /market': PAGE,
   'src/human-pages.ts GET /tools': PAGE,
   'src/human-pages.ts POST /tools': 'none: a community tool submission names no thing',
+  'src/ad-routes.ts GET ADVERTISE_PATH': PAGE,
+  'src/ad-routes.ts GET /advertise.css': PAGE,
+  'src/ad-routes.ts GET /advertise.js': PAGE,
+  'src/ad-routes.ts POST ADVERTISE_SEND_PATH': ADS,
+  'src/ad-routes.ts GET ${AD_INVITE_PATH_PREFIX}:token': ADS,
+  'src/ad-routes.ts GET /api/founder/ads': ADS,
+  'src/ad-routes.ts GET /api/founder/ads/requests/:id/picture': ADS,
+  'src/ad-routes.ts POST /api/founder/ads/requests/:id/approve': ADS,
+  'src/ad-routes.ts POST /api/founder/ads/requests/:id/decline': ADS,
+  'src/ad-routes.ts POST /api/founder/ads/versions/:id/withdraw': ADS,
+  'src/ad-routes.ts POST /api/founder/ads/test-send': ADS,
   'src/free-credit-request-route.ts POST FREE_CREDIT_REQUEST_PATH': 'none: a free credit request names a post link and a resident, no thing',
   'src/human-pages.ts GET /help': PAGE,
   'src/human-pages.ts GET /setup': PAGE,
