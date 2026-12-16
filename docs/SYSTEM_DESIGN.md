@@ -2760,11 +2760,13 @@ deleted 30 days after a decline, a withdrawal or a close, when a request is sent
 #1 reads or answers the list. The owner reads and answers the list through
 `city-ops/scripts/ads-list`, a page on his own computer that shows each rebuilt picture
 and the link as plain text. An invitation token is 32 random bytes in base64url, exactly 43
-characters. The log drain (`request_path`, `user_agent` and `message`) and the failure-log
-export (`requestPath`, `requestReferer` and the diagnostics' `path`) replace every run of 43
-or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each of
-up to five decodes, with no keyword needed, so no typo, escape, case change or text
-around a link can leave its token behind. Other runs that long are redacted there too, for
+characters. The log drain (`request_path`, `user_agent` and `message`) replaces every run of
+43 or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each
+of up to five decodes, with no keyword needed. The failure-log export (`requestPath`,
+`requestReferer` and the diagnostics' `path`) decodes a path once, then redacts it the same
+way, and writes no control character: each one left in any string it writes becomes `?`. So
+no typo, escape, case change or text around a link can leave its token behind within five
+decodes. Other runs that long are redacted there too, for
 example a 64-character hex hash in a log message; that is the accepted cost. Accept, paying
 and showing ads come later.
 

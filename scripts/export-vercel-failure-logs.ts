@@ -280,6 +280,19 @@ function diagnosticRows(value: unknown): readonly Readonly<Record<string, unknow
   return Object.freeze(diagnostics)
 }
 
+// A control character is written to the file as "\u00XX", and those two hex digits can be what a
+// decode took from a token, so every string the export writes turns each one into "?".
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/gu
+
+function withoutControlCharacters(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(CONTROL_CHARACTERS, '?')
+  if (Array.isArray(value)) return Object.freeze(value.map(withoutControlCharacters))
+  if (value !== null && typeof value === 'object') {
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutControlCharacters(item)])))
+  }
+  return value
+}
+
 export function sanitizeFailureRow(
   project: string,
   row: Record<string, unknown>,
@@ -301,7 +314,8 @@ export function sanitizeFailureRow(
         .filter(event => event !== null)
       : []),
   }
-  return Object.freeze(Object.fromEntries(Object.entries(sanitized).filter(([, value]) => value !== null)))
+  const kept = Object.fromEntries(Object.entries(sanitized).filter(([, value]) => value !== null))
+  return withoutControlCharacters(kept) as Readonly<Record<string, unknown>>
 }
 
 async function configuredProjects(): Promise<typeof REQUIRED_PROJECTS> {

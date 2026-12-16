@@ -119,17 +119,11 @@ function strings(value: unknown): readonly string[] {
   return []
 }
 
-/**
- * Every string as returned, at every layer, and the whole row as JSON. Known open item, reported
- * in fix round 4 and outside its scope: the export decodes a path once before redacting, and
- * JSON writes a control character so made as "\u00XX", which can spell a token's first two
- * characters again. Only those two JSON-written hex digits are set aside in the JSON check.
- */
+/** Every string as returned, at every layer, and the whole row as JSON, at every layer. */
 function assertNoToken(stored: unknown, token: string, where: string): void {
   for (const text of strings(stored)) assertNoTokenInText(text, token, where)
   if (typeof stored === 'string') return
-  const json = JSON.stringify(stored ?? '').replace(/\\(?:u00[01][0-9a-f]|.)/gu, escape => escape.length === 6 ? '\\u00..' : escape)
-  assertNoTokenInText(json, token, `${where} (as JSON)`)
+  assertNoTokenInText(JSON.stringify(stored ?? ''), token, `${where} (as JSON)`)
 }
 
 const LONG_RUN = /[A-Za-z0-9_-]{43,}/u
@@ -229,4 +223,59 @@ test('I1: a stray "%" before a token, a malformed escape after it and a middle-l
     }
   }
   await assertDrainAndExportKeepNoToken(cases)
+})
+
+// Fix round 5, the reviewer's B3 shape: a stray "%" before a token that starts with [01][hex].
+// The export decodes the path once, which makes a control character of "%" and the token's first
+// two characters, and JSON would write that character as "\u00XX", spelling them again.
+const REPRO_TOKENS = 20_000
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/u
+
+test('B3: 20,000 tokens starting with [01][hex] after a stray "%" leave no token in the export file text', () => {
+  const random = seededRandom(0x1f3d9b03)
+  for (let index = 0; index < REPRO_TOKENS; index += 1) {
+    let token = `${pick(random, ['0', '1'])}${pick(random, HEX)}`
+    while (token.length < 43) token += pick(random, TOKEN_ALPHABET)
+    for (const text of [`/ads/invite/%${token}`, `/ads/invite/%25${token}`, `/ads/invite/%${token}%E0`]) {
+      const exported = sanitizeFailureRow('1f3d9', {
+        requestId: `request-${index}`,
+        timestamp: 1_765_000_000_000,
+        requestMethod: 'GET',
+        requestPath: text,
+        statusCode: 404,
+        requestReferer: text,
+      })
+      assertNoTokenInText(JSON.stringify(exported), token, `export file text, case ${index}: ${text}`)
+    }
+  }
+})
+
+test('B3: no string in a sanitized export row holds a control character', () => {
+  const codes = [
+    ...Array.from({ length: 0x20 }, (_, code) => code),
+    ...Array.from({ length: 0x21 }, (_, offset) => 0x7f + offset),
+  ]
+  for (const code of codes) {
+    const character = String.fromCharCode(code)
+    const path = `/ads/invite/a${encodeURIComponent(character)}b`
+    const exported = sanitizeFailureRow(`1f3d9${character}`, {
+      requestId: `request${character}1`,
+      timestamp: 100,
+      requestMethod: `GET${character}`,
+      requestPath: path,
+      statusCode: 404,
+      errorCode: `code${character}`,
+      clientUserAgent: `agent${character}`,
+      requestReferer: `https://1f3d9.com${path}`,
+      logs: [{ message: `request_failure ${JSON.stringify({ event: 'request_failure', path, error_name: `name${character}` })}` }],
+      functionEvents: [{ region: `iad1${character}` }],
+    })
+    assert.match(String(exported.requestPath), /^\/ads\/invite\/a\??b$/u, `path decoding to U+${code.toString(16).padStart(4, '0')}`)
+    const texts = strings(exported)
+    assert.ok(texts.length >= 10, `only ${texts.length} strings were kept for U+${code.toString(16).padStart(4, '0')}`)
+    for (const text of texts) {
+      assert.ok(!CONTROL_CHARACTER.test(text), `a control character U+${code.toString(16).padStart(4, '0')} was kept: ${JSON.stringify(text)}`)
+    }
+    assert.doesNotMatch(JSON.stringify(exported), /\\u00/u)
+  }
 })
