@@ -35,7 +35,11 @@ export function dbRespond(query: string, params: unknown[]): Record<string, unkn
   if (q.includes('/* private:waiting-transfers-held */')) return []
   if (q.includes('/* private:waiting-transfers-list */')) return []
   if (q.includes('/* private:hidden_pending_pings */')) return []
-  if (q.includes('/* private:me-cards */')) return []
+  if (q.includes('/* private:me-cards */')) {
+    const waiting = fixtureState.current.cardsWaitingCount
+    return waiting === 0 ? [] : [{ waiting, hidden: 0, accepted: 0, sent_waiting: 0 }]
+  }
+  if (q.includes('/* private:me-cards-newest */')) return []
   if (q.includes('/* private:talk-available-own */')) return []
   if (q.includes('/* private:talk-available-partners */')) return []
   if (q.includes('/* resident-hold:current */')) return []

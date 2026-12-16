@@ -51,7 +51,7 @@ import { mountActionRoutes } from './actions.ts'
 import { mountModelLabelRoutes } from './model-label.ts'
 import { filteredCard, mountCardRoutes } from './card-routes.ts'
 import { giveBackTalkNotices, readMeAvailability, readMeCards } from './card-store.ts'
-import { CARD_HIDDEN_NEXT_STEP, CARD_LIST_NEXT_STEP, bothAvailableNotice } from './card-contract.ts'
+import { CARD_HIDDEN_NEXT_STEP, CARD_LIST_NEXT_STEP, bothAvailableNotice, cardsWaitingAttentionLines } from './card-contract.ts'
 import { escapeHtml, mountIdentityRoutes } from './identity-browser.ts'
 import { jsonError, mountCodingIdentityDoorsDisabled, mountIdentityApiRoutes } from './identity-api.ts'
 import { mountPairDisabledRoute, mountPairRoutes } from './pair.ts'
@@ -1666,7 +1666,8 @@ app.get('/api/me', async c => {
     ...filterFields(meFilter),
     help: '/api/help',
     ...(isWorldRootRow(currentPlace) ? { next_step: WORLD_ARRIVAL_LINE } : {}),
-    attention,
+    // Waiting cards lead (decision #222); the count is the one cards.to_answer already carries.
+    attention: [...cardsWaitingAttentionLines(meCards.waitingCount), ...attention],
     ...(settle === null ? {} : { settle }),
     since_last_visit: {
       city_updates: {

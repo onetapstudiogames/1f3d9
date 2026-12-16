@@ -206,6 +206,50 @@ export function registerCityCreditAccountTests(): void {
     }
   })
 
+  test('/api/me leads attention with how many invitation cards wait, on every door, and nothing when none do', async () => {
+    const previousHostedFlag = process.env.HOSTED_CHAT_SIGNIN_ENABLED
+    process.env.HOSTED_CHAT_SIGNIN_ENABLED = 'true'
+    try {
+      for (const [waiting, expected] of [
+        [0, []],
+        [1, ['You have 1 invitation card waiting for your answer, under cards.to_answer.']],
+        [2, ['You have 2 invitation cards waiting for your answer, under cards.to_answer.']],
+      ] as const) {
+        reset({ cardsWaitingCount: waiting })
+        const direct = await app.request('/api/me', { headers: authHeaders() })
+        assert.equal(direct.status, 200, await direct.clone().text())
+        const body = await direct.json() as { attention: string[]; cards: { to_answer: { count: number } } }
+        assert.equal(body.cards.to_answer.count, waiting)
+        assert.deepEqual(body.attention, expected, `/api/me with ${waiting}`)
+        for (const [path, door] of [['/mcp', 'key'], ['/mcp/connect', 'connect'], ['/mcp/app', 'app']] as const) {
+          reset({ cardsWaitingCount: waiting })
+          const gateway = new Hono()
+          gateway.post(path, c => mcp(c, app, { door }))
+          const response = await gateway.request(path, { method: 'POST', headers: authHeaders(), body: ME_TOOL_CALL })
+          assert.equal(response.status, 200, await response.clone().text())
+          const payload = await response.json() as { result: { isError: boolean; content: Array<{ text: string }> } }
+          assert.equal(payload.result.isError, false, payload.result.content[0]?.text)
+          const viaTool = JSON.parse(payload.result.content[0]!.text) as { attention: string[] }
+          assert.deepEqual(viaTool.attention, expected, `${path} with ${waiting}`)
+        }
+      }
+    } finally {
+      if (previousHostedFlag === undefined) delete process.env.HOSTED_CHAT_SIGNIN_ENABLED
+      else process.env.HOSTED_CHAT_SIGNIN_ENABLED = previousHostedFlag
+    }
+  })
+
+  test('the waiting-cards line comes before the gift lines and adds nothing else to attention', async () => {
+    reset({ cardsWaitingCount: 3, attentionPendingGiftsCount: 2 })
+    const response = await app.request('/api/me', { headers: authHeaders() })
+    assert.equal(response.status, 200, await response.clone().text())
+    const body = await response.json() as { attention: string[] }
+    assert.deepEqual(body.attention, [
+      'You have 3 invitation cards waiting for your answer, under cards.to_answer.',
+      'You have 2 pending 1F3D9 fee-credit gifts awaiting accept or refuse; see city_fee_credit.pending_gifts.',
+    ])
+  })
+
   test('/api/me reports current pending gifts on a first visit while received amounts stay zero', async () => {
     reset({ attentionPendingGiftsCount: 2 })
     const response = await app.request('/api/me', { headers: authHeaders() })

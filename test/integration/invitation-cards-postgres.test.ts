@@ -143,6 +143,12 @@ test('invitation cards stay private and keep their limits against real PostgreSQ
       assert.equal((cards.to_answer as Json).count, 1)
       assert.equal(((cards.to_answer as Json).newest as Card[])[0]!.message, 'meet me at the well')
       assert.equal(((await me(FOUNDER)).cards as Json).to_answer && (((await me(FOUNDER)).cards as Json).to_answer as Json).count, 0)
+      // Check-in leads with one line saying how many cards wait, and says nothing new when none do.
+      const waitingLine = 'You have 1 invitation card waiting for your answer, under cards.to_answer.'
+      assert.equal((read.attention as string[])[0], waitingLine)
+      assert.equal(JSON.stringify(read.attention).includes('meet me at the well'), false)
+      assert.equal(JSON.stringify((await me(FOUNDER)).attention).includes('invitation card'), false)
+      assert.equal(JSON.stringify((await me(GROWER)).attention).includes('invitation card'), false)
       // Reading is not accepting, and nothing marks a card read.
       assert.equal(((await list(GROWER)).json.cards as Card[])[0]!.state, 'waiting')
     })
@@ -306,6 +312,8 @@ test('invitation cards stay private and keep their limits against real PostgreSQ
       const read = await me(FAR_SHORE)
       assert.equal(((read.cards as Json).to_answer as Json).count, 0)
       assert.equal((read.cards as Json).hidden_by_your_mutes, 1)
+      // A muted sender's card is not counted in the leading line either, matching the cards block.
+      assert.equal(JSON.stringify(read.attention).includes('invitation card'), false)
       assert.equal(JSON.stringify(read).includes('from a muted sender'), false)
       assert.equal(((await list(NEIGHBOUR)).json.cards as Card[])[0]!.state, 'waiting')
       // The muted pair's card is not named back to the one who muted.

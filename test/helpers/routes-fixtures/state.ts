@@ -222,6 +222,8 @@ interface FakeState {
   cityCreditEntries: FakeCityCreditEntry[]
   nextCityCreditEntryId: number
   attentionPendingGiftsCount: number
+  // Invitation cards waiting for the signed-in resident's answer, as me's cards count reads them.
+  cardsWaitingCount: number
   // Rows the pending-gift list and credit preflight read for every recipient; empty by default.
   pendingGiftRows: ReadonlyArray<Readonly<{ row_id: string; gift_id: string; amount_units: string; status: 'pending' | 'frozen'; created_at: string }>>
   attentionLastVisitAt: string | null
@@ -343,6 +345,7 @@ const initialState = (): FakeState => ({
   cityCreditEntries: [],
   nextCityCreditEntryId: 1,
   attentionPendingGiftsCount: 0,
+  cardsWaitingCount: 0,
   pendingGiftRows: [],
   attentionLastVisitAt: null,
   gazetteWindow: null,

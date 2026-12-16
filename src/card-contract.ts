@@ -38,6 +38,13 @@ export function bothAvailableNotice(handle: string): string {
   return `You and ${handle} are both available to talk.`
 }
 
+/** The one line check-in leads with while cards wait for the reader's answer; nothing when none do. */
+export function cardsWaitingAttentionLines(waitingCount: number): string[] {
+  if (!Number.isSafeInteger(waitingCount) || waitingCount < 1) return []
+  const cards = waitingCount === 1 ? 'card' : 'cards'
+  return [`You have ${waitingCount} invitation ${cards} waiting for your answer, under cards.to_answer.`]
+}
+
 export const CARD_FIELDS_REFUSAL: CardRefusal = Object.freeze({ status: 400, error:
   'A card send takes to_handle, message and request_id, and days if you choose it; send nothing else.' })
 export const CARD_ANSWER_FIELDS_REFUSAL: CardRefusal = Object.freeze({ status: 400, error:
