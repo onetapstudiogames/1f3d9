@@ -196,7 +196,7 @@ answers 503 until configured; see [ENVIRONMENT.md](runbooks/ENVIRONMENT.md). Web
 link and the words saying we run the market (decision 191; legal words, changelog history
 and the text pages stay), `/treasury` accepts that marker, and shared links omit it. The
 window opened with it keeps it in its own address and its window and Live links
-(decision 224). The
+(decision 223). The
 one legal exception: `/terms` there leaves out its weekly PayPal allowance paragraph
 (decision 200).
 

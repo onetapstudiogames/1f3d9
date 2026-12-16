@@ -308,7 +308,7 @@ function buildGazetteRenderFunctions(): (
     'function muteNotice() { return null }',
     'function muteMenu() { return null }',
     'function noteMuteTargets() { return [] }',
-    // The web window: decision 224's app marker is pinned by test/window-app-marker.test.ts.
+    // The web window: decision 223's app marker is pinned by test/window-app-marker.test.ts.
     'function windowLinkPath(path) { return path }',
     'return { renderGazetteIssue, gazetteIssueLink, gazetteBudgetCutMessage }',
   ]

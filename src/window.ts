@@ -1885,7 +1885,7 @@ function markActiveAnnouncement(html: string, nowMs: number, fromApp = false): s
   )
 }
 
-// Decision 224: the window opened from the Android app is marked once on its
+// Decision 223: the window opened from the Android app is marked once on its
 // root element for the browser program, and its own links that stay in the
 // window or open Live keep the marker. Share links never carry it. This runs
 // before the share metadata is added, so canonical and unfurl addresses stay clean.

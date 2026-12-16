@@ -6,7 +6,7 @@ import { windowPage } from '../src/window.ts'
 import { WINDOW_JS } from '../src/window-client.ts'
 import { windowSharePath, withWindowAppMarker } from '../src/window-sharing.ts'
 
-// Decision 224: the window opened from the Android app keeps from=app in its own
+// Decision 223: the window opened from the Android app keeps from=app in its own
 // address and in its links that stay in the window or open Live. Share links never carry it.
 
 function windowApp(): Hono {
@@ -70,7 +70,7 @@ test('the browser program reads the mark once and marks only its own address and
   assert.match(WINDOW_JS, /const path = windowLinkPath\(sharePath\)/u)
   assert.match(WINDOW_JS, /source\.href = windowLinkPath\('\/window\/note\/'/u)
   assert.match(WINDOW_JS, /nodes\.placeWatchLive\.href = windowLinkPath\('\/live\/\?place='/u)
-  // Share and copied links come from windowShareTargetPath alone.
+  // Share links and Share-button copies come from windowShareTargetPath alone.
   assert.match(WINDOW_JS, /return shareState \? windowShareTargetPath\(shareState\) : null/u)
   assert.doesNotMatch(WINDOW_JS, /windowLinkPath\(windowShareTargetPath/u)
 })

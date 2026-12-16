@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installClipboardRecorder } from './helpers/public-window-clipboard.ts'
 
-// Decision 224: the window opened from the Android app keeps from=app in its own
+// Decision 223: the window opened from the Android app keeps from=app in its own
 // address and in its links that stay in the window or open Live, through every
-// address write, reload, back and forward. Share links and copied links never carry it.
+// address write, reload, back and forward. Share links and the links the Share buttons copy never carry it.
 
 function address(page: Page): string {
   const url = new URL(page.url())
@@ -72,7 +72,15 @@ async function routeGazette(page: Page): Promise<void> {
 
 async function routeEmptyArchive(page: Page): Promise<void> {
   await page.route('**/api/search**', route => route.fulfill({
-    json: { results: [], has_more: false, next_before: null, total_items: 0, total_text_bytes: 0 },
+    json: {
+      results: [],
+      has_more: false,
+      next_before: null,
+      total_items: 0,
+      total_text_bytes: 0,
+      returned_items: 0,
+      totals_capped: false,
+    },
   }))
 }
 
@@ -102,6 +110,7 @@ test('the app window keeps from=app through tabs, filters, links, the Gazette, r
   await page.locator('#archive-query').fill('lantern')
   await page.locator('#archive-query').press('Enter')
   await expect.poll(() => address(page)).toBe('/window/archive?place=11&q=lantern&mode=words&type=all&from=app')
+  await expect(page.locator('#archive-results')).toContainText('No public notes or things matched this search.')
 
   await page.getByRole('tab', { name: 'Place', exact: true }).click()
   await expect.poll(() => address(page)).toBe('/window/place/11?from=app')

@@ -264,9 +264,9 @@ export const PART_01_PRELUDE = `(() => {
   const windowSharePath = ${WINDOW_SHARE_PATH_JS}
   const windowShareTargetPath = ${WINDOW_SHARE_TARGET_PATH_JS}
   const withWindowAppMarker = ${WITH_WINDOW_APP_MARKER_JS}
-  // Decision 224: the server marks the window opened from the Android app once,
+  // Decision 223: the server marks the window opened from the Android app once,
   // on the root element. Its own address and its links that stay in the window
-  // or open Live keep from=app; share and copied links never do.
+  // or open Live keep from=app; share links and Share-button copies never do.
   const WINDOW_FROM_APP = document.documentElement.dataset.fromApp === 'true'
   function windowLinkPath(path) {
     return WINDOW_FROM_APP ? withWindowAppMarker(path) : path
