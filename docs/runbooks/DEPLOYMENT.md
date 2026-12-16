@@ -1837,6 +1837,46 @@ Record it in `city-ops/fixes/<date>-wait-answers-migrate-record.md`. Merge only 
 record is written, never chained with the migration. Rollback is merging the previous
 application; never drop the columns.
 
+### Ad requests prerequisite
+
+Ad requests (decision 224) need `db/migrations/20261216_ad_requests.sql` before the change
+merges: the new code writes and reads `ad_requests`, `ad_versions`, `ad_invitations` and
+`ad_request_daily`, and the old code never names them. Run it after the wait answers
+migration on the same target, in release order. It only creates those four tables and
+their three indexes; no table references residents, and no existing table, function or
+row changes. It runs under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: none of the four tables exists.
+3. `npm run migrate:preview:ad-requests` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-ad-requests-<yyyymmdd>`:
+   `npm run migrate:production:ad-requests`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, and every count must be 0.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('ad_requests','ad_versions','ad_invitations','ad_request_daily')
+ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('ad_requests'::regclass,'ad_versions'::regclass,'ad_invitations'::regclass,'ad_request_daily'::regclass)
+ORDER BY 1,2;
+SELECT indexname FROM pg_indexes WHERE tablename LIKE 'ad\_%' ORDER BY 1;
+SELECT (SELECT count(*) FROM ad_requests) AS requests, (SELECT count(*) FROM ad_versions) AS versions,
+  (SELECT count(*) FROM ad_invitations) AS invitations, (SELECT count(*) FROM ad_request_daily) AS daily;
+```
+
+Record it in `city-ops/fixes/<date>-ad-requests-migrate-record.md`. Merge only after the
+record is written, never chained with the migration. Rollback is merging the previous
+application; never drop the tables while a request is kept, since the Privacy page
+promises their deletion times.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

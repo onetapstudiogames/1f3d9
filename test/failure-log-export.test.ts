@@ -600,3 +600,17 @@ test('failure export still fails at once on every failure that is not transient'
   }), /more than 50 failure rows share timestamp 90/u)
   assert.equal(sameStampCalls, 1, 'more than 50 rows on one timestamp is not retried')
 })
+
+test('failure rows never keep an ad invitation token, in the path or the referring page (decision 224)', () => {
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const safe = sanitizeFailureRow('1f3d9', {
+    requestId: 'request-1',
+    timestamp: 1_765_000_000_000,
+    requestMethod: 'GET',
+    requestPath: `/ads/invite/${token}?from=mail`,
+    statusCode: 404,
+    requestReferer: `https://1f3d9.com/ads/invite/${token}`,
+  })
+  assert.equal(safe.requestPath, '/ads/invite/[redacted invitation]')
+  assert.doesNotMatch(JSON.stringify(safe), new RegExp(token, 'u'))
+})

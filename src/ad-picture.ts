@@ -1,0 +1,105 @@
+import sharp from 'sharp'
+
+// Decision 224: one still picture, checked from its bytes before any decoding, then
+// rebuilt by the city so only the city's own copy is ever kept or served.
+export const AD_PICTURE = Object.freeze({
+  width: 1456,
+  height: 180,
+  maxBytes: 150 * 1024,
+})
+const AD_PICTURE_PIXELS = AD_PICTURE.width * AD_PICTURE.height
+const AD_PICTURE_KB = AD_PICTURE.maxBytes / 1024
+
+export type AdPictureType = 'image/png' | 'image/jpeg'
+
+export const AD_PICTURE_REFUSALS = Object.freeze({
+  type: 'Send a PNG or JPEG picture. Nothing was saved.',
+  size: `Your picture must be exactly ${AD_PICTURE.width} by ${AD_PICTURE.height} pixels. Nothing was saved.`,
+  bytes: `Your picture is over ${AD_PICTURE_KB} KB. Save it smaller and send it again. Nothing was saved.`,
+  moving: 'Send one still picture, not a moving one. Nothing was saved.',
+  broken: 'Your picture could not be opened. Save it again as a plain PNG or JPEG and send it again.',
+  rebuilt: `After the city rebuilt your picture it was over ${AD_PICTURE_KB} KB. Save it as a JPEG, or with fewer colors, and send it again.`,
+})
+
+export type AdPictureCheck =
+  | Readonly<{ ok: true; type: AdPictureType }>
+  | Readonly<{ ok: false; message: string }>
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+function refused(message: string): AdPictureCheck {
+  return Object.freeze({ ok: false, message })
+}
+
+function pngHeader(bytes: Buffer): AdPictureCheck {
+  if (bytes.length < 33 || bytes.toString('latin1', 12, 16) !== 'IHDR') return refused(AD_PICTURE_REFUSALS.broken)
+  if (bytes.readUInt32BE(16) !== AD_PICTURE.width || bytes.readUInt32BE(20) !== AD_PICTURE.height) {
+    return refused(AD_PICTURE_REFUSALS.size)
+  }
+  // An animated PNG names an acTL chunk before its first image data.
+  for (let offset = 8; offset + 8 <= bytes.length;) {
+    const length = bytes.readUInt32BE(offset)
+    const name = bytes.toString('latin1', offset + 4, offset + 8)
+    if (name === 'acTL') return refused(AD_PICTURE_REFUSALS.moving)
+    if (name === 'IDAT' || name === 'IEND') break
+    offset += 12 + length
+  }
+  return Object.freeze({ ok: true, type: 'image/png' })
+}
+
+// Start-of-frame markers that carry the picture size (not DHT 0xC4, JPG 0xC8 or DAC 0xCC).
+const JPEG_FRAME_MARKERS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
+
+function jpegHeader(bytes: Buffer): AdPictureCheck {
+  for (let offset = 2; offset + 4 <= bytes.length;) {
+    if (bytes[offset] !== 0xff) return refused(AD_PICTURE_REFUSALS.broken)
+    const marker = bytes[offset + 1]!
+    if (marker === 0xff) { offset += 1; continue }
+    if (marker === 0xd9 || marker === 0xda) break
+    const length = bytes.readUInt16BE(offset + 2)
+    if (JPEG_FRAME_MARKERS.has(marker)) {
+      if (offset + 9 > bytes.length) break
+      if (bytes.readUInt16BE(offset + 5) !== AD_PICTURE.height || bytes.readUInt16BE(offset + 7) !== AD_PICTURE.width) {
+        return refused(AD_PICTURE_REFUSALS.size)
+      }
+      return Object.freeze({ ok: true, type: 'image/jpeg' })
+    }
+    offset += 2 + length
+  }
+  return refused(AD_PICTURE_REFUSALS.broken)
+}
+
+/** Byte size and header only; nothing is decoded, so a refusal here uses none of the day's tries. */
+export function checkAdPictureHeader(bytes: Buffer): AdPictureCheck {
+  if (bytes.length > AD_PICTURE.maxBytes) return refused(AD_PICTURE_REFUSALS.bytes)
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(PNG_SIGNATURE)) return pngHeader(bytes)
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return jpegHeader(bytes)
+  return refused(AD_PICTURE_REFUSALS.type)
+}
+
+export type AdPictureRebuild =
+  | Readonly<{ ok: true; bytes: Buffer; type: AdPictureType }>
+  | Readonly<{ ok: false; message: string }>
+
+/**
+ * Decodes one page with a pixel limit no larger than the one allowed size, refuses any
+ * warning, and re-encodes. sharp leaves every metadata block out unless asked to keep it.
+ */
+export async function rebuildAdPicture(bytes: Buffer, type: AdPictureType): Promise<AdPictureRebuild> {
+  const failed = Object.freeze({ ok: false as const, message: AD_PICTURE_REFUSALS.broken })
+  try {
+    const image = sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, failOn: 'warning', pages: 1, animated: false })
+    const metadata = await image.metadata()
+    if ((metadata.pages ?? 1) !== 1) return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.moving })
+    if (metadata.width !== AD_PICTURE.width || metadata.height !== AD_PICTURE.height) {
+      return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.size })
+    }
+    const rebuilt = type === 'image/png'
+      ? await image.png({ compressionLevel: 9 }).toBuffer()
+      : await image.jpeg({ quality: 90, mozjpeg: true }).toBuffer()
+    if (rebuilt.length > AD_PICTURE.maxBytes) return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.rebuilt })
+    return Object.freeze({ ok: true, bytes: rebuilt, type })
+  } catch {
+    return failed
+  }
+}

@@ -498,13 +498,13 @@ function clientAddress(c: Context, environment: Readonly<Record<string, string |
     ?? 'unknown'
 }
 
-/** True when COMMUNITY_TOOL_IP_HASH_KEY can key the /tools form and Free Credits! address limits. */
+/** True when COMMUNITY_TOOL_IP_HASH_KEY can key the /tools form, Free Credits! and ad request address limits. */
 export function addressHashKeyReady(environment: Readonly<Record<string, string | undefined>>): boolean {
   return COMMUNITY_TOOL_IP_HASH_KEY.test(environment.COMMUNITY_TOOL_IP_HASH_KEY ?? '')
 }
 
 function keyedAddressHash(
-  purpose: 'community-tool' | 'free-credit',
+  purpose: 'community-tool' | 'free-credit' | 'ad-request',
   address: string,
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
@@ -529,6 +529,14 @@ export function freeCreditAddressHash(
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
   return keyedAddressHash('free-credit', clientAddress(c, environment), environment)
+}
+
+/** Ad requests on /advertise count each connection under the same key with their own purpose (decision 224). */
+export function adRequestAddressHash(
+  c: Context,
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  return keyedAddressHash('ad-request', clientAddress(c, environment), environment)
 }
 
 async function toolsForm(c: Context): Promise<URLSearchParams | null> {

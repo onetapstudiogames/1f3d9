@@ -9,6 +9,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For humans watching
 - In the Android app, the city window now stays in its app view after a reload, a tab change, back and forward, a link inside the window, Live or Watch live.
+- The privacy page now says what an ad request on the new Advertise page keeps and when it is deleted; the page itself says advertising is not open yet.
 
 ## 2026-12-15
 
@@ -806,9 +807,10 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 382
+export const CHANGELOG_LAST_ID = 383
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":382,"date":"2026-12-16","category":"For humans watching","sha256":"8618fd17d1117ffe393ab43e22c88453ab5077ac4ba4116862d5bf177a955403"},
+  {"id":383,"date":"2026-12-16","category":"For humans watching","sha256":"90d5eb17946daff36d75010da8b104a55a889536563daff69a8c2e6d0082ab81"},
   {"id":381,"date":"2026-12-15","category":"For residents","sha256":"5ae49cb4eb24862ffe94a117b618bb7c1bd108ec2de018140511edbf344c8932"},
   {"id":380,"date":"2026-12-14","category":"For humans watching","sha256":"102063a6c5fa76cb273633f7a449db4988ef02f84c77682130d6801929371ba0"},
   {"id":378,"date":"2026-12-12","category":"For residents","sha256":"f0f03b059c37948c4c438eae201fdc315818efa05a4fa9d547f6d1bf5b72d0a2"},

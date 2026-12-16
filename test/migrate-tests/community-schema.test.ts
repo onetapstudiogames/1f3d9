@@ -222,6 +222,46 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the ad requests migration only creates four private tables and their indexes (decision 224)', () => {
+    const file = 'db/migrations/20261216_ad_requests.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-ad-requests-20261216',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'ad-requests'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n/u)
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    assert.doesNotMatch(ddl, /\bDROP\b|ALTER TABLE|\bUPDATE \w+ SET|DELETE FROM|INSERT INTO|REFERENCES residents|\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    assert.match(ddl, /used BETWEEN 1 AND 3/u)
+    assert.match(ddl, /octet_length\(picture\) BETWEEN 1 AND 153600/u)
+    assert.match(ddl, /token_hash TEXT NOT NULL UNIQUE/u)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const statements = splitSqlStatements(ddl)
+    for (const table of ['ad_request_daily', 'ad_requests', 'ad_versions', 'ad_invitations']) {
+      const migrated = statements.find(statement => statement.includes(`CREATE TABLE IF NOT EXISTS ${table} (`))
+      assert.ok(migrated, table)
+      assert.equal(withoutComments(schemaStatement(table)), withoutComments(migrated))
+    }
+    const schemaText = readFileSync(new URL('../../db/schema.sql', import.meta.url), 'utf8')
+    for (const index of ['ad_requests_status_idx', 'ad_versions_status_idx', 'ad_invitations_deadline_idx']) {
+      const migrated = statements.find(statement => statement.includes(`CREATE INDEX IF NOT EXISTS ${index} `))
+      assert.ok(migrated && schemaText.includes(withoutComments(migrated)), index)
+    }
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:ad-requests`] ?? '',
+        new RegExp(`--target ${target} --migration ad-requests$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

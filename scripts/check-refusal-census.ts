@@ -59,6 +59,9 @@ const NON_BOUNDARY_MODULES = new Set([
   'credit-gift-redirect.ts',
 ])
 const INTERNAL_ERROR_MESSAGE_ADAPTERS = new Set([
+  // Decision 224: invariant and storage throws in the ad request store.
+  'src/ad-requests.ts:Error',
+  'src/ad-requests.ts:TypeError',
   'src/city-credit-purchase.ts:Error',
   'src/city-credit-purchase.ts:TypeError',
   'src/city-credit-recovery.ts:TypeError',

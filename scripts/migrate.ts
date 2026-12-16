@@ -117,6 +117,7 @@ type RemoteMigration =
   | 'invitation-cards'
   | 'talk-availability'
   | 'wait-answers'
+  | 'ad-requests'
 
 export type MigrationFile =
   | 'db/schema.sql'
@@ -162,6 +163,7 @@ export type MigrationFile =
   | 'db/migrations/20261209_invitation_cards.sql'
   | 'db/migrations/20261210_talk_availability.sql'
   | 'db/migrations/20261211_wait_answers.sql'
+  | 'db/migrations/20261216_ad_requests.sql'
   | 'db/migrations/20260816_payment_attempts.sql'
   | 'db/migrations/20260816_payment_response_replay.sql'
   | 'db/migrations/20260817_payment_response_body_replay.sql'
@@ -368,6 +370,7 @@ const REMOTE_MIGRATIONS: Readonly<Record<RemoteMigration, MigrationFile>> = {
   'invitation-cards': 'db/migrations/20261209_invitation_cards.sql',
   'talk-availability': 'db/migrations/20261210_talk_availability.sql',
   'wait-answers': 'db/migrations/20261211_wait_answers.sql',
+  'ad-requests': 'db/migrations/20261216_ad_requests.sql',
 }
 const EVENTS_PRESENCE_INDEX_MIGRATION_FILE: MigrationFile =
   'db/migrations/20260821_events_presence_index.sql'

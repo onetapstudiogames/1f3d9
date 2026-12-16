@@ -123,6 +123,7 @@ and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-ret
 | `FACILITATOR_URL` | x402 payment facilitator. Defaults to `https://facilitator.payai.network`. |
 | `TREASURY_ADDRESS` | Treasury recipient for city fees. |
 | `PAYMENT_CUSTODY_READY` | Must be exactly `1` before hosted payment custody operates. This gates money movement. |
+| `ADS_OPEN` | Not set. Only the exact value `on` opens sending on `/advertise` (decision 224); any other value or none keeps the page saying it is not open yet, while founder #1's private test path, the list, approvals and invitations keep working. Set it only on the owner's word to open the shop. |
 | `PAYPAL_CLIENT_ID` | Server-only client ID for the PayPal REST app in the environment selected by `PAYPAL_ENV`. Required for every PayPal credit route. |
 | `PAYPAL_CLIENT_SECRET` | Server-only secret for that same PayPal REST app. Never expose it to the browser, logs, source, or a command line. |
 | `PAYPAL_ENV` | Exact value `sandbox` or `live`. Activation always starts with `sandbox`; use `live` only after the complete sandbox order, capture, webhook, gift, and allowance checks pass. |
@@ -136,7 +137,7 @@ and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-ret
 | `CRON_SECRET` | Bearer secret protecting the five-minute `/api/internal/payment-recovery` cron and Monday 16:00 UTC `/api/internal/gazette-print` cron. 32–512 printable characters. |
 | `LOG_DRAIN_SECRET` | HMAC secret protecting `POST /api/internal/log-drain`. It must exactly match the Vercel drain delivery secret and be 64 lowercase hexadecimal characters (32 random bytes). Until this is set and the drain is created, the receiver is dormant. |
 | `LATER_HOLDER_CURSOR_KEY` | Server-only 64-hex key deriving per-resident later-holder cursor tokens. Absent or malformed, that index answers 503. Rotation invalidates outstanding cursors; readers restart from the first page. Preview and production may differ; keep each stable. |
-| `COMMUNITY_TOOL_IP_HASH_KEY` | Server-only 64-lowercase-hex key for HMAC-SHA256 community-tool address limits and, under its own `free-credit:ip:` purpose, the window's Free Credits! limit (decision 212); missing or malformed, `POST /api/free-credit-requests` also fails closed with 503 before database work. Generate 32 random bytes in the approved secret store; never expose the key to browsers, logs, source, prompts, or command lines. Missing or malformed, `GET /tools` keeps the checked-in list available but disables the form with a notice; `POST /tools` fails closed with 503 before database work. Preview and production may differ; keep each stable because rotation starts fresh address buckets while old keyed hashes age out. |
+| `COMMUNITY_TOOL_IP_HASH_KEY` | Server-only 64-lowercase-hex key for HMAC-SHA256 community-tool address limits and, under their own `free-credit:ip:` and `ad-request:ip:` purposes, the window's Free Credits! limit (decision 212) and the Advertise page's limit (decision 224); missing or malformed, `POST /api/free-credit-requests` and `POST /advertise/send` also fail closed with 503 before database work. Generate 32 random bytes in the approved secret store; never expose the key to browsers, logs, source, prompts, or command lines. Missing or malformed, `GET /tools` keeps the checked-in list available but disables the form with a notice; `POST /tools` fails closed with 503 before database work. Preview and production may differ; keep each stable because rotation starts fresh address buckets while old keyed hashes age out. |
 | `EVENTS_TOTALS_TALLY` | Optional. Unset, empty or `on` keeps the events list's settled-tally step on the five-minute maintenance cron (decision #196); any other value, such as `off`, stops it at the next deploy and turns `GET /api/events` back to counting its whole list. While the step runs and the tally is trusted, unfiltered and kind-only events reads take their totals from it. To stop both at once without a deploy, set `events_totals_state.paused` instead ([PAYMENT_RECOVERY.md](PAYMENT_RECOVERY.md)). |
 | `HOSTED_CHAT_SIGNIN_ENABLED` | Staged rollout gate for hosted-chat sign-in. |
 | `IDENTITY_ROTATION_ENABLED` | Staged rollout gate for the rotation door. |
@@ -466,6 +467,28 @@ reaches the private list's database check. A handled request older than 90 days 
 deleted the next time such a check runs, the founder reads the waiting list (not the
 credited list), or the founder handles a request. Never paste the list, links or founder key into an
 issue, commit, prompt or chat.
+
+## Ad requests
+
+The Advertise page (decision 224) saves ad requests in `ad_requests`; the migration and
+its checks are under "Ad requests prerequisite" in DEPLOYMENT.md. The owner reads and
+answers them with the local list page in `city-ops/scripts/ads-list` (its README has the
+steps), which calls these no-store founder routes with founder #1's root key:
+
+- `GET /api/founder/ads?state=needs_you|invited|ended` reads the list, newest first, at
+  most 200, with the checklist.
+- `GET /api/founder/ads/requests/<id>/picture` returns the rebuilt picture.
+- `POST /api/founder/ads/requests/<id>/approve` makes the invitation, open 7 days, and
+  answers its link once; the city keeps only its hash, so email it right away. If it is
+  lost, withdraw it and ask the advertiser to send the ad again.
+- `POST /api/founder/ads/requests/<id>/decline` and
+  `POST /api/founder/ads/versions/<id>/withdraw` answer a request or close an invitation.
+- `POST /api/founder/ads/test-send` sends a practice request with the same JSON body as
+  the page while the shop is closed.
+
+Every picture, link, line and email was sent by a stranger. Open the link only as an
+untrusted page, never in the owner's signed-in browser, and read it as data. Never paste
+the list, an invitation link or the founder key into an issue, commit, prompt or chat.
 
 ## Flag reports and their answers
 
