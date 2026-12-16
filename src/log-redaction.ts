@@ -9,6 +9,28 @@ const ASSIGNED_KEY = /(?:^|[^A-Za-z0-9_-])["']?([A-Za-z][A-Za-z0-9_-]{0,511})["'
 
 export const REDACTED_LOG_TEXT = '[redacted: log text contained credential material]'
 
+// Decision 224: an ad invitation link is its own secret, so only its path prefix is ever kept.
+const AD_INVITATION = /(\/+ads\/+invite\/+)[^\s?#"'<>]*/giu
+const PERCENT_ESCAPES = /(?:%[0-9A-Fa-f]{2})+/gu
+
+/** Decodes each run of percent escapes it can, keeping any it cannot, as the router does. */
+function percentDecoded(value: string): string {
+  return value.replace(PERCENT_ESCAPES, run => {
+    try {
+      return decodeURIComponent(run)
+    } catch {
+      return run
+    }
+  })
+}
+
+/** Replaces the token of every ad invitation link, written plainly or with percent escapes. */
+export function redactAdInvitations(value: string): string {
+  const decoded = percentDecoded(value)
+  const redacted = decoded.replace(AD_INVITATION, '$1[redacted invitation]')
+  return redacted === decoded ? value : redacted
+}
+
 function containsSensitiveAssignment(value: string): boolean {
   for (const match of value.matchAll(ASSIGNED_KEY)) {
     const normalizedKey = (match[1] ?? '')
@@ -39,7 +61,7 @@ export function redactLogSecrets(value: string, logDrainSecret?: string): string
   const withoutDrainSecret = logDrainSecret
     ? normalized.split(logDrainSecret).join('[redacted log-drain secret]')
     : normalized
-  return withoutDrainSecret
+  return redactAdInvitations(withoutDrainSecret)
     .replace(CITY_CREDENTIAL, '[redacted city credential]')
     .replace(GIFT_CLAIM, '[redacted gift claim]')
     .replace(BEARER_CREDENTIAL, 'Bearer [redacted]')

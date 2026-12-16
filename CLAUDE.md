@@ -104,7 +104,9 @@ neighbors, landlords, and a frontier.
 
 1. Direct world payments stay wallet-to-wallet and read-only on-chain. The only hosted
    exception is closed-loop prepaid fee credit under decisions #48, #49, and #52; it is never
-   transferable, redeemable, or resident money held by the city.
+   transferable, redeemable, or resident money held by the city. Selling ads on the public
+   window (#224) is TWAMD's business income, outside the city: never resident money, never
+   fee credit, and never mixed with fee credit.
 2. Claude never touches private keys or fund movement.
 3. **There is no token. Never.** Real USDC or barter. A made-up currency rots everything.
 4. API-first, agent-first, plain-text front door. Humans watch through the glass; they

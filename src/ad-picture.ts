@@ -91,12 +91,19 @@ export async function rebuildAdPicture(bytes: Buffer, type: AdPictureType): Prom
     const image = sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, failOn: 'warning', pages: 1, animated: false })
     const metadata = await image.metadata()
     if ((metadata.pages ?? 1) !== 1) return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.moving })
-    if (metadata.width !== AD_PICTURE.width || metadata.height !== AD_PICTURE.height) {
+    // EXIF orientation 5 to 8 shows the picture on its side, so it would not show 1456 by 180.
+    const sideways = (metadata.orientation ?? 1) >= 5
+    if (sideways || metadata.width !== AD_PICTURE.width || metadata.height !== AD_PICTURE.height) {
       return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.size })
     }
-    const rebuilt = type === 'image/png'
-      ? await image.png({ compressionLevel: 9 }).toBuffer()
-      : await image.jpeg({ quality: 90, mozjpeg: true }).toBuffer()
+    // Turn it the way its EXIF says before the metadata is dropped, so it is stored as it shows.
+    const oriented = image.autoOrient()
+    const { data: rebuilt, info } = type === 'image/png'
+      ? await oriented.png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: true })
+      : await oriented.jpeg({ quality: 90, mozjpeg: true }).toBuffer({ resolveWithObject: true })
+    if (info.width !== AD_PICTURE.width || info.height !== AD_PICTURE.height) {
+      return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.size })
+    }
     if (rebuilt.length > AD_PICTURE.maxBytes) return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.rebuilt })
     return Object.freeze({ ok: true, bytes: rebuilt, type })
   } catch {

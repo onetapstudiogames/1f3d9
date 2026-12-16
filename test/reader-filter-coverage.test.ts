@@ -146,6 +146,13 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "src/index.ts '/api/founder/free-credit-requests'": PRIVATE,
   "src/index.ts '/api/founder/free-credit-requests/credited'": PRIVATE,
   "src/index.ts '/api/founder/flags'": PRIVATE,
+  // Decision 224: the Advertise and invitation pages and the founder ad list carry no resident content.
+  'src/ad-routes.ts ADVERTISE_PATH': 'an advertiser page outside the city, with no resident content',
+  "src/ad-routes.ts '/advertise.css'": 'an advertiser page asset, with no resident content',
+  "src/ad-routes.ts '/advertise.js'": 'an advertiser page asset, with no resident content',
+  'src/ad-routes.ts `${AD_INVITE_PATH_PREFIX}:token`': 'an advertiser invitation outside the city, with no resident content',
+  "src/ad-routes.ts '/api/founder/ads'": PRIVATE,
+  "src/ad-routes.ts '/api/founder/ads/requests/:id/picture'": PRIVATE,
   "src/index.ts '/mcp'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts '/mcp/connect'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts APP_DOOR_PATH": 'door discovery; every tool forwards to the shaped routes',

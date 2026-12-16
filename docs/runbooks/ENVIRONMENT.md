@@ -475,8 +475,9 @@ its checks are under "Ad requests prerequisite" in DEPLOYMENT.md. The owner read
 answers them with the local list page in `city-ops/scripts/ads-list` (its README has the
 steps), which calls these no-store founder routes with founder #1's root key:
 
-- `GET /api/founder/ads?state=needs_you|invited|ended` reads the list, newest first, at
-  most 200, with the checklist.
+- `GET /api/founder/ads?state=needs_you|waiting|invited|showing|ended` reads the list,
+  newest first, at most 200, with the checklist. Waiting (for payment) and Showing stay
+  empty until paying and showing arrive.
 - `GET /api/founder/ads/requests/<id>/picture` returns the rebuilt picture.
 - `POST /api/founder/ads/requests/<id>/approve` makes the invitation, open 7 days, and
   answers its link once; the city keeps only its hash, so email it right away. If it is

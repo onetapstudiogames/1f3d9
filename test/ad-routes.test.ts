@@ -88,7 +88,7 @@ test('a send from the Advertise page is rebuilt and saved; nothing about the sen
   const response = await send(app, sent)
   assert.equal(response.status, 201)
   assert.deepEqual(await response.json(), { saved: true, request_id: 7 })
-  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'ads:waiting', 'ads:save'])
+  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'])
   assert.equal(saved.length, 1)
   assert.equal(saved[0]!.sentBy, 'public')
   assert.notEqual(saved[0]!.picture, sent.picture, 'only the rebuilt copy is saved')
@@ -117,9 +117,14 @@ test('a mistake found before decoding uses none of the day\'s tries', async () =
     [{ spot: 'sidebar' }, AD_REQUEST_REFUSALS.spot],
     [{ link: 'http://bramblecrumb.example/order' }, AD_REQUEST_REFUSALS.link],
     [{ link: 'https://bit.ly/abc' }, AD_REQUEST_REFUSALS.linkShortener],
+    [{ link: 'https://bit.ly./abc' }, AD_REQUEST_REFUSALS.linkShortener],
+    [{ link: 'https://WWW.TinyURL.com../abc' }, AD_REQUEST_REFUSALS.linkShortener],
     [{ link: 'https://127.0.0.1/order' }, AD_REQUEST_REFUSALS.linkHost],
     [{ line: '' }, AD_REQUEST_REFUSALS.line],
     [{ email: 'not an email' }, AD_REQUEST_REFUSALS.email],
+    [{ email: 'hello\u0000@bramblecrumb.example' }, AD_REQUEST_REFUSALS.email],
+    [{ email: 'hello@bramblecrumb.example\u007F' }, AD_REQUEST_REFUSALS.email],
+    [{ email: 'hel\u0085lo@bramblecrumb.example' }, AD_REQUEST_REFUSALS.email],
     [{ picture: Buffer.from('GIF89a').toString('base64') }, 'Send a PNG or JPEG picture. Nothing was saved.'],
   ]
   for (const [override, message] of cases) {
@@ -166,6 +171,13 @@ test('with the shop closed the page says not open yet and only the founder test 
   const testSend = await send(app, await body(), { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send')
   assert.equal(testSend.status, 201)
   assert.equal(saved[0]?.sentBy, 'test')
+})
+
+test('the founder test send deletes what has run out, and uses no address try', async () => {
+  const { app, calls } = harness({ open: false })
+  const testSend = await send(app, await body(), { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send')
+  assert.equal(testSend.status, 201)
+  assert.deepEqual(calls, ['other', 'ads:sweep', 'ads:waiting', 'ads:save'])
 })
 
 test('the open Advertise page holds the exact rules in its fold and a strict page policy', async () => {
@@ -240,6 +252,12 @@ test('every founder ad route refuses a missing key and any resident but founder 
   const answer = await list.json()
   assert.equal(answer.state, 'invited')
   assert.ok(Array.isArray(answer.checklist) && answer.checklist.length === 4)
-  const wrongState = await app.request('/api/founder/ads?state=showing', { headers: { authorization: 'Bearer founder-key' } })
+  for (const state of ['needs_you', 'waiting', 'invited', 'showing', 'ended']) {
+    const read = await app.request(`/api/founder/ads?state=${state}`, { headers: { authorization: 'Bearer founder-key' } })
+    assert.equal(read.status, 200, state)
+    assert.deepEqual((await read.json()).ads, [], state)
+  }
+  const wrongState = await app.request('/api/founder/ads?state=paid', { headers: { authorization: 'Bearer founder-key' } })
   assert.equal(wrongState.status, 400)
+  assert.match((await wrongState.json()).error, /needs_you, waiting, invited, showing, ended/u)
 })

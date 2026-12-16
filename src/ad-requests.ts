@@ -96,7 +96,8 @@ function adLink(raw: string): Readonly<{ ok: true; href: string }> | Readonly<{ 
   if (parsed.protocol !== 'https:' || !parsed.hostname) return refused(AD_REQUEST_REFUSALS.link)
   if (parsed.username || parsed.password) return refused(AD_REQUEST_REFUSALS.linkLogin)
   if (hostnameProblem(parsed.hostname) !== null) return refused(AD_REQUEST_REFUSALS.linkHost)
-  if (SHORTENER_HOSTS.has(parsed.hostname.toLowerCase().replace(/^www\./u, ''))) {
+  // A trailing dot names the same host (bit.ly. is bit.ly), so it is dropped before the lookup.
+  if (SHORTENER_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.+$/u, '').replace(/^www\./u, ''))) {
     return refused(AD_REQUEST_REFUSALS.linkShortener)
   }
   if (parsed.href.length > AD_REQUEST_LIMITS.linkCharacters) return refused(AD_REQUEST_REFUSALS.linkLong)
@@ -130,7 +131,10 @@ export function parseAdRequest(body: unknown): AdRequestParse {
     return refusal(AD_REQUEST_REFUSALS.line)
   }
   const email = (input.email as string).trim()
-  if (email.length > AD_REQUEST_LIMITS.emailCharacters || !EMAIL.test(email)) return refusal(AD_REQUEST_REFUSALS.email)
+  // Control characters are refused here, before a try is used; the database would refuse some later.
+  if (email.length > AD_REQUEST_LIMITS.emailCharacters || CONTROL.test(email) || !EMAIL.test(email)) {
+    return refusal(AD_REQUEST_REFUSALS.email)
+  }
   return Object.freeze({ ok: true, value: Object.freeze({
     spot: spot as AdSpot, picture, pictureType: header.type, link: link.href, line, email,
   }) })
@@ -203,7 +207,10 @@ export async function admitAdRequest(query: AdQuery, addressHash: string): Promi
 
 export type AdSaveResult = Readonly<{ outcome: 'saved'; requestId: number }> | Readonly<{ outcome: 'full' }>
 
-/** Saves the rebuilt request while fewer than 50 wait; one send at a time holds the count. */
+/**
+ * Saves the rebuilt request while fewer than 50 wait; one send at a time holds the count.
+ * Every send, the founder test path included, first deletes what has run out (decision 224).
+ */
 export async function saveAdRequest(
   transaction: AdTransaction,
   request: AdRequestDraft,
@@ -211,6 +218,7 @@ export async function saveAdRequest(
 ): Promise<AdSaveResult> {
   return transaction(async query => {
     await query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [WAITING_LOCK])
+    await sweep(query)
     const waiting = await query(`/* ads:waiting */ SELECT count(*)::integer AS count FROM ad_requests WHERE ${WAITING_WHERE}`, [])
     if (Number(waiting[0]?.count) >= AD_REQUESTS_WAITING_MAX) return Object.freeze({ outcome: 'full' as const })
     const rows = await query(`
@@ -225,8 +233,10 @@ export async function saveAdRequest(
   })
 }
 
-export type AdListState = 'needs_you' | 'invited' | 'ended'
-export const AD_LIST_STATES: readonly AdListState[] = Object.freeze(['needs_you', 'invited', 'ended'])
+// The five states of the owner's list. Nothing can wait for payment or show until paying
+// and showing arrive in later pull requests, so waiting and showing read empty for now.
+export type AdListState = 'needs_you' | 'waiting' | 'invited' | 'showing' | 'ended'
+export const AD_LIST_STATES: readonly AdListState[] = Object.freeze(['needs_you', 'waiting', 'invited', 'showing', 'ended'])
 
 export type ListedAd = Readonly<{
   request_id: number
@@ -306,7 +316,9 @@ const LIST_SQL = `
 
 const STATE_FILTER: Readonly<Record<AdListState, string>> = Object.freeze({
   needs_you: `state = 'waiting for your answer'`,
+  waiting: 'FALSE',
   invited: `state = 'invited'`,
+  showing: 'FALSE',
   ended: `state IN ('closed unanswered', 'declined', 'withdrawn', 'invitation ran out')`,
 })
 

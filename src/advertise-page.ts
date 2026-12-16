@@ -170,31 +170,50 @@ export const ADVERTISE_JS = `(() => {
   const error = $('send-error'), status = $('send-status'), send = $('send'), file = $('pic'), preview = $('preview')
   const say = message => { error.textContent = message; error.hidden = !message }
   const MAX = ${AD_PICTURE.maxBytes}, WIDTH = ${AD_PICTURE.width}, HEIGHT = ${AD_PICTURE.height}
-  let picture = null
+  // Each choice gets a number; a read that finishes after a newer choice is ignored,
+  // and Send waits until the current picture is read.
+  let picture = null, choice = 0, loading = false, sending = false, shown = null
+  const update = () => { send.disabled = loading || sending }
   file.addEventListener('change', () => {
+    const mine = ++choice
     picture = null; say(''); preview.hidden = true
+    if (shown) { URL.revokeObjectURL(shown); shown = null }
+    loading = false; update()
     const chosen = file.files && file.files[0]
     if (!chosen) return
     if (chosen.type !== 'image/png' && chosen.type !== 'image/jpeg') return say('Choose a PNG or JPEG picture.')
     if (chosen.size > MAX) return say(${JSON.stringify(`Your picture is over ${KB} KB. Save it smaller and choose it again.`)})
-    const url = URL.createObjectURL(chosen)
+    loading = true; update()
+    const done = message => {
+      if (mine !== choice) return
+      loading = false; update()
+      if (message) { preview.hidden = true; say(message) }
+    }
+    shown = URL.createObjectURL(chosen)
+    preview.onerror = () => done('Your picture could not be opened. Choose a PNG or JPEG picture.')
     preview.onload = () => {
+      if (mine !== choice) return
       if (preview.naturalWidth !== WIDTH || preview.naturalHeight !== HEIGHT) {
-        preview.hidden = true
-        return say(${JSON.stringify(`Your picture must be exactly ${AD_PICTURE.width} by ${AD_PICTURE.height} pixels.`)})
+        return done(${JSON.stringify(`Your picture must be exactly ${AD_PICTURE.width} by ${AD_PICTURE.height} pixels.`)})
       }
       const reader = new FileReader()
-      reader.onload = () => { picture = String(reader.result).split(',')[1] || null }
+      reader.onload = () => {
+        if (mine !== choice) return
+        picture = String(reader.result).split(',')[1] || null
+        done(picture ? '' : 'Choose your picture again.')
+      }
+      reader.onerror = () => done('Choose your picture again.')
       reader.readAsDataURL(chosen)
     }
-    preview.src = url
+    preview.src = shown
     preview.hidden = false
   })
   send.addEventListener('click', async () => {
     say('')
     const spot = document.querySelector('input[name="spot"]:checked')
+    if (loading) return say('Your picture is still loading. Try again in a moment.')
     if (!picture) return say('Choose your picture first.')
-    send.disabled = true
+    sending = true; update()
     status.textContent = 'Sending...'
     try {
       const response = await fetch(${JSON.stringify(ADVERTISE_SEND_PATH)}, {
@@ -212,7 +231,7 @@ export const ADVERTISE_JS = `(() => {
       status.textContent = ''
       say(${JSON.stringify(AD_REQUEST_REFUSALS.unconfirmed)})
     } finally {
-      send.disabled = false
+      sending = false; update()
     }
   })
 })()

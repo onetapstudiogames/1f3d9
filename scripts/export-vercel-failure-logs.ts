@@ -89,8 +89,8 @@ function requestPath(value: unknown): string | null {
   const pathOnly = value.split(/[?#]/u, 1)[0] ?? ''
   let decodedPath = pathOnly
   try { decodedPath = decodeURIComponent(pathOnly) } catch { /* Keep malformed URL escapes as written. */ }
-  // An ad invitation link is its own secret (decision 224), so only its path prefix is kept.
-  return boundedText(decodedPath.replace(/(\/+ads\/+invite\/+).*$/iu, '$1[redacted invitation]'))
+  // boundedText's redactLogSecrets keeps only an ad invitation link's path prefix (decision 224).
+  return boundedText(decodedPath)
 }
 
 function finiteInteger(value: unknown): number | null {

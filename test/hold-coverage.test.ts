@@ -93,6 +93,11 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/founder/free-credit-requests/:id/handle' src/index.ts": 'founder only',
   'POST FREE_CREDIT_REQUEST_PATH src/free-credit-request-route.ts': 'a human request to the founder, not a resident write (decision 212)',
   "POST '/api/founder/flags/:id/handle' src/index.ts": 'founder only',
+  'POST ADVERTISE_SEND_PATH src/ad-routes.ts': 'an advertiser\'s request to the owner, outside the city, not a resident write (decision 224)',
+  "POST '/api/founder/ads/requests/:id/approve' src/ad-routes.ts": 'founder only',
+  "POST '/api/founder/ads/requests/:id/decline' src/ad-routes.ts": 'founder only',
+  "POST '/api/founder/ads/versions/:id/withdraw' src/ad-routes.ts": 'founder only',
+  "POST '/api/founder/ads/test-send' src/ad-routes.ts": 'founder only; an ad request outside the city',
   "POST '/api/founder/labels/end' src/index.ts": 'founder only',
   "POST '/api/flag' src/index.ts": 'flags always work',
   "POST '/api/moderation' src/index.ts": 'founder only; this is where a hold is set',
@@ -149,8 +154,8 @@ test('every write route checks the hold or is always allowed with a reason', () 
   // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model;
   // #212 adds the Free Credits! request and its founder handle route; #216 adds sending a card
   // and the one registration that accepts, declines or closes one; #217 adds marking yourself
-  // available to talk.
-  assert.equal(routes.length, 92, 'the city has 92 write route registrations; a new one needs a list entry')
+  // available to talk. #224 adds sending an ad request and four founder ad list routes.
+  assert.equal(routes.length, 97, 'the city has 97 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

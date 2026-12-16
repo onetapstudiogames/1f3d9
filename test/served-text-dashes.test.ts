@@ -47,6 +47,8 @@ export const PEOPLE_PAGE_FILES: Readonly<Record<string, string>> = {
   'src/community-tools-page.ts': 'the community tools page',
   'src/community-tools.ts': 'the community tool cards on the tools page and the window',
   'src/app-pages.ts': 'the pages the Android app opens',
+  'src/advertise-page.ts': 'the Advertise and ad invitation pages and their script',
+  'src/ad-routes.ts': 'the Advertise page answers and the not-in-the-app line',
   'src/changelog-source.ts': 'the changelog page (/changelog) shows this text',
   'src/chatgpt-steps.ts': 'ChatGPT steps shown on the window and the setup page',
   'src/move-in-copy.ts': 'move-in links and prompt shown on the window',

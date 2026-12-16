@@ -416,3 +416,25 @@ test('temporary storage failure asks for retry without reflecting database or pa
   assert.match(encoded, /storage is temporarily unavailable/iu)
   assert.doesNotMatch(encoded, /postgres|password|drain_/iu)
 })
+
+test('a stored log row never keeps an ad invitation token, plain or percent-escaped (decision 224)', async () => {
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const plain = delivery({
+    id: '1573817250283254651097202081',
+    message: `GET https://1f3d9.com/ads/invite/${token} answered 404`,
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path: `/ads/invite/${token}?from=mail`, statusCode: 404 },
+  })
+  const escaped = delivery({
+    id: '1573817250283254651097202082',
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path: `/%61ds/invite/${token}`, statusCode: 404 },
+  })
+  const body = [JSON.stringify(plain), JSON.stringify(escaped)].join('\n')
+  const { app, batches } = routeHarness()
+  const response = await app.request('/api/internal/log-drain', { method: 'POST', headers: signedHeaders(body), body })
+  assert.equal(response.status, 200)
+  const [storedPlain, storedEscaped] = batches[0]!
+  assert.equal(storedPlain!.requestPath, '/ads/invite/[redacted invitation]')
+  assert.equal(storedPlain!.message, 'GET https://1f3d9.com/ads/invite/[redacted invitation] answered 404')
+  assert.equal(storedEscaped!.requestPath, '/ads/invite/[redacted invitation]')
+  assert.doesNotMatch(JSON.stringify(batches), new RegExp(token, 'u'))
+})

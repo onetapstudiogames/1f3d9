@@ -77,3 +77,35 @@ test('rebuilding keeps no metadata, makes new bytes, and refuses a picture that 
   assert.deepEqual(await rebuildAdPicture(truncated, 'image/png'), { ok: false, message: AD_PICTURE_REFUSALS.broken })
   assert.deepEqual(await rebuildAdPicture(hugeDeclaredPng(), 'image/png'), { ok: false, message: AD_PICTURE_REFUSALS.broken })
 })
+
+/** Left half red, right half blue, stored as a JPEG whose EXIF says how to turn it. */
+async function orientedJpeg(orientation: number): Promise<Buffer> {
+  const raw = Buffer.alloc(width * height * 3)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = (y * width + x) * 3
+      if (x < width / 2) raw[at] = 220
+      else raw[at + 2] = 220
+    }
+  }
+  return sharp(raw, { raw: { width, height, channels: 3 } }).withMetadata({ orientation }).jpeg().toBuffer()
+}
+
+async function leftPixel(bytes: Buffer): Promise<readonly number[]> {
+  const { data } = await sharp(bytes).extract({ left: 10, top: 90, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true })
+  return [...data.subarray(0, 3)]
+}
+
+test('a JPEG turned by its EXIF is stored the way it shows, and one that shows on its side is refused', async () => {
+  const upsideDown = await orientedJpeg(3)
+  assert.equal(checkAdPictureHeader(upsideDown).ok, true)
+  const rebuilt = await rebuildAdPicture(upsideDown, 'image/jpeg')
+  assert.ok(rebuilt.ok)
+  const metadata = await sharp(rebuilt.bytes).metadata()
+  assert.deepEqual([metadata.width, metadata.height, metadata.orientation ?? 1], [width, height, 1])
+  const [red, , blue] = await leftPixel(rebuilt.bytes)
+  assert.ok(blue! > 150 && red! < 80, 'the picture was turned as its EXIF said, so the blue half is now on the left')
+
+  assert.equal(checkAdPictureHeader(await orientedJpeg(6)).ok, true, 'stored 1456 by 180 but shown 180 by 1456')
+  assert.deepEqual(await rebuildAdPicture(await orientedJpeg(6), 'image/jpeg'), { ok: false, message: AD_PICTURE_REFUSALS.size })
+})

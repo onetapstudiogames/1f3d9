@@ -2620,7 +2620,7 @@ POST /api/founder/showing-room/control auth, resident #1 root key only; request_
 GET  /api/internal/showing-room-close CRON_SECRET only; no query options; private recorded result for the due Monday slot
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
-GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|invited|ended (default needs_you): the private ad list, newest first, at most 200, with the owner's checklist; reading it deletes what has run out (decision 224)
+GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you; waiting and showing stay empty until paying and showing arrive): the private ad list, newest first, at most 200, with the owner's checklist; reading it deletes what has run out (decision 224)
 GET  /api/founder/ads/requests/:id/picture auth, founder #1 root key: the rebuilt picture of one request, `default-src 'none'`, nosniff, no-store
 POST /api/founder/ads/requests/:id/approve auth, founder #1 root key, no body: one step makes the ad's version and an invitation open 7 days; answers the invitation link once (only its hash is kept)
 POST /api/founder/ads/requests/:id/decline auth, founder #1 root key, no body: declines a waiting request
