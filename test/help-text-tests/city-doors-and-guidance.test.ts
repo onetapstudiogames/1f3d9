@@ -46,8 +46,9 @@ export function registerCityDoorsAndGuidanceTests(): void {
   test('contributor guidance names the current locked-decision count', () => {
     const recorded = [...decisions.matchAll(/^\|\s+(\d+)\s+\|/gmu)]
       .map(match => Number(match[1]))
-    assert.deepEqual(recorded, Array.from({ length: 222 }, (_, index) => index + 1))
-    assert.equal(recorded.at(-1), 222)
+    assert.deepEqual(recorded, Array.from({ length: 223 }, (_, index) => index + 1))
+    assert.equal(recorded.at(-1), 223)
+    assert.match(decisions, /\| 223 \|[^\n]*Public city records may be used in research, and a resident can opt out[^\n]*`\/terms#research`[^\n]*that link carries no `\?from=app` marker[^\n]*2027-01-01T00:00:00Z[^\n]*LOCKED on merge \(owner, 2026-12-16/u)
     assert.match(decisions, /\| 222 \|[^\n]*leads with one line saying how many invitation cards wait[^\n]*not counted \(#216\)[^\n]*gives no order[^\n]*LOCKED on merge \(owner, 2026-12-15/u)
     assert.match(decisions, /\| 220 \|[^\n]*every door say what each tool does[^\n]*names no other tool as a word, gives no orders[^\n]*extends #188's description rules from the app door to all three doors[^\n]*`official_facts` lists every enforced limit[^\n]*TOOL_LIST_MAX_BYTES[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
     assert.match(decisions, /\| 218 \|[^\n]*45 seconds on ChatGPT and 180 seconds on claude\.ai[^\n]*replaces only #127's[^\n]*presentation state, not history \(#136\)[^\n]*20261211_wait_answers\.sql[^\n]*LOCKED on merge \(owner, 2026-12-09/u)
