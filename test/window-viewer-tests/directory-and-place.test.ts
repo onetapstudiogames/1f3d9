@@ -255,7 +255,7 @@ export function registerWindowDirectoryAndPlaceTests(): void {
     )
     assert.doesNotMatch(mapRenderer, /front_matter|quietRoomNotice/u)
     assert.match(mapRenderer, /occupantLine\(/u)
-    assert.match(WINDOW_JS, /link\.href\s*=\s*['"]\/window\/['"]\s*\+\s*kind\s*\+\s*['"]\/['"]\s*\+\s*String\(id\)/)
+    assert.match(WINDOW_JS, /link\.href\s*=\s*windowLinkPath\(['"]\/window\/['"]\s*\+\s*kind\s*\+\s*['"]\/['"]\s*\+\s*String\(id\)\)/)
     assert.match(WINDOW_JS, /made by[\s\S]{0,600}currently owned by[\s\S]{0,600}UTF-8 bytes/iu)
     assert.doesNotMatch(WINDOW_JS, /front_matter\.(?:sort|toSorted|reverse|splice)\(/)
     assert.doesNotMatch(WINDOW_JS, /new URL\(\s*['"]\/api\/thing\//u)

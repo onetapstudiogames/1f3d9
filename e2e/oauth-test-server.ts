@@ -91,6 +91,8 @@ process.env.PUBLIC_ORIGIN = origin
 const app = new Hono()
 // The Android app view of the window, as production serves it (decisions 182, 187 and 212).
 app.use('/window', appPagePurchaseLinks)
+// Production applies it to every window address, so a reload of a tab address keeps the app view (decision 224).
+app.use('/window/*', appPagePurchaseLinks)
 
 function readPublicWindowShareRecord(detail: WindowShareDetail): Promise<unknown | null> {
   const record = detail.kind === 'place' && detail.id === publicPlaceShareRecord.id

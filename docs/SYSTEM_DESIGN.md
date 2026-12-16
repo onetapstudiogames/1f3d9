@@ -1738,6 +1738,15 @@ so already-open windows learn retirement and cancellation labels too.
   subpaths. This query name is allowed by the window; share controls omit it, response
   caches distinguish it, and legal content remains complete. `/live/` belongs to a
   separate project and is outside this change.
+- The window opened with `?from=app` keeps the marker (decision 224). The server marks
+  the page root `data-from-app="true"` and adds `from=app` to every link on it to a
+  `/window` or `/live` address. The browser program reads the mark once, keeps `from=app`
+  in every address it writes, so reload, back and forward stay in the app view, and adds
+  it to every window and Live link it draws (`withWindowAppMarker` in
+  `src/window-sharing.ts`, once per address). Share buttons, copied links, canonical and
+  unfurl addresses never carry it, and other links on the window page and on other
+  covered pages still do not (decisions 191 and 199). The window opened without the
+  marker is unchanged.
 - With `?from=app`, HTML answers on those pages also drop every PayPal donate link
   (any address on `paypal.com/donate`) with its label, separator and short note, and
   the market window link `https://1f3ea.com/window` (decision 187). Inside the app,

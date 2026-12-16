@@ -107,7 +107,7 @@ export function registerWindowPublicUiTests(): void {
     assert.match(placeLink, /hidden/u)
     assert.match(
       WINDOW_JS,
-      /nodes\.placeWatchLive\.href = '\/live\/\?place=' \+ encodeURIComponent\(String\(place\.id\)\)/u,
+      /nodes\.placeWatchLive\.href = windowLinkPath\('\/live\/\?place=' \+ encodeURIComponent\(String\(place\.id\)\)\)/u,
     )
     assert.match(
       WINDOW_JS,

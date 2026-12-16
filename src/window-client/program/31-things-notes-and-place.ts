@@ -383,7 +383,7 @@ export const PART_31_THINGS_NOTES_AND_PLACE = `  // Decision #75: quiet resolves
           } else {
             const link = element('a', 'detail-link', 'Defining place: ' +
               (source.name ? source.name + ' (place ' + String(source.id) + ')' : 'place ' + String(source.id)))
-            link.href = '/window/place/' + String(source.id)
+            link.href = windowLinkPath('/window/place/' + String(source.id))
             link.dataset.focusKey = 'law-source:' + String(source.id)
             link.addEventListener('click', event => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
@@ -580,7 +580,7 @@ export const PART_31_THINGS_NOTES_AND_PLACE = `  // Decision #75: quiet resolves
         place.status !== 'retired' && !isQuietPlace(place))
       nodes.placeWatchLive.hidden = !watchable
       if (watchable) {
-        nodes.placeWatchLive.href = '/live/?place=' + encodeURIComponent(String(place.id))
+        nodes.placeWatchLive.href = windowLinkPath('/live/?place=' + encodeURIComponent(String(place.id)))
       } else {
         nodes.placeWatchLive.removeAttribute('href')
       }
