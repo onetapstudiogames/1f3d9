@@ -6,6 +6,7 @@ import { mountLogDrainRoutes } from '../src/log-drain-routes.ts'
 import type { RuntimeLogRecord } from '../src/runtime-logs.ts'
 import { sanitizeFailureRow } from '../scripts/export-vercel-failure-logs.ts'
 import { redactInvitationLengthRuns } from '../src/ad-invitation-token.ts'
+import { redactLogText } from '../src/log-redaction.ts'
 
 // Fix round 3, invariant I1: no stored drain row and no failure-export row keeps a live
 // invitation token, however the address around it is typed, escaped, recased or wrapped.
@@ -278,4 +279,129 @@ test('B3: no string in a sanitized export row holds a control character', () => 
     }
     assert.doesNotMatch(JSON.stringify(exported), /\\u00/u)
   }
+})
+
+// Fix round 6, review 6 N1 and N2: when a long run elsewhere makes the drain store a decoded
+// form, decoding can make control characters. A NUL makes PostgreSQL refuse the whole batch, and
+// JSON writes U+0000 to U+001F as "\u00XX", which can spell a token's first two characters.
+const LONG_OTHER_RUN = 'x'.repeat(43)
+
+/** Every escape that decodes to a control character: the ASCII ones and the UTF-8 ones. */
+function controlCharacterEscapes(): readonly Readonly<{ code: number; escape: string }>[] {
+  const codes = [
+    ...Array.from({ length: 0x20 }, (_, code) => code),
+    ...Array.from({ length: 0x21 }, (_, offset) => 0x7f + offset),
+  ]
+  return codes.flatMap(code => {
+    const hex = `%${code.toString(16).toUpperCase().padStart(2, '0')}`
+    const utf8 = encodeURIComponent(String.fromCharCode(code))
+    return utf8 === hex ? [{ code, escape: hex }] : [{ code, escape: hex }, { code, escape: utf8 }]
+  })
+}
+
+test('N2: a decoded form keeps no control character, NUL included', () => {
+  const nul = redactLogText(`/${LONG_OTHER_RUN}%00`)
+  assert.equal(nul, '/[redacted invitation]?')
+  for (const { code, escape } of controlCharacterEscapes()) {
+    for (const text of [`/${LONG_OTHER_RUN}${escape}`, `/${LONG_OTHER_RUN}/a${escape}b`, `/a${escape}b/${LONG_OTHER_RUN}`]) {
+      const stored = redactLogText(text)
+      assert.ok(!CONTROL_CHARACTER.test(stored), `U+${code.toString(16).padStart(4, '0')} was kept from ${text}: ${JSON.stringify(stored)}`)
+      assert.doesNotMatch(JSON.stringify(stored), /\\u00/u)
+    }
+  }
+})
+
+/** Tokens whose first two characters JSON would write back as "\u00XX" if they decoded to one character. */
+function controlStartTokens(): readonly string[] {
+  const random = seededRandom(0x1f3d9006)
+  const starts = [
+    ...['00', '01', '02', '03', '04', '05', '06', '07', '0b', '0e', '0f'],
+    ...Array.from({ length: 16 }, (_, digit) => `1${digit.toString(16)}`),
+    '0A', '0F', '1A', '1F', '7f',
+  ]
+  return starts.map(start => {
+    let token = start
+    while (token.length < 43) token += pick(random, TOKEN_ALPHABET)
+    return token
+  })
+}
+
+test('N1: a stored drain row as JSON spells no token, through the signed drain route', async () => {
+  const rows: RuntimeLogRecord[] = []
+  const app = new Hono()
+  mountLogDrainRoutes(app, {
+    environment: { LOG_DRAIN_SECRET },
+    insert: async records => { rows.push(...records); return records.length },
+  })
+  const tokens = controlStartTokens()
+  const cases = tokens.flatMap(token => [21, 1, 42].map(position => ({
+    token,
+    text: `/${LONG_OTHER_RUN}/ads/invite/%${token.slice(0, position)}${escapeCharacter(token[position]!)}${token.slice(position + 1)}`,
+  })))
+  const body = cases.map((generated, index) => JSON.stringify({
+    id: `n1-${index}`,
+    deploymentId: 'dpl_city123',
+    source: 'lambda',
+    host: '1f3d9.com',
+    timestamp: 1_773_792_000_123,
+    projectId: 'prj_city123',
+    level: 'info',
+    message: generated.text,
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path: generated.text, statusCode: 404, userAgent: ['probe'] },
+  })).join('\n')
+  const response = await app.request('/api/internal/log-drain', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-ndjson',
+      'x-vercel-signature': createHmac('sha1', LOG_DRAIN_SECRET).update(body, 'utf8').digest('hex'),
+    },
+    body,
+  })
+  assert.equal(response.status, 200)
+  assert.equal(rows.length, cases.length)
+  const stored = new Map(rows.map(row => [row.id, row]))
+  for (const [index, generated] of cases.entries()) {
+    const row = stored.get(`n1-${index}`)!
+    assertNoTokenInText(JSON.stringify(row), generated.token, `drain row as JSON, case ${index}: ${generated.text}`)
+    assertNoTokenInText(JSON.stringify(row.requestPath), generated.token, `drain request_path as JSON, case ${index}`)
+    assertNoTokenInText(JSON.stringify(row.message), generated.token, `drain message as JSON, case ${index}`)
+    for (const text of [row.requestPath ?? '', row.message ?? '']) {
+      assert.ok(!CONTROL_CHARACTER.test(text), `a control character was stored for ${generated.text}`)
+    }
+  }
+})
+
+test('a message sent with its own newline and tab and no long run is stored unchanged', async () => {
+  const rows: RuntimeLogRecord[] = []
+  const app = new Hono()
+  mountLogDrainRoutes(app, {
+    environment: { LOG_DRAIN_SECRET },
+    insert: async records => { rows.push(...records); return records.length },
+  })
+  const message = 'shelves request failed\n\tat readShelves (src/market.ts:12)\n\tstatus 500 %0A kept'
+  const path = '/ads/invite/short%0Atab%09'
+  assert.equal(redactLogText(message), message)
+  const body = JSON.stringify({
+    id: 'as-sent-1',
+    deploymentId: 'dpl_city123',
+    source: 'lambda',
+    host: '1f3d9.com',
+    timestamp: 1_773_792_000_123,
+    projectId: 'prj_city123',
+    level: 'error',
+    message,
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path, statusCode: 500, userAgent: ['probe'] },
+  })
+  const response = await app.request('/api/internal/log-drain', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-ndjson',
+      'x-vercel-signature': createHmac('sha1', LOG_DRAIN_SECRET).update(body, 'utf8').digest('hex'),
+    },
+    body,
+  })
+  assert.equal(response.status, 200)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0]!.message, message)
+  assert.equal(rows[0]!.requestPath, path)
 })

@@ -2762,7 +2762,8 @@ deleted 30 days after a decline, a withdrawal or a close, when a request is sent
 and the link as plain text. An invitation token is 32 random bytes in base64url, exactly 43
 characters. The log drain (`request_path`, `user_agent` and `message`) replaces every run of
 43 or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each
-of up to five decodes, with no keyword needed. The failure-log export (`requestPath`,
+of up to five decodes, with no keyword needed; when the drain stores a decoded form,
+control characters in it become `?`. The failure-log export (`requestPath`,
 `requestReferer` and the diagnostics' `path`) decodes a path once, then redacts it the same
 way, and writes no control character: each one left in any string it writes becomes `?`. So
 no typo, escape, case change or text around a link can leave its token behind within five

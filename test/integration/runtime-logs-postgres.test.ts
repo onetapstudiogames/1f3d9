@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
+import { Hono } from 'hono'
 import { Pool } from 'pg'
+import { mountLogDrainRoutes } from '../../src/log-drain-routes.ts'
 import {
   insertRuntimeLogs,
   runRuntimeLogRetention,
@@ -281,5 +283,58 @@ test('runtime logs insert idempotently and purge only a bounded older-than-30-da
   assert.deepEqual(indexDefinitions, [
     'CREATE INDEX runtime_logs_project_timestamp ON public.runtime_logs USING btree (project, "timestamp" DESC, id DESC)',
     'CREATE INDEX runtime_logs_retention ON public.runtime_logs USING btree (received_at, id)',
+  ])
+})
+
+// Fix round 6, review 6 N2: a path that decodes to a NUL after a long run must not make
+// PostgreSQL refuse the whole signed batch, which Vercel would retry and lose for good.
+test('a drain batch with a path decoding to NUL is stored whole on PostgreSQL', {
+  timeout: 120_000,
+}, async t => {
+  const postgres = await startPostgres()
+  t.after(async () => {
+    await postgres.database.end().catch(() => undefined)
+    spawnSync('docker', ['stop', '--time', '0', postgres.containerName], { encoding: 'utf8' })
+  })
+  await postgres.database.query(migrationDdl)
+  const runtimeDatabase: RuntimeLogDatabase = {
+    query: async (text, params = []) =>
+      (await postgres.database.query(text, [...params])).rows as Record<string, unknown>[],
+  }
+  const secret = 'ab'.repeat(32)
+  const app = new Hono()
+  mountLogDrainRoutes(app, {
+    environment: { LOG_DRAIN_SECRET: secret },
+    insert: async records => await insertRuntimeLogs(runtimeDatabase, records),
+  })
+  const nulPath = `/${'x'.repeat(43)}%00`
+  const paths = ['/a', nulPath, '/c']
+  const body = paths.map((path, index) => JSON.stringify({
+    id: `nul-batch-${index}`,
+    deploymentId: 'dpl_city123',
+    source: 'lambda',
+    host: '1f3d9.com',
+    timestamp: 1_773_792_000_123,
+    projectId: 'prj_city123',
+    level: 'info',
+    message: index === 1 ? nulPath : 'ok',
+    proxy: { timestamp: 1_773_792_000_100, method: 'GET', path, statusCode: 404, userAgent: ['drain test'] },
+  })).join('\n')
+  const response = await app.request('/api/internal/log-drain', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-ndjson',
+      'x-vercel-signature': createHmac('sha1', secret).update(body, 'utf8').digest('hex'),
+    },
+    body,
+  })
+  assert.equal(response.status, 200, await response.text())
+  const stored = (await postgres.database.query<{ id: string; request_path: string; message: string }>(
+    'SELECT id, request_path, message FROM runtime_logs ORDER BY id',
+  )).rows
+  assert.deepEqual(stored, [
+    { id: 'nul-batch-0', request_path: '/a', message: 'ok' },
+    { id: 'nul-batch-1', request_path: '/[redacted invitation]?', message: '/[redacted invitation]?' },
+    { id: 'nul-batch-2', request_path: '/c', message: 'ok' },
   ])
 })

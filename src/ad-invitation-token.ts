@@ -21,6 +21,7 @@ const TOKEN_CHARACTER_RUN = new RegExp(`[A-Za-z0-9_-]{${AD_INVITATION_TOKEN_LENG
 const PERCENT_ESCAPES = /(?:%[0-9A-Fa-f]{2})+/gu
 const ASCII_ESCAPE = /%([0-7][0-9A-Fa-f])/gu
 const MAX_ESCAPE_LAYERS = 5
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/gu
 
 /** Undoes one layer of percent escapes; a run that is not whole UTF-8 still has its ASCII escapes undone. */
 function percentDecoded(value: string): string {
@@ -59,7 +60,8 @@ export function tokenLengthRuns(value: string): readonly string[] {
  * Every run that could hold a token is replaced at every layer, with no keyword needed: in the
  * text as sent, then again after each of up to five decodes, so no layer in between keeps one.
  * A malformed escape only stops that escape being undone. Text with no such run at any layer is
- * returned exactly as it came.
+ * returned exactly as it came. When a decoded form is returned, every control character in it
+ * becomes "?", so a stored row never holds a NUL and its JSON form never spells \u00XX.
  */
 export function redactInvitationLengthRuns(value: string): string {
   let current = value.replace(TOKEN_CHARACTER_RUN, '[redacted invitation]')
@@ -70,7 +72,7 @@ export function redactInvitationLengthRuns(value: string): string {
     current = decoded.replace(TOKEN_CHARACTER_RUN, '[redacted invitation]')
     replaced ||= current !== decoded
   }
-  return replaced ? current : value
+  return replaced ? current.replace(CONTROL_CHARACTERS, '?') : value
 }
 
 /**
