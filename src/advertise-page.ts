@@ -122,6 +122,7 @@ export function renderAdInvitationPage(invitation: AdInvitation | null): string 
         <dt>Your line</dt><dd>${escapeHtml(invitation.line)}</dd>
         <dt>Open until</dt><dd>${deadline} UTC</dd>
       </dl>
+      <p class="sendnote">Keep this link to yourself. Anyone with it can open this invitation.</p>
       <p class="sendnote">Accept is not open yet. Nothing is charged.</p>`, false)
 }
 

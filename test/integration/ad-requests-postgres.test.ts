@@ -4,9 +4,12 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
+import { Hono } from 'hono'
 import { Pool } from 'pg'
 import sharp from 'sharp'
+import { mountAdRoutes } from '../../src/ad-routes.ts'
 import {
+  AD_REQUEST_REFUSALS,
   AD_REQUESTS_WAITING_MAX,
   admitAdRequest,
   approveAdRequest,
@@ -29,12 +32,19 @@ function docker(args: string[]): string {
 
 const hash = (digit: string) => digit.repeat(64)
 
-test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one step, and deletes never-paid data 30 days after it ends', { timeout: 180_000 }, async () => {
+type AdDatabase = Readonly<{ pool: Pool; query: AdQuery; transaction: AdTransaction; stop(): Promise<void> }>
+
+/** A throwaway postgres:17 container with the schema and Migration A applied twice. */
+async function adDatabase(): Promise<AdDatabase> {
   const name = `city-ad-requests-${process.pid}-${randomBytes(4).toString('hex')}`
   const password = randomBytes(24).toString('hex')
   docker(['run', '--detach', '--rm', '--name', name, '-p', '127.0.0.1::5432', '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17'])
   const port = Number(docker(['port', name, '5432/tcp']).match(/:(\d+)$/u)?.[1])
   const pool = new Pool({ host: '127.0.0.1', port, user: 'postgres', password, database: 'postgres', max: 8 })
+  const stop = async () => {
+    await pool.end().catch(() => undefined)
+    spawnSync('docker', ['stop', '--time', '0', name], { encoding: 'utf8', windowsHide: true })
+  }
   const query: AdQuery = async (text, params) => (await pool.query(text, [...params])).rows
   const transaction: AdTransaction = async work => {
     const client = await pool.connect()
@@ -58,7 +68,16 @@ test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one st
     const migration = await readFile(new URL('../../db/migrations/20261216_ad_requests.sql', import.meta.url), 'utf8')
     await pool.query(migration)
     await pool.query(migration)
+  } catch (error) {
+    await stop()
+    throw error
+  }
+  return Object.freeze({ pool, query, transaction, stop })
+}
 
+test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one step, and deletes never-paid data 30 days after it ends', { timeout: 180_000 }, async () => {
+  const { pool, query, transaction, stop } = await adDatabase()
+  try {
     const picture = await sharp({ create: { width: 1456, height: 180, channels: 3, background: '#2a6' } }).png().toBuffer()
     const draft = (line: string): AdRequestDraft => Object.freeze({
       spot: 'window_top', picture, pictureType: 'image/png',
@@ -164,7 +183,82 @@ test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one st
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM ad_request_daily WHERE ip_hash=$1', [hash('c')])).rows[0].count, 0,
       'a full list uses no try')
   } finally {
-    await pool.end().catch(() => undefined)
-    spawnSync('docker', ['stop', '--time', '0', name], { encoding: 'utf8', windowsHide: true })
+    await stop()
+  }
+})
+
+// Fix round 3, invariant I2, on real PostgreSQL: a live invitation token in the link, line or
+// email is found by its hash before a try; look-alikes and unknown tokens are not refused for it.
+test('PostgreSQL: a live invitation token in a new request is refused with no try and nothing stored', { timeout: 180_000 }, async () => {
+  const { pool, query, transaction, stop } = await adDatabase()
+  try {
+    const picture = await sharp({ create: { width: 1456, height: 180, channels: 3, background: '#2a6' } }).png().toBuffer()
+    const first = await saveAdRequest(transaction, Object.freeze({
+      spot: 'talk', picture, pictureType: 'image/png',
+      link: 'https://bramblecrumb.example/order', line: 'first', email: 'hello@bramblecrumb.example',
+    }), 'test')
+    if (first.outcome !== 'saved') throw new Error('first save failed')
+    const approval = await approveAdRequest(query, first.requestId)
+    if (approval.outcome !== 'approved') throw new Error('approval failed')
+    const token = approval.token
+
+    const ORIGIN = 'https://1f3d9.com'
+    let address = 0
+    const app = new Hono()
+    mountAdRoutes(app, {
+      publicOrigin: ORIGIN,
+      environment: { ADS_OPEN: 'on' },
+      query,
+      transaction,
+      authenticate: async () => null,
+      addressHash: () => (address += 1).toString(16).padStart(64, '0'),
+      addressHashReady: () => true,
+    })
+    const send = (override: Record<string, unknown>) => app.request('/advertise/send', {
+      method: 'POST',
+      headers: { origin: ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spot: 'talk', picture: picture.toString('base64'), link: 'https://bramblecrumb.example/order',
+        line: 'Bramblecrumb Bakery', email: 'hello@bramblecrumb.example', ...override,
+      }),
+    })
+    const counts = async () => (await pool.query(`SELECT
+      (SELECT COALESCE(sum(used), 0)::integer FROM ad_request_daily) AS tries,
+      (SELECT count(*)::integer FROM ad_requests) AS requests`)).rows[0]
+
+    const escapeOnce = (text: string) => [...text].map(character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`).join('')
+    const escapeTwice = (text: string) => escapeOnce(text).replaceAll('%', '%25')
+    const forms = [
+      `/ads/./invite/${token}`,
+      `/ads\\invite/${token}`,
+      `/ads/invite/xyz${token}abc`,
+      `/ads/invite/${escapeOnce(token.slice(0, 12))}${token.slice(12)}`,
+      `/ads/invite/${escapeTwice(token.slice(0, 8))}${token.slice(8)}`,
+    ]
+    const refused: Record<string, unknown>[] = [
+      { link: `https://1f3d9.com/ads/invite/${escapeOnce(token)}` },
+      { link: `https://1f3d9.com/ads/invite/${escapeTwice(token)}` },
+    ]
+    for (const form of forms) {
+      refused.push({ link: `https://1f3d9.com${form}` }, { line: `see ${form}` }, { email: `x${form}@bramblecrumb.example` })
+    }
+    const before = await counts()
+    for (const override of refused) {
+      const response = await send(override)
+      assert.equal(response.status, 400, JSON.stringify(override))
+      assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret, JSON.stringify(override))
+    }
+    assert.deepEqual(await counts(), before, 'no try was used and nothing was stored')
+    const stored = (await pool.query(`SELECT link, line, email FROM ad_requests UNION ALL SELECT link, line, email FROM ad_versions`)).rows
+    assert.ok(!JSON.stringify(stored).includes(token))
+
+    for (const link of ['https://example.org/ads/invite/', 'https://example.org/ads/invite/abc', `https://1f3d9.com/ads/invite/${'R'.repeat(43)}`]) {
+      const response = await send({ link })
+      assert.equal(response.status, 201, link)
+    }
+    const after = await counts()
+    assert.deepEqual(after, { tries: before.tries + 3, requests: before.requests + 3 })
+  } finally {
+    await stop()
   }
 })

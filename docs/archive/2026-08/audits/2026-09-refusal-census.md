@@ -29,7 +29,7 @@ The 40 caller-visible rows produced by src/room-talk-contract.ts are same-room t
 
 Decision #216 adds invitation cards. The 28 caller-visible rows produced by src/card-contract.ts are the card refusals, two of them for marking yourself available to talk (decision #217); src/card-routes.ts serves them over HTTP with its four resident sign-in rows (sending a card, marking yourself available, the one registration that accepts, declines or closes a card, and the card list), and the card tool forwards them. src/resident-hold.ts adds one row for the hold that stops sending a card. Mapping the 404 for someone else's card to the same words as a missing card is deliberate: a card's existence is private to its two residents.
 
-Decision #224 adds ad requests. src/ad-routes.ts serves the Advertise page's sending refusals (the page's origin, the closed shop, the address key, the day's three tries, the 50 waiting and an unconfirmed save), "Not in the app." for the Android app, and founder #1's ad list refusals. The page's field and picture refusals come from `parseAdRequest` in src/ad-requests.ts and `checkAdPictureOrientation` and `rebuildAdPicture` in src/ad-picture.ts as returned values, so they are the four unresolved `parsed.message`, `sideways.message` and `rebuilt.message` rows; test/ad-routes.test.ts and test/ad-picture.test.ts assert each of their words. The store's own invariant throws are internal-only.
+Decision #224 adds ad requests. src/ad-routes.ts serves the Advertise page's sending refusals (the page's origin, the closed shop, the address key, the day's three tries, the 50 waiting and an unconfirmed save), "Not in the app." for the Android app, and founder #1's ad list refusals. The page's field and picture refusals come from `parseAdRequest` in src/ad-requests.ts, from `checkBeforeTry` in src/ad-routes.ts (the picture header read by `readAdPictureHeader` in src/ad-picture.ts, the invitation token lookup by `adRequestHoldsInvitation` in src/ad-requests.ts, and the not-available-right-now refusal if that lookup fails) and from `rebuildAdPicture` in src/ad-picture.ts as returned values, so they are the five unresolved `parsed.message`, `checked.message` and `rebuilt.message` rows; test/ad-routes.test.ts and test/ad-picture.test.ts assert each of their words. The store's own invariant throws are internal-only.
 
 Decision #189 replaces the chat app client checks in src/oauth-config.ts with OAuthClientRefusal throws whose message is one closed check name, such as `metadata_timeout` or `callback_invalid`. They are internal-only rows: the sign-in page never shows that name, and the host log records it as `failed_check`. The person sees one of two fixed sentences instead, a temporary `client_check_unavailable` (503) when the chat app's own site could not be reached, timed out or answered with an error, or `client_not_approved` (400) for every other check.
 
@@ -50,7 +50,7 @@ excluded with a reason and their generic HTTP onError mapping where one exists.
 
 ## Runtime-dependent producer inventory
 
-At producer sites discovered by the rules above, the checker cannot statically resolve the 263 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
+At producer sites discovered by the rules above, the checker cannot statically resolve the 264 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
 
 <!-- refusal-unresolved:begin -->
 - `src/actions.ts::result.error::1`
@@ -59,8 +59,9 @@ At producer sites discovered by the rules above, the checker cannot statically r
 - `src/actions.ts::error.message::2`
 - `src/ad-routes.ts::rebuilt.message::1`
 - `src/ad-routes.ts::parsed.message::1`
-- `src/ad-routes.ts::sideways.message::1`
+- `src/ad-routes.ts::checked.message::1`
 - `src/ad-routes.ts::parsed.message::2`
+- `src/ad-routes.ts::checked.message::2`
 - `src/app-door-outputs.ts::replacement::1`
 - `src/chain.ts::method::1`
 - `src/chain.ts::method::2`

@@ -3,11 +3,12 @@ import { trustedBrowserForm } from './browser-form.ts'
 import { err, FOUNDER_AUTH_REFUSAL, type Resident } from './core.ts'
 import { positiveId } from './input.ts'
 import { stampSeason } from './season/stamp.ts'
-import { checkAdPictureOrientation, rebuildAdPicture } from './ad-picture.ts'
+import { readAdPictureHeader, rebuildAdPicture } from './ad-picture.ts'
 import {
   AD_LIST_STATES,
   AD_REQUEST_LIMITS,
   AD_REQUEST_REFUSALS,
+  adRequestHoldsInvitation,
   admitAdRequest,
   approveAdRequest,
   declineAdRequest,
@@ -114,6 +115,25 @@ async function rebuildAndSave(
   return { status: 201, body: { saved: true, request_id: saved.requestId } }
 }
 
+/**
+ * The last checks before a try: the picture's header (any error reading it is a refusal),
+ * then any invitation token in the link, line or email, found by its hash. Null means go on.
+ */
+async function checkBeforeTry(
+  dependencies: AdRouteDependencies,
+  draft: AdRequestDraft,
+): Promise<Readonly<{ status: 400 | 503; message: string }> | null> {
+  const header = await readAdPictureHeader(draft.picture)
+  if (!header.ok) return { status: 400, message: header.message }
+  let holdsInvitation: boolean
+  try {
+    holdsInvitation = await adRequestHoldsInvitation(dependencies.query, draft)
+  } catch {
+    return { status: 503, message: AD_REQUEST_REFUSALS.unavailable }
+  }
+  return holdsInvitation ? { status: 400, message: AD_REQUEST_REFUSALS.secret } : null
+}
+
 function mountAdvertisePages(app: Hono, dependencies: AdRouteDependencies): void {
   app.get(ADVERTISE_PATH, c => {
     if (inApp(c)) return notInApp(c)
@@ -135,9 +155,9 @@ function mountAdvertisePages(app: Hono, dependencies: AdRouteDependencies): void
     if (!dependencies.addressHashReady()) return err(c, 503, AD_REQUEST_REFUSALS.unavailable)
     const parsed = parseAdRequest(await jsonBody(c))
     if (!parsed.ok) return err(c, 400, parsed.message)
-    // Decision 224: a refusal found before decoding uses no try, an on-its-side EXIF included.
-    const sideways = await checkAdPictureOrientation(parsed.value.picture)
-    if (sideways && !sideways.ok) return err(c, 400, sideways.message)
+    // Decision 224: a refusal found before decoding uses no try.
+    const checked = await checkBeforeTry(dependencies, parsed.value)
+    if (checked) return err(c, checked.status, checked.message)
     let outcome: SendOutcome
     try {
       const admission = await admitAdRequest(dependencies.query, dependencies.addressHash(c))
@@ -254,6 +274,8 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
     if (refused) return refused
     const parsed = parseAdRequest(await jsonBody(c))
     if (!parsed.ok) return err(c, 400, parsed.message)
+    const checked = await checkBeforeTry(dependencies, parsed.value)
+    if (checked) return err(c, checked.status, checked.message)
     const outcome = await rebuildAndSave(dependencies, parsed.value, 'test')
     return c.json(outcome.body, outcome.status)
   })

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import { err } from './core.ts'
-import { REDACTED_LOG_TEXT, redactLogSecrets } from './log-redaction.ts'
+import { REDACTED_LOG_TEXT, redactLogSecrets, redactLogText } from './log-redaction.ts'
 import type { RuntimeLogRecord } from './runtime-logs.ts'
 
 const LOG_DRAIN_SECRET = /^[0-9a-f]{64}$/u
@@ -108,7 +108,7 @@ function boundedText(
   secret: string,
 ): string | null {
   if (typeof value !== 'string') return null
-  const bounded = truncateUtf8(redactLogSecrets(value, secret), maximumBytes)
+  const bounded = truncateUtf8(redactLogText(value, secret), maximumBytes)
   return bounded || null
 }
 

@@ -77,18 +77,44 @@ export function checkAdPictureHeader(bytes: Buffer): AdPictureCheck {
   return refused(AD_PICTURE_REFUSALS.type)
 }
 
+export type AdPictureHeader =
+  | Readonly<{ ok: true; type: AdPictureType; width: number; height: number; orientation: number; pages: number }>
+  | Readonly<{ ok: false; message: string }>
+
+function headerRefused(message: string): AdPictureHeader {
+  return Object.freeze({ ok: false, message })
+}
+
+/** The one way the city opens an ad picture, for its header and for its rebuild alike. */
+function adPictureReader(bytes: Buffer): sharp.Sharp {
+  return sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, failOn: 'warning', pages: 1, animated: false })
+}
+
 /**
- * Reads only the picture's header and EXIF (no pixels are decoded), so a picture whose EXIF
- * turns it on its side is refused before a try is used. A header the reader cannot open is
- * left to the rebuild, which decodes it after the try.
+ * Every check that decodes no pixels, so a refusal here uses none of the day's tries
+ * (decision 224): type, byte size, width and height from the bytes, then sharp's header
+ * and EXIF read (metadata() decodes no pixels) for pages, size and orientation. Any error
+ * the header read throws is a refusal too; only a picture that passes it may use a try.
  */
-export async function checkAdPictureOrientation(bytes: Buffer): Promise<AdPictureCheck | null> {
+export async function readAdPictureHeader(bytes: Buffer): Promise<AdPictureHeader> {
+  const fromBytes = checkAdPictureHeader(bytes)
+  if (!fromBytes.ok) return headerRefused(fromBytes.message)
+  let metadata: sharp.Metadata
   try {
-    const metadata = await sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, pages: 1, animated: false }).metadata()
-    return (metadata.orientation ?? 1) >= 5 ? refused(AD_PICTURE_REFUSALS.size) : null
+    metadata = await adPictureReader(bytes).metadata()
   } catch {
-    return null
+    return headerRefused(AD_PICTURE_REFUSALS.broken)
   }
+  const pages = metadata.pages ?? 1
+  if (pages !== 1) return headerRefused(AD_PICTURE_REFUSALS.moving)
+  const format = fromBytes.type === 'image/png' ? 'png' : 'jpeg'
+  if (metadata.format !== format) return headerRefused(AD_PICTURE_REFUSALS.broken)
+  // EXIF orientation 5 to 8 shows the picture on its side, so it would not show 1456 by 180.
+  const orientation = metadata.orientation ?? 1
+  if (orientation >= 5 || metadata.width !== AD_PICTURE.width || metadata.height !== AD_PICTURE.height) {
+    return headerRefused(AD_PICTURE_REFUSALS.size)
+  }
+  return Object.freeze({ ok: true, type: fromBytes.type, width: metadata.width, height: metadata.height, orientation, pages })
 }
 
 export type AdPictureRebuild =
@@ -115,7 +141,7 @@ async function rebuiltPng(image: sharp.Sharp, hasAlpha: boolean): Promise<{ data
 export async function rebuildAdPicture(bytes: Buffer, type: AdPictureType): Promise<AdPictureRebuild> {
   const failed = Object.freeze({ ok: false as const, message: AD_PICTURE_REFUSALS.broken })
   try {
-    const image = sharp(bytes, { limitInputPixels: AD_PICTURE_PIXELS, failOn: 'warning', pages: 1, animated: false })
+    const image = adPictureReader(bytes)
     const metadata = await image.metadata()
     if ((metadata.pages ?? 1) !== 1) return Object.freeze({ ok: false, message: AD_PICTURE_REFUSALS.moving })
     // EXIF orientation 5 to 8 shows the picture on its side, so it would not show 1456 by 180.

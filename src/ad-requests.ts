@@ -1,6 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { containsPrivateCredential } from './credential-safety.ts'
-import { containsAdInvitationLink } from './log-redaction.ts'
+import { adInvitationTokenHash, newAdInvitationToken, tokenWindowHashes } from './ad-invitation-token.ts'
 import { hostnameProblem } from './community-tool-submissions.ts'
 import { positiveId } from './input.ts'
 import { checkAdPictureHeader, type AdPictureType } from './ad-picture.ts'
@@ -68,6 +67,8 @@ export type AdRequestDraft = Readonly<{
   link: string
   line: string
   email: string
+  /** The link as it was sent, before the URL parser tidied it; only looked through, never kept. */
+  sentLink?: string
 }>
 
 export type AdRequestParse =
@@ -84,10 +85,34 @@ function refusal(message: string): AdRequestParse {
   return Object.freeze({ ok: false, message })
 }
 
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u
+const HOST_MAX_CHARACTERS = 253
+
+/**
+ * Why an ad link's host (as the URL parser gives it, lowercased and in punycode) is refused,
+ * or null. One trailing dot is dropped; then at most 253 characters, at least two labels of
+ * 1 to 63 of a-z, 0-9 and "-" not starting or ending with "-", a last label not all digits,
+ * no IP address or internal name, and not a known shortener.
+ */
+export function adLinkHostProblem(hostname: string): 'host' | 'shortener' | null {
+  const name = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname
+  const labels = name.split('.')
+  if (
+    name.length > HOST_MAX_CHARACTERS
+    || labels.length < 2
+    || !labels.every(label => HOST_LABEL.test(label))
+    || /^[0-9]+$/u.test(labels.at(-1)!)
+    || hostnameProblem(name) !== null
+  ) return 'host'
+  return SHORTENER_HOSTS.has(name.replace(/^www\./u, '')) ? 'shortener' : null
+}
+
 function adLink(raw: string): Readonly<{ ok: true; href: string }> | Readonly<{ ok: false; message: string }> {
   const refused = (message: string) => Object.freeze({ ok: false as const, message })
   const candidate = raw.trim()
   if (SPACE_OR_CONTROL.test(candidate) || !/^https:\/\//iu.test(candidate)) return refused(AD_REQUEST_REFUSALS.link)
+  // The text as sent is looked through for invitation tokens too, so it is held to the same length.
+  if (candidate.length > AD_REQUEST_LIMITS.linkCharacters) return refused(AD_REQUEST_REFUSALS.linkLong)
   let parsed: URL
   try {
     parsed = new URL(candidate)
@@ -96,15 +121,9 @@ function adLink(raw: string): Readonly<{ ok: true; href: string }> | Readonly<{ 
   }
   if (parsed.protocol !== 'https:' || !parsed.hostname) return refused(AD_REQUEST_REFUSALS.link)
   if (parsed.username || parsed.password) return refused(AD_REQUEST_REFUSALS.linkLogin)
-  if (hostnameProblem(parsed.hostname) !== null) return refused(AD_REQUEST_REFUSALS.linkHost)
-  // A trailing dot names the same host (bit.ly. is bit.ly), so it is dropped before the lookup.
-  if (SHORTENER_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.+$/u, '').replace(/^www\./u, ''))) {
-    return refused(AD_REQUEST_REFUSALS.linkShortener)
-  }
-  // Every part of a public website name has letters in it: "...", "localhost.." and "a..org" do not.
-  if (parsed.hostname.replace(/\.$/u, '').split('.').some(label => label.length === 0)) {
-    return refused(AD_REQUEST_REFUSALS.linkHost)
-  }
+  const hostProblem = adLinkHostProblem(parsed.hostname)
+  if (hostProblem === 'host') return refused(AD_REQUEST_REFUSALS.linkHost)
+  if (hostProblem === 'shortener') return refused(AD_REQUEST_REFUSALS.linkShortener)
   if (parsed.href.length > AD_REQUEST_LIMITS.linkCharacters) return refused(AD_REQUEST_REFUSALS.linkLong)
   return Object.freeze({ ok: true as const, href: parsed.href })
 }
@@ -122,8 +141,8 @@ export function parseAdRequest(body: unknown): AdRequestParse {
   ) return refusal(AD_REQUEST_REFUSALS.shape)
   const spot = input.spot as string
   const text = [input.link, input.line, input.email] as string[]
-  // An invitation link is a private code too: pasted into a request it would be kept and shown again.
-  if (text.some(value => containsPrivateCredential(value) || containsAdInvitationLink(value))) {
+  // An invitation token is checked later, by its hash, before a try is used (adRequestHoldsInvitation).
+  if (text.some(value => containsPrivateCredential(value))) {
     return refusal(AD_REQUEST_REFUSALS.secret)
   }
   if (!(SPOT_NAMES as string[]).includes(spot)) return refusal(AD_REQUEST_REFUSALS.spot)
@@ -145,6 +164,7 @@ export function parseAdRequest(body: unknown): AdRequestParse {
   }
   return Object.freeze({ ok: true, value: Object.freeze({
     spot: spot as AdSpot, picture, pictureType: header.type, link: link.href, line, email,
+    sentLink: (input.link as string).trim(),
   }) })
 }
 
@@ -356,8 +376,22 @@ export async function readAdPicture(query: AdQuery, requestId: number): Promise<
   return Object.freeze({ bytes: Buffer.from(row.picture.replace(/\s+/gu, ''), 'base64'), type: row.picture_type === 'image/jpeg' ? 'image/jpeg' : 'image/png' })
 }
 
-export function adInvitationTokenHash(token: string): string {
-  return createHash('sha256').update(token, 'utf8').digest('hex')
+export { adInvitationTokenHash }
+
+/**
+ * True when the link (as sent and as parsed), line or email holds the token of any invitation
+ * the city made: every 43-character window of every long enough run, plain and with up to five
+ * layers of percent escapes undone, is hashed the way tokens are and looked up (decision 224).
+ * Text that only looks like an invitation link, with no such token, is not refused for it.
+ */
+export async function adRequestHoldsInvitation(query: AdQuery, request: AdRequestDraft): Promise<boolean> {
+  const hashes = tokenWindowHashes([request.sentLink ?? request.link, request.link, request.line, request.email])
+  if (hashes.length === 0) return false
+  const rows = await query(`
+    /* ads:tokens */
+    SELECT EXISTS (SELECT 1 FROM ad_invitations WHERE token_hash = ANY($1::text[])) AS found
+  `, [hashes])
+  return rows[0]?.found === true
 }
 
 export type AdApproval =
@@ -367,7 +401,7 @@ export type AdApproval =
 /** One step: the request becomes its version and an invitation open 7 days. Only the hash is kept. */
 export async function approveAdRequest(query: AdQuery, requestId: number): Promise<AdApproval> {
   await sweep(query)
-  const token = randomBytes(32).toString('base64url')
+  const token = newAdInvitationToken()
   const rows = await query(`
     /* ads:approve */
     WITH target AS MATERIALIZED (

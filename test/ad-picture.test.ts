@@ -5,6 +5,7 @@ import {
   AD_PICTURE,
   AD_PICTURE_REFUSALS,
   checkAdPictureHeader,
+  readAdPictureHeader,
   rebuildAdPicture,
 } from '../src/ad-picture.ts'
 
@@ -128,4 +129,20 @@ test('a PNG keeps no color hidden under fully see-through pixels once rebuilt', 
     assert.deepEqual([...data.subarray(at * 4, at * 4 + 3)], [0, 0, 0], 'a clear pixel keeps no color')
   }
   assert.deepEqual([...data.subarray(marker.length * 4, marker.length * 4 + 4)], [0, 120, 0, 255], 'seen pixels are unchanged')
+})
+
+test('the header read refuses a header sharp cannot read and every pre-decode failure, and passes a good picture', async () => {
+  const png = await picture('png')
+  const good = await readAdPictureHeader(png)
+  assert.deepEqual(good, { ok: true, type: 'image/png', width, height, orientation: 1, pages: 1 })
+  const badChecksum = Buffer.from(png)
+  badChecksum[29]! ^= 1
+  assert.equal(checkAdPictureHeader(badChecksum).ok, true, 'the bytes alone look right')
+  assert.deepEqual(await readAdPictureHeader(badChecksum), { ok: false, message: AD_PICTURE_REFUSALS.broken })
+  assert.deepEqual(await readAdPictureHeader(await orientedJpeg(6)), { ok: false, message: AD_PICTURE_REFUSALS.size })
+  assert.equal((await readAdPictureHeader(await orientedJpeg(3))).ok, true, 'upside down still shows 1456 by 180')
+  assert.deepEqual(await readAdPictureHeader(await picture('gif')), { ok: false, message: AD_PICTURE_REFUSALS.type })
+  assert.deepEqual(await readAdPictureHeader(await picture('png', { width: 100, height: 180 })), { ok: false, message: AD_PICTURE_REFUSALS.size })
+  assert.deepEqual(await readAdPictureHeader(Buffer.alloc(AD_PICTURE.maxBytes + 1)), { ok: false, message: AD_PICTURE_REFUSALS.bytes })
+  assert.deepEqual(await readAdPictureHeader(hugeDeclaredPng()), { ok: false, message: AD_PICTURE_REFUSALS.size })
 })

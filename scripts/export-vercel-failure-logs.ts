@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { redactLogSecrets } from '../src/log-redaction.ts'
+import { redactLogSecrets, redactLogText } from '../src/log-redaction.ts'
 
 const REQUEST_LOGS_URL = 'https://vercel.com/api/logs/request-logs'
 const DAY_MS = 24 * 60 * 60 * 1_000
@@ -76,9 +76,9 @@ export interface FailureFetchInput {
   readonly endMs: number
 }
 
-function boundedText(value: unknown, limit = 2_048): string | null {
+function boundedText(value: unknown, limit = 2_048, redact: (text: string) => string = redactLogSecrets): string | null {
   if (typeof value !== 'string' || value.length === 0) return null
-  const redacted = redactLogSecrets(value)
+  const redacted = redact(value)
   if (redacted.length <= limit) return redacted
   if (redacted !== value) return '[redacted]'
   return redacted.slice(0, limit)
@@ -89,8 +89,8 @@ function requestPath(value: unknown): string | null {
   const pathOnly = value.split(/[?#]/u, 1)[0] ?? ''
   let decodedPath = pathOnly
   try { decodedPath = decodeURIComponent(pathOnly) } catch { /* Keep malformed URL escapes as written. */ }
-  // boundedText's redactLogSecrets keeps only an ad invitation link's path prefix (decision 224).
-  return boundedText(decodedPath)
+  // Paths and referring pages also lose every run long enough to hold an ad invitation token (decision 224).
+  return boundedText(decodedPath, 2_048, text => redactLogText(text))
 }
 
 function finiteInteger(value: unknown): number | null {

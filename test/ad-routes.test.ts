@@ -5,8 +5,9 @@ import sharp from 'sharp'
 import type { Context } from 'hono'
 import type { Resident } from '../src/core.ts'
 import { mountAdRoutes, type AdRouteDependencies } from '../src/ad-routes.ts'
-import { AD_REQUEST_REFUSALS, type AdQuery } from '../src/ad-requests.ts'
+import { AD_REQUEST_REFUSALS, adInvitationTokenHash, type AdQuery } from '../src/ad-requests.ts'
 import { AD_NOT_IN_APP } from '../src/advertise-page.ts'
+import { checkAdPictureHeader } from '../src/ad-picture.ts'
 
 const ORIGIN = 'https://1f3d9.com'
 const HASH = 'a'.repeat(64)
@@ -28,6 +29,7 @@ function harness(options: Readonly<{
   admission?: 'admitted' | 'limited' | 'full'
   waiting?: number
   invitation?: Record<string, unknown> | null
+  liveTokens?: readonly string[]
 }> = {}): Harness {
   const calls: string[] = []
   const saved: Record<string, unknown>[] = []
@@ -41,6 +43,10 @@ function harness(options: Readonly<{
       return [{ id: 7 }]
     }
     if (tag === 'ads:invitation') return options.invitation ? [options.invitation] : []
+    if (tag === 'ads:tokens') {
+      const live = new Set((options.liveTokens ?? []).map(adInvitationTokenHash))
+      return [{ found: (params[0] as string[]).some(hash => live.has(hash)) }]
+    }
     if (tag === 'ads:list') return []
     return []
   }
@@ -88,7 +94,7 @@ test('a send from the Advertise page is rebuilt and saved; nothing about the sen
   const response = await send(app, sent)
   assert.equal(response.status, 201)
   assert.deepEqual(await response.json(), { saved: true, request_id: 7 })
-  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'])
+  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'], 'no run long enough for a token, so no lookup')
   assert.equal(saved.length, 1)
   assert.equal(saved[0]!.sentBy, 'public')
   assert.notEqual(saved[0]!.picture, sent.picture, 'only the rebuilt copy is saved')
@@ -118,7 +124,8 @@ test('a mistake found before decoding uses none of the day\'s tries', async () =
     [{ link: 'http://bramblecrumb.example/order' }, AD_REQUEST_REFUSALS.link],
     [{ link: 'https://bit.ly/abc' }, AD_REQUEST_REFUSALS.linkShortener],
     [{ link: 'https://bit.ly./abc' }, AD_REQUEST_REFUSALS.linkShortener],
-    [{ link: 'https://WWW.TinyURL.com../abc' }, AD_REQUEST_REFUSALS.linkShortener],
+    [{ link: 'https://WWW.TinyURL.com./abc' }, AD_REQUEST_REFUSALS.linkShortener],
+    [{ link: 'https://WWW.TinyURL.com../abc' }, AD_REQUEST_REFUSALS.linkHost],
     [{ link: 'https://127.0.0.1/order' }, AD_REQUEST_REFUSALS.linkHost],
     [{ line: '' }, AD_REQUEST_REFUSALS.line],
     [{ email: 'not an email' }, AD_REQUEST_REFUSALS.email],
@@ -217,7 +224,7 @@ test('an invitation page shows spot, price and deadline while open, and says clo
   assert.equal(page.status, 200)
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
   const html = await page.text()
-  for (const part of ['Window top', '$30 a month', '2030-01-08 10:00 UTC', 'Tea &lt;b&gt;shop&lt;/b&gt;']) assert.ok(html.includes(part), part)
+  for (const part of ['Window top', '$30 a month', '2030-01-08 10:00 UTC', 'Tea &lt;b&gt;shop&lt;/b&gt;', 'Keep this link to yourself. Anyone with it can open this invitation.']) assert.ok(html.includes(part), part)
 
   const closed = harness({ invitation: null })
   const gone = await closed.app.request(`/ads/invite/${'A'.repeat(43)}`)
@@ -263,8 +270,8 @@ test('every founder ad route refuses a missing key and any resident but founder 
 })
 
 test('a pasted invitation link is refused as a private code in the link, the line or the email, and uses no try', async () => {
-  const { app, calls, saved } = harness()
   const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const { app, calls, saved } = harness({ liveTokens: [token] })
   const cases: readonly Record<string, unknown>[] = [
     { link: `https://1f3d9.com/ads/invite/${token}` },
     { link: `https://bramblecrumb.example/order?from=https%3A%2F%2F1f3d9.com%2Fads%2Finvite%2F${token}` },
@@ -277,7 +284,7 @@ test('a pasted invitation link is refused as a private code in the link, the lin
     assert.equal(response.status, 400, JSON.stringify(override))
     assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret)
   }
-  assert.deepEqual(calls, [], 'no try was counted')
+  assert.deepEqual(calls, cases.map(() => 'ads:tokens'), 'only the token lookup ran; no try was counted')
   assert.deepEqual(saved, [])
 })
 
@@ -304,4 +311,121 @@ test('a JPEG that shows on its side is refused before any try is used', async ()
   }
   assert.deepEqual(calls, [], 'no try was counted')
   assert.deepEqual(saved, [])
+})
+
+// Fix round 3, invariant I2: a live invitation token anywhere in the link, line or email is found
+// by its hash before a try, however the address around it is written; look-alikes are not refused.
+test('I2: a live invitation token in any field is refused with no try, and a look-alike with no live token is saved', async () => {
+  const token = 'Q3h5a2J2c1V0b2tlbl9vbmx5X2Zvcl90ZXN0aW5nX2E'
+  const escapeOnce = (text: string) => [...text].map(character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`).join('')
+  const escapeTwice = (text: string) => escapeOnce(text).replaceAll('%', '%25')
+  // Each form fits all three fields: the line holds at most 100 characters.
+  const forms = [
+    `/ads/./invite/${token}`,
+    `/ads\\invite/${token}`,
+    `/ads/invite/xyz${token}abc`,
+    `/ads/invite/${escapeOnce(token.slice(0, 12))}${token.slice(12)}`,
+    `/ads/invite/${escapeTwice(token.slice(0, 8))}${token.slice(8)}`,
+  ]
+  const cases: Record<string, unknown>[] = [
+    { link: `https://1f3d9.com/ads/invite/${escapeOnce(token)}` },
+    { link: `https://1f3d9.com/ads/invite/${escapeTwice(token)}` },
+  ]
+  for (const form of forms) {
+    cases.push({ link: `https://1f3d9.com${form}` }, { line: `see ${form}` }, { email: `x${form}@bramblecrumb.example` })
+  }
+  const { app, calls, saved } = harness({ liveTokens: [token] })
+  for (const override of cases) {
+    const before = calls.length
+    const response = await send(app, await body(override))
+    assert.equal(response.status, 400, JSON.stringify(override))
+    assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.secret, JSON.stringify(override))
+    assert.deepEqual(calls.slice(before), ['ads:tokens'], `no try: ${JSON.stringify(override)}`)
+  }
+  assert.equal(cases.length, 17)
+  const founderSend = await send(app, await body({ link: `https://1f3d9.com/ads/./invite/${token}` }), { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send')
+  assert.equal(founderSend.status, 400, 'the founder test path is held to the same rule')
+  assert.ok(!calls.includes('ads:admit'))
+  assert.deepEqual(saved, [])
+
+  for (const link of ['https://example.org/ads/invite/', 'https://example.org/ads/invite/abc']) {
+    const looksLike = harness({ liveTokens: [token] })
+    const response = await send(looksLike.app, await body({ link }))
+    assert.equal(response.status, 201, link)
+    assert.equal(looksLike.saved.length, 1, link)
+  }
+  const unknown = harness({ liveTokens: [token] })
+  const notMade = 'R'.repeat(43)
+  const response = await send(unknown.app, await body({ link: `https://1f3d9.com/ads/invite/${notMade}` }))
+  assert.equal(response.status, 201, 'a token-shaped run for no invitation is not refused for that reason')
+})
+
+// Fix round 3, invariant I3: a picture whose header cannot be read, or fails a pre-decode check, is
+// refused before a try; only pictures that pass the header read may use one.
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296
+  }
+}
+
+/** The header read, written independently of the city's own: bytes, then sharp's metadata only. */
+async function passesHeaderRead(bytes: Buffer): Promise<boolean> {
+  if (!checkAdPictureHeader(bytes).ok) return false
+  try {
+    const metadata = await sharp(bytes, { limitInputPixels: 1456 * 180, failOn: 'warning', pages: 1, animated: false }).metadata()
+    const format = bytes[0] === 0x89 ? 'png' : 'jpeg'
+    return (metadata.pages ?? 1) === 1 && metadata.format === format && (metadata.orientation ?? 1) < 5
+      && metadata.width === 1456 && metadata.height === 180
+  } catch {
+    return false
+  }
+}
+
+async function patternedPictures(): Promise<readonly Buffer[]> {
+  const raw = Buffer.alloc(1456 * 180 * 3)
+  for (let index = 0; index < raw.length; index += 1) raw[index] = (index * 7 + Math.floor(index / 4368) * 13) % 256
+  const image = () => sharp(raw, { raw: { width: 1456, height: 180, channels: 3 } })
+  return [await image().png({ compressionLevel: 9 }).toBuffer(), await image().jpeg({ quality: 60 }).toBuffer()]
+}
+
+test('I3: 2,400 damaged PNG and JPEG copies answer 201 or 400, and a try is used exactly when the header read passed', { timeout: 600_000 }, async () => {
+  const [png, jpeg] = await patternedPictures()
+  const bad = Buffer.from(png!)
+  bad[29]! ^= 1
+  const random = seededRandom(0x1f3d9224)
+  const copies: Buffer[] = [bad]
+  // Half the damage lands anywhere in the file and half in its first 1,024 bytes, where the header is.
+  const position = (length: number) => Math.floor(random() * (random() < 0.5 ? length : Math.min(length, 1_024)))
+  for (const original of [png!, jpeg!]) {
+    for (let index = 0; index < 1_200; index += 1) {
+      if (random() < 0.7) {
+        const flipped = Buffer.from(original)
+        flipped[position(flipped.length)]! ^= 1 << Math.floor(random() * 8)
+        copies.push(flipped)
+      } else {
+        copies.push(Buffer.from(original.subarray(0, position(original.length))))
+      }
+    }
+  }
+  const { app, calls } = harness()
+  let passed = 0
+  let tries = 0
+  for (const [index, copy] of copies.entries()) {
+    const before = calls.length
+    const response = await send(app, await body({ picture: copy.toString('base64') || 'AAAA' }))
+    assert.ok(response.status === 201 || response.status === 400, `copy ${index} answered ${response.status}`)
+    const usedTry = calls.slice(before).includes('ads:admit')
+    const headerPassed = await passesHeaderRead(copy)
+    assert.equal(usedTry, headerPassed, `copy ${index}: a try is used exactly when the header read passed`)
+    if (index === 0) assert.equal(usedTry, false, 'the reviewer\'s bad[29] ^= 1 PNG uses no try')
+    passed += headerPassed ? 1 : 0
+    tries += usedTry ? 1 : 0
+  }
+  assert.equal(copies.length, 2_401)
+  assert.equal(tries, passed)
+  assert.ok(passed > 1_000 && copies.length - passed >= 100, `both outcomes are well covered (${passed} passed the header read)`)
 })
