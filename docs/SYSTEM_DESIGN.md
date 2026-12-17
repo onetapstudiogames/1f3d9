@@ -2792,8 +2792,10 @@ otherwise the old checkout closes and a new id is used. A subscription is saved
 shown, so a second subscription can never be shown. `custom_id` is the version id; the return
 and cancel addresses carry only the checkout's own id. The listener at `/ads/paypal/webhook`
 refuses a notice without PayPal's signature headers with 401 before reading the body, answers
-503 until the keys are set, reads at most 1048576 bytes with or without a Content-Length, and
-checks the signature against `ADS_PAYPAL_WEBHOOK_ID` before reading the notice. A sale counts
+503 until the keys are set, refuses a declared Content-Length over 1048576 bytes before
+reading, and refuses a body over 1048576 bytes after the framework read when none is declared
+(AGENTS.md rule 7; the host caps every request body), and checks the signature against
+`ADS_PAYPAL_WEBHOOK_ID` before reading the notice. A sale counts
 only for a subscription the city saved, in the current environment, on the version's plan, at
 its price, in US dollars (and the version id when PayPal sends `custom`); anything else changes
 nothing. Each sale id is saved once in `ad_sales` with its covered month in one transaction that
