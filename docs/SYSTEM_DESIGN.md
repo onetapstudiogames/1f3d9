@@ -2549,7 +2549,10 @@ POST /tools                 CSRF-bound human community-tool submission into the 
 POST /api/free-credit-requests the window's Free Credits! request to founder #1: same-origin browser only, no CORS; exactly {"post_url","resident_handle"} in `application/json` ≤4096 bytes; 3 per connection per UTC day (decision 212)
 GET  /advertise             the Advertise page (decision 224): spots, prices and the How it works fold while `ADS_OPEN=on`, otherwise "not open yet"; `from=app` answers "Not in the app."
 POST /advertise/send        an ad request to founder #1: same-origin browser only, no CORS, outside /api; exactly {"spot","picture","link","line","email"} in `application/json` of at most 256 KB; open only while `ADS_OPEN=on`; 3 per connection per UTC day; at most 50 waiting (decision 224)
-GET  /ads/invite/:token     an ad invitation: spot, price and deadline while open, otherwise "closed"; no-store, no referrer; `from=app` answers "Not in the app." (decision 224)
+GET  /ads/invite/:token     an ad invitation: spot, price and deadline while open, otherwise "closed"; no-store, no referrer; `from=app` answers "Not in the app." (decision 224); since decision 225 it shows Accept when paying is available for it
+POST /ads/accept            Accept on an open ad invitation (decision 225): same-origin form, exactly invitation=<the link's token> as application/x-www-form-urlencoded of at most 256 bytes; answers an HTML page with a plain link to PayPal, or why there is none; `from=app` answers "Not in the app."
+GET  /ads/checkout          the PayPal return and cancel page: id=<the checkout's own 32-hex id>, optional left=paypal; says whether that checkout's payment was recorded; `from=app` answers "Not in the app." (decision 225)
+POST /ads/paypal/webhook    the ads' own PayPal listener, outside /api (decision 225): 401 without PayPal's five signature headers, before the body is read; 503 until all four ADS_PAYPAL_* settings are set; at most 1048576 bytes; the signature is checked against ADS_PAYPAL_WEBHOOK_ID before the notice is read; 503 for a subscription the city has not saved, so PayPal sends it again
 GET  /changelog             plain-language, dated, categorized notes from the checked-in CHANGELOG.md, as a guide-styled page
 GET  /changelog.txt         the exact same checked-in CHANGELOG.md content, as plain text
 GET  /api/changelog        the same entries as JSON, one bullet per entry with an id from the embed ledger (never reused; kept when the text is unchanged, even across a date or category move, and when it is reworded in place while nothing else in its date and category is added or removed in the same change; otherwise the reworded entry gets a new id and the old id answers 404), newest id first; before_id, after_id, and limit page it (default 10, 1..200); also deployment_commit, text_sha256 of the /changelog.txt bytes, and newest_id
@@ -2620,7 +2623,8 @@ POST /api/founder/showing-room/control auth, resident #1 root key only; request_
 GET  /api/internal/showing-room-close CRON_SECRET only; no query options; private recorded result for the due Monday slot
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
-GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you; waiting and showing stay empty until paying and showing arrive): the private ad list, newest first, at most 200, with the owner's checklist; reading it deletes what has run out (decision 224)
+GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you, which also holds Refund due; waiting means a PayPal checkout was made and no payment counted, showing means paid through now): the private ad list, newest first, at most 200, with the owner's checklist and, since decision 225, each ad's paid_through, refund_due and billing; reading it deletes what has run out (decision 224)
+POST /api/founder/ads/paypal-plans auth, founder #1 root key, no body: makes any missing monthly plan ($5, $15, $30) for the server's own ADS_PAYPAL_ENV with the server's ADS_PAYPAL_* keys, never changes one in place, and reports each as PayPal reads it back: ACTIVE, USD, 1 MONTH, auto_bill_outstanding false, payment_failure_threshold 1 (decision 225)
 GET  /api/founder/ads/requests/:id/picture auth, founder #1 root key: the rebuilt picture of one request, `default-src 'none'`, nosniff, no-store
 POST /api/founder/ads/requests/:id/approve auth, founder #1 root key, no body: one step makes the ad's version and an invitation open 7 days; answers the invitation link once (only its hash is kept)
 POST /api/founder/ads/requests/:id/decline auth, founder #1 root key, no body: declines a waiting request
@@ -2762,14 +2766,46 @@ deleted 30 days after a decline, a withdrawal or a close, when a request is sent
 and the link as plain text. An invitation token is 32 random bytes in base64url, exactly 43
 characters. The log drain (`request_path`, `user_agent` and `message`) replaces every run of
 43 or more letters, digits, `-` and `_` with `[redacted invitation]`, as sent and after each
-of up to five decodes, with no keyword needed; when the drain stores a decoded form,
+of up to five decodes, with no keyword needed; when the drain changes a field,
 control characters in it become `?`. The failure-log export (`requestPath`,
 `requestReferer` and the diagnostics' `path`) decodes a path once, then redacts it the same
 way, and writes no control character: each one left in any string it writes becomes `?`. So
 no typo, escape, case change or text around a link can leave its token behind within five
 decodes. Other runs that long are redacted there too, for
-example a 64-character hex hash in a log message; that is the accepted cost. Accept, paying
-and showing ads come later.
+example a 64-character hex hash in a log message; that is the accepted cost. Showing ads
+comes later.
+
+Paying for an ad (decision 225) is TWAMD's business, outside the city, on the ads' own PayPal
+app: `src/ad-paypal.ts` reads only `ADS_PAYPAL_CLIENT_ID`, `ADS_PAYPAL_CLIENT_SECRET`,
+`ADS_PAYPAL_WEBHOOK_ID` and `ADS_PAYPAL_ENV` and maps them onto the names the existing PayPal
+plumbing reads, so `verifyPayPalWebhook` and the access token come from the fee-credit code
+unchanged while no fee-credit key, table or function is used. Founder #1 makes one monthly plan
+per price per PayPal environment (`ad_paypal_plans`), read back and reported, never changed in
+place. While `ADS_OPEN` is not `on`, Accept works only for an invitation whose request came from
+the founder test path. Accept saves an `ad_checkout_attempts` row with its own
+`ad-checkout-<32 hex>` PayPal request id before PayPal is called, one open per version and
+environment; a repeat or a second Accept at once gets that row, a lost answer is asked again
+with the same id (PayPal keeps request ids 72 hours), and after 72 hours PayPal's list of
+subscriptions for that plan is read first: a live one carrying the version id is linked, and
+otherwise the old checkout closes and a new id is used. A subscription is saved
+(`ad_subscriptions`, one live per version by a partial unique index) before its PayPal link is
+shown, so a second subscription can never be shown. `custom_id` is the version id; the return
+and cancel addresses carry only the checkout's own id. The listener at `/ads/paypal/webhook`
+refuses a notice without PayPal's signature headers with 401 before reading the body, answers
+503 until the keys are set, reads at most 1048576 bytes with or without a Content-Length, and
+checks the signature against `ADS_PAYPAL_WEBHOOK_ID` before reading the notice. A sale counts
+only for a subscription the city saved, in the current environment, on the version's plan, at
+its price, in US dollars (and the version id when PayPal sends `custom`); anything else changes
+nothing. Each sale id is saved once in `ad_sales` with its covered month in one transaction that
+takes an advisory lock per sale id and locks the subscription and version: from the later of
+the sale and the time paid through to the same day and UTC time the next month, clamped to that
+month's last day. A first payment after the invitation's deadline or withdrawal, or any payment
+after a take-down, is saved as not counted, sets the version's `refund_due`, and the city then
+cancels that billing at PayPal; a failed cancel is shown on the owner's list. A sale for an
+unsaved subscription answers 503 so PayPal sends it again. Refunds and reversals are kept in
+`ad_money_events` by PayPal event id, held until their sale arrives; a reversal, or refunds
+adding up to the sale, end that sale's month. Other verified notices, such as disputes, are kept
+by event id. The never-paid deletion above skips a version whose checkout reached PayPal.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

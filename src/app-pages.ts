@@ -160,7 +160,9 @@ export const appPagePurchaseLinks: MiddlewareHandler = async (c, next) => {
   const html = contentType.includes('text/html')
   const legal = LEGAL_PATHS.has(c.req.path)
   // The one exception to keeping every legal word: the Terms leave out the weekly PayPal allowance (decision 200).
-  const source = c.req.path === TERMS_PATH ? served.replace(html ? TERMS_LEFT_OUT_IN_APP.html : TERMS_LEFT_OUT_IN_APP.text, '') : served
+  const source = c.req.path === TERMS_PATH
+    ? TERMS_LEFT_OUT_IN_APP.reduce((page, part) => page.replace(html ? part.html : part.text, ''), served)
+    : served
   // Keep every legal word. Only remove the ability to click through to a purchase.
   const content = html && !legal
     ? source.replace(/<p\b[^>]*>[\s\S]*?<\/p>/giu, paragraph => paragraph.includes('/buy') ? '' : paragraph)

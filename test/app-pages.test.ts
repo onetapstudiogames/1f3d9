@@ -50,7 +50,7 @@ test('app pages hide purchase links and sentences, preserve legal text, and cann
     assert.equal(embedded.headers.get('cache-control'), 'no-store')
   }
   const terms = await app.request('/terms?from=app', { headers: { accept: 'text/plain' } })
-  assert.equal(await terms.text(), TERMS_TEXT.replace(WEEKLY_PAYPAL_PARAGRAPH, ''))
+  assert.equal(await terms.text(), TERMS_TEXT.replace(WEEKLY_PAYPAL_PARAGRAPH, '').replace(BUYING_AN_AD_SECTION, ''))
 })
 
 test('only the web Window offers the Android app install link and launch notice', async () => {
@@ -112,6 +112,9 @@ const WEEKLY_PAYPAL_PARAGRAPH = [
   'deliver the same payment twice.',
 ].join('\n') + '\n\n'
 const WEEKLY_PAYPAL_PARAGRAPH_HTML = WEEKLY_PAYPAL_PARAGRAPH.replaceAll("'", '&#39;')
+// Decision 225 widens decision 200: the whole Buying an ad section goes too, with its blank line.
+const BUYING_AN_AD_SECTION = /BUYING AN AD\n------------\nAn ad on the public window is bought from TWAMD LLC, outside the city\.[\s\S]*?No number of views is promised\.\n\n/u.exec(TERMS_TEXT)?.[0] ?? 'missing'
+const BUYING_AN_AD_SECTION_HTML = BUYING_AN_AD_SECTION.replaceAll("'", '&#39;')
 const LEGAL_MARKET_NAV_ITEM = /\s*<a href="\/market"(?: aria-current="page")?>Market<\/a>/gu
 const LEGAL_PAGE_PATHS = ['/terms', '/privacy', '/delete', '/support'] as const
 const ACCEPT_TYPES = ['text/html', 'text/plain'] as const
@@ -129,21 +132,25 @@ function occurrences(text: string, part: string): number {
   return text.split(part).length - 1
 }
 
-test('the Terms page opened from the app leaves out the weekly PayPal allowance paragraph and nothing else', async () => {
+test('the Terms page opened from the app leaves out the weekly PayPal allowance paragraph and Buying an ad, and nothing else', async () => {
   const { withMarker, plain } = legalApps()
   assert.equal(occurrences(TERMS_TEXT, WEEKLY_PAYPAL_PARAGRAPH), 1, 'the Terms text carries the paragraph once, word for word')
+  assert.equal(occurrences(TERMS_TEXT, BUYING_AN_AD_SECTION), 1, 'the Terms text carries Buying an ad once')
   const android = /THE ANDROID APP\n---------------\n[\s\S]*?\n\n/u.exec(TERMS_TEXT)?.[0] ?? ''
   assert.match(android, /fee credits as a gift/u)
   for (const accept of ACCEPT_TYPES) {
     const html = accept === 'text/html'
     const paragraph = html ? WEEKLY_PAYPAL_PARAGRAPH_HTML : WEEKLY_PAYPAL_PARAGRAPH
+    const adSection = html ? BUYING_AN_AD_SECTION_HTML : BUYING_AN_AD_SECTION
     const normal = await (await plain.request('/terms', { headers: { accept } })).text()
     assert.equal(occurrences(normal, paragraph), 1, `${accept}: the website serves the paragraph once`)
+    assert.equal(occurrences(normal, adSection), 1, `${accept}: the website serves Buying an ad once`)
     const embedded = await withMarker.request('/terms?from=app', { headers: { accept } })
     const served = await embedded.text()
-    const expected = (html ? normal.replace(LEGAL_MARKET_NAV_ITEM, '') : normal).replace(paragraph, '')
-    assert.equal(served, expected, `${accept}: only the paragraph and its blank line go, beside the header Market item`)
-    assert.doesNotMatch(served, /weekly|allowance|self-funding/iu, accept)
+    const expected = (html ? normal.replace(LEGAL_MARKET_NAV_ITEM, '') : normal).replace(paragraph, '').replace(adSection, '')
+    assert.equal(served, expected, `${accept}: only the paragraph, Buying an ad and their blank lines go, beside the header Market item`)
+    assert.doesNotMatch(served, /weekly|allowance|self-funding|BUYING AN AD|Accept on that page/iu, accept)
+    assert.match(served, /change nothing in the city\.\n\nTHE ANDROID APP/u, accept)
     assert.match(served, /purchaser(?:'|&#39;)s identity to residents or the public\.\n\nAfter x402 evidence/u, accept)
     assert.match(served, /PayPal may\nprocess a whole-dollar purchase/u, accept)
     assert.match(served, /1\.000000 USDC on Base/u, accept)

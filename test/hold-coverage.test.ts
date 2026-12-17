@@ -98,6 +98,9 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/founder/ads/requests/:id/decline' src/ad-routes.ts": 'founder only',
   "POST '/api/founder/ads/versions/:id/withdraw' src/ad-routes.ts": 'founder only',
   "POST '/api/founder/ads/test-send' src/ad-routes.ts": 'founder only; an ad request outside the city',
+  'POST AD_ACCEPT_PATH src/ad-payment-routes.ts': 'an advertiser accepting an invitation and paying TWAMD outside the city, not a resident write (decision 225)',
+  'POST AD_WEBHOOK_PATH src/ad-payment-routes.ts': 'PayPal notices about ad payments, outside the city, not a resident write (decision 225)',
+  "POST '/api/founder/ads/paypal-plans' src/ad-payment-routes.ts": 'founder only; the ads PayPal plans outside the city',
   "POST '/api/founder/labels/end' src/index.ts": 'founder only',
   "POST '/api/flag' src/index.ts": 'flags always work',
   "POST '/api/moderation' src/index.ts": 'founder only; this is where a hold is set',
@@ -154,8 +157,9 @@ test('every write route checks the hold or is always allowed with a reason', () 
   // Decision #167 adds three founder showing room management routes; #204 adds PATCH /api/me/model;
   // #212 adds the Free Credits! request and its founder handle route; #216 adds sending a card
   // and the one registration that accepts, declines or closes one; #217 adds marking yourself
-  // available to talk. #224 adds sending an ad request and four founder ad list routes.
-  assert.equal(routes.length, 97, 'the city has 97 write route registrations; a new one needs a list entry')
+  // available to talk. #224 adds sending an ad request and four founder ad list routes; #225 adds
+  // Accept, the ads PayPal listener and founder #1's plan setup.
+  assert.equal(routes.length, 100, 'the city has 100 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

@@ -1877,6 +1877,55 @@ record is written, never chained with the migration. Rollback is merging the pre
 application; never drop the tables while a request is kept, since the Privacy page
 promises their deletion times.
 
+### Ad payments prerequisite
+
+Paying for an ad (decision 225) needs `db/migrations/20261217_ad_payments.sql` before the
+change merges: the new code writes and reads `ad_paypal_plans`, `ad_checkout_attempts`,
+`ad_subscriptions`, `ad_sales` and `ad_money_events`, and its never-paid deletion and the
+owner's list read `ad_subscriptions` and `ad_sales`, while the old code never names them. Run it
+after the ad requests migration on the same target, in release order. It only creates those
+five tables, their two partial unique indexes and two indexes; no table references residents,
+no fee-credit table is named, and no existing table, function or row changes. Payment rows
+reference `ad_versions` with RESTRICT, so deleting a version never deletes a payment record. It
+runs under a two-second lock limit and a 30-second statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: the four ad requests tables exist, and none of the five new tables exists.
+3. `npm run migrate:preview:ad-payments` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-ad-payments-<yyyymmdd>`:
+   `npm run migrate:production:ad-payments`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`, and every count must be 0.
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name IN ('ad_paypal_plans','ad_checkout_attempts','ad_subscriptions','ad_sales','ad_money_events')
+ORDER BY table_name, ordinal_position;
+SELECT conrelid::regclass, conname, convalidated FROM pg_constraint
+WHERE conrelid IN ('ad_paypal_plans'::regclass,'ad_checkout_attempts'::regclass,'ad_subscriptions'::regclass,
+  'ad_sales'::regclass,'ad_money_events'::regclass)
+ORDER BY 1,2;
+SELECT indexname, indexdef FROM pg_indexes WHERE tablename IN
+  ('ad_paypal_plans','ad_checkout_attempts','ad_subscriptions','ad_sales','ad_money_events') ORDER BY 1;
+SELECT (SELECT count(*) FROM ad_paypal_plans) AS plans, (SELECT count(*) FROM ad_checkout_attempts) AS checkouts,
+  (SELECT count(*) FROM ad_subscriptions) AS subscriptions, (SELECT count(*) FROM ad_sales) AS sales,
+  (SELECT count(*) FROM ad_money_events) AS notices;
+```
+
+Record it in `city-ops/fixes/<date>-ad-payments-migrate-record.md`. Merge only after the
+record is written, never chained with the migration. After the deploy, read
+`/api/official` `deployment_commit`, and check that `POST /ads/paypal/webhook` without
+PayPal's signature headers answers 401, with and without a Content-Length. The four
+`ADS_PAYPAL_*` settings and the plans are the owner's later steps under "Ad payments" in
+ENVIRONMENT.md; never add `ADS_OPEN` for them. Rollback is merging the previous application;
+never drop the tables while a payment record is kept.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

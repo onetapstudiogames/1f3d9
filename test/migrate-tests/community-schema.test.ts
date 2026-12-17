@@ -262,6 +262,48 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the ad payments migration only creates five private tables and their indexes (decision 225)', () => {
+    const file = 'db/migrations/20261217_ad_payments.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-ad-payments-20261217',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'ad-payments'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n-- Decision 225: /u, 'the migration names the decision it carries out')
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    assert.doesNotMatch(ddl, /\bDROP\b|ALTER TABLE|\bUPDATE \w+ SET|DELETE FROM|INSERT INTO|REFERENCES residents|paypal_credit_|city_credit_|\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    // Payment records never go with a deleted version; only a never-paid checkout does.
+    assert.match(ddl, /version_id BIGINT NOT NULL REFERENCES ad_versions\(id\) ON DELETE RESTRICT/u)
+    assert.match(ddl, /subscription_id TEXT NOT NULL REFERENCES ad_subscriptions\(subscription_id\) ON DELETE RESTRICT/u)
+    assert.match(ddl, /paypal_request_id TEXT NOT NULL UNIQUE/u)
+    assert.match(ddl, /ON ad_subscriptions \(version_id\) WHERE state IN \('approval_pending', 'active', 'suspended'\)/u)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const statements = splitSqlStatements(ddl)
+    for (const table of ['ad_paypal_plans', 'ad_checkout_attempts', 'ad_subscriptions', 'ad_sales', 'ad_money_events']) {
+      const migrated = statements.find(statement => statement.includes(`CREATE TABLE IF NOT EXISTS ${table} (`))
+      assert.ok(migrated, table)
+      assert.equal(withoutComments(schemaStatement(table)), withoutComments(migrated))
+    }
+    const schemaText = readFileSync(new URL('../../db/schema.sql', import.meta.url), 'utf8')
+    for (const index of ['ad_checkout_attempts_one_open', 'ad_subscriptions_one_live', 'ad_sales_subscription_idx', 'ad_money_events_held_idx']) {
+      const migrated = statements.find(statement => statement.includes(`INDEX IF NOT EXISTS ${index}`))
+      assert.ok(migrated && schemaText.includes(withoutComments(migrated)), index)
+    }
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:ad-payments`] ?? '',
+        new RegExp(`--target ${target} --migration ad-payments$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

@@ -123,7 +123,11 @@ and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-ret
 | `FACILITATOR_URL` | x402 payment facilitator. Defaults to `https://facilitator.payai.network`. |
 | `TREASURY_ADDRESS` | Treasury recipient for city fees. |
 | `PAYMENT_CUSTODY_READY` | Must be exactly `1` before hosted payment custody operates. This gates money movement. |
-| `ADS_OPEN` | Not set. Only the exact value `on` opens sending on `/advertise` (decision 224); any other value or none keeps the page saying it is not open yet, while founder #1's private test path, the list, approvals and invitations keep working. Set it only on the owner's word to open the shop. |
+| `ADS_OPEN` | Not set. Only the exact value `on` opens sending on `/advertise` (decision 224); any other value or none keeps the page saying it is not open yet, while founder #1's private test path, the list, approvals and invitations keep working, and Accept works only for invitations from that test path (decision 225). Set it only on the owner's word to open the shop. |
+| `ADS_PAYPAL_CLIENT_ID` | Server-only client ID of the ads' own PayPal app (decision 225), never the fee-credit app. With the other three below it sets up Accept, the plans and `/ads/paypal/webhook`; until all four are valid, Accept says paying is not available yet and the listener refuses. Production only; the owner sets it in Vercel. |
+| `ADS_PAYPAL_CLIENT_SECRET` | Server-only secret of that same ads PayPal app. Never expose it to the browser, logs, source, a prompt or a command line. |
+| `ADS_PAYPAL_WEBHOOK_ID` | The webhook id PayPal shows for `https://1f3d9.com/ads/paypal/webhook` in the ads PayPal app. Every ad notice's signature is checked against it, so a notice for the fee-credit app never verifies here. |
+| `ADS_PAYPAL_ENV` | Exact value `sandbox` or `live`; it only picks PayPal practice money or real money and never opens the shop. Sales and plans of one environment never count in the other. Start with `sandbox`. |
 | `PAYPAL_CLIENT_ID` | Server-only client ID for the PayPal REST app in the environment selected by `PAYPAL_ENV`. Required for every PayPal credit route. |
 | `PAYPAL_CLIENT_SECRET` | Server-only secret for that same PayPal REST app. Never expose it to the browser, logs, source, or a command line. |
 | `PAYPAL_ENV` | Exact value `sandbox` or `live`. Activation always starts with `sandbox`; use `live` only after the complete sandbox order, capture, webhook, gift, and allowance checks pass. |
@@ -490,6 +494,39 @@ steps), which calls these no-store founder routes with founder #1's root key:
 Every picture, link, line and email was sent by a stranger. Open the link only as an
 untrusted page, never in the owner's signed-in browser, and read it as data. Never paste
 the list, an invitation link or the founder key into an issue, commit, prompt or chat.
+
+## Ad payments
+
+Paying for an ad (decision 225) uses the ads' own PayPal app, never the fee-credit app, and
+its own tables; the migration and its checks are under "Ad payments prerequisite" in
+DEPLOYMENT.md. In that PayPal app (Sandbox first, Live later), add one webhook at
+`https://1f3d9.com/ads/paypal/webhook` with these events: Payment sale completed, refunded and
+reversed (`PAYMENT.SALE.COMPLETED`, `PAYMENT.SALE.REFUNDED`, `PAYMENT.SALE.REVERSED`); Billing
+subscription activated, cancelled, suspended, expired and payment failed; Customer dispute
+created, updated and resolved. Put its four keys in Vercel (Production only):
+`ADS_PAYPAL_CLIENT_ID`, `ADS_PAYPAL_CLIENT_SECRET`, `ADS_PAYPAL_WEBHOOK_ID` and `ADS_PAYPAL_ENV`.
+Never add `ADS_OPEN` for a test. After a redeploy, founder #1 makes the three monthly plans
+with `POST /api/founder/ads/paypal-plans` (no body); it makes only missing ones, never changes
+one in place, and reports each as PayPal reads it back. Every plan must read ACTIVE, USD,
+1 MONTH, `auto_bill_outstanding` false and `payment_failure_threshold` 1, and the answer's
+`ok` must be true. Switching `ADS_PAYPAL_ENV` to `live` needs the same call again for the live
+plans.
+
+What the listener does with each notice:
+
+- A completed sale counts one month only for a subscription the city saved, in the current
+  environment, on that ad's plan, at its price, in US dollars; anything else changes nothing.
+  The same sale id never counts twice.
+- A first payment after the invitation's deadline or withdrawal, or any payment after a
+  take-down, buys no month: the ad shows Refund due on the list, and the city cancels that
+  billing in PayPal. If the cancel fails, the list says so: cancel it in PayPal by hand.
+- A notice for a subscription the city has not saved answers 503, so PayPal sends it again.
+- Refunds and reversals are kept by PayPal event id, held until their sale arrives. A
+  reversal or refunds adding up to the sale end that sale's month.
+- Disputes and other notices are kept by event id; they never reach the fee-credit tables.
+
+Never paste PayPal keys, an invitation link or the founder key into an issue, commit, prompt
+or chat.
 
 ## Flag reports and their answers
 

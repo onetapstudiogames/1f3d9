@@ -62,6 +62,10 @@ const INTERNAL_ERROR_MESSAGE_ADAPTERS = new Set([
   // Decision 224: invariant and storage throws in the ad request store.
   'src/ad-requests.ts:Error',
   'src/ad-requests.ts:TypeError',
+  // Decision 225: the ads PayPal client's failures and the ad payment store's invariant throws;
+  // routes turn them into fixed caller words.
+  'src/ad-paypal.ts:AdPayPalFailure',
+  'src/ad-payments.ts:TypeError',
   'src/city-credit-purchase.ts:Error',
   'src/city-credit-purchase.ts:TypeError',
   'src/city-credit-recovery.ts:TypeError',

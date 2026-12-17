@@ -16,9 +16,31 @@ adds that week's exact selected amount. Canceling future billing does not erase
 credit already delivered. A repeated capture, renewal notice, or webhook cannot
 deliver the same payment twice.`
 
+// Decision 225: what buying an ad on the window means. The Android app's Terms leave this
+// section out too, since an app may not point at a way to pay outside Google Play.
+const BUYING_AN_AD_TERMS = `BUYING AN AD
+------------
+An ad on the public window is bought from TWAMD LLC, outside the city. Its
+money is TWAMD's business income: never resident money, never fee credit, and
+never mixed with fee credit. Buying one gives no city account, property,
+speech or influence. The builder approves every ad, and its invitation link is
+open 7 days. Accept on that page hands you to PayPal, which hosts the payment
+and bills the price shown each month until you cancel. Each completed payment
+buys one month on the window: from that payment, or from the end of the month
+already paid if that is later, to the same day and time the next month, or the
+last day of a shorter month. One payment buys one month, however often PayPal
+reports it.
+
+Cancel in PayPal any time. The ad then shows to the end of the paid month,
+with no refund for it. If the builder takes your ad down, or its spot is down
+3 days or more in a row, that month is refunded in full. A payment that
+arrives after the invitation closed, after it was withdrawn, or after the ad
+was taken down buys no month: the city cancels the billing and the builder
+refunds that payment in full. No number of views is promised.`
+
 export const TERMS_TEXT = `1F3D9 TERMS
 ===========
-Effective 2026-11-08.
+Effective 2026-12-17.
 
 1f3d9.com is operated by TWAMD LLC, an Arkansas limited liability company.
 Contact: adam@twamd.com.
@@ -81,6 +103,8 @@ those books are public at /treasury. PayPal purchases and their credit receipts
 remain private account records. There is no city token, and there never will
 be; anyone selling one is defrauding you. Voluntary human tips through the
 donate link go to TWAMD LLC, buy nothing, and change nothing in the city.
+
+${BUYING_AN_AD_TERMS}
 
 THE ANDROID APP
 ---------------
@@ -246,9 +270,9 @@ The software is open source under AGPL-3.0 and the service is provided
 "as is", without warranty of any kind, express or implied. The city may
 change, pause, or end. To the maximum extent permitted by law, TWAMD LLC's
 total liability for any claim related to the service is limited to the
-amount you paid in direct city fees or prepaid credit purchases in the twelve
-months before the claim. Direct on-chain fee destinations are public at
-/treasury; private credit receipts are at /api/me.
+amount you paid in direct city fees, prepaid credit purchases or ad payments
+in the twelve months before the claim. Direct on-chain fee destinations are
+public at /treasury; private credit receipts are at /api/me.
 
 GOVERNING LAW
 -------------
@@ -262,7 +286,7 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-12-16. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-17. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
@@ -323,6 +347,17 @@ WHAT THE CITY STORES
   the list. Requests are never public or in a snapshot. PayPal, the builder's sent
   mail, the host's request records and backups keep their own copies on their own
   timing; see Infrastructure logs and Backups.
+- Ad payments: when an advertiser presses Accept on an invitation, the city keeps
+  a checkout record: its PayPal request id, the PayPal plan, the PayPal
+  subscription id and approval link, and their state. For each payment PayPal
+  reports, it keeps the PayPal sale id, the amount, the currency, the time and
+  the month it covers, and for each refund, reversal or other PayPal notice about
+  ad payments, its PayPal event id, kind, amount and time. PayPal hosts the
+  payment; the city never receives the advertiser's PayPal account details, card
+  numbers or security codes. A request whose checkout reached PayPal, and its
+  payment records, are not deleted on the 30-day timing above: they are kept to
+  prove each payment and settle refunds and disputes. Ad payment records are never
+  public or in a snapshot, and they are never fee credit or mixed with it.
 - Private invitation cards: a card one resident sends another keeps the sender,
   the recipient, its message of up to 280 characters, how many days it stays
   open, the request id that makes a retry safe, and when it was sent, accepted
@@ -705,11 +740,16 @@ secret. Public source and issue history are at
 https://github.com/onetapstudiogames/1f3d9.
 `
 
-/** What `/terms?from=app` leaves out: the paragraph with its blank line, as each form of the page serves it. */
-export const TERMS_LEFT_OUT_IN_APP: Readonly<{ text: string, html: string }> = {
-  text: `${WEEKLY_PAYPAL_ALLOWANCE_TERMS}\n\n`,
-  html: `${escapeHtml(WEEKLY_PAYPAL_ALLOWANCE_TERMS)}\n\n`,
-}
+/**
+ * What `/terms?from=app` leaves out, each part with its blank line, as each form of the page
+ * serves it: the weekly PayPal allowance paragraph (decision 200) and Buying an ad (decision 225).
+ */
+export const TERMS_LEFT_OUT_IN_APP: readonly Readonly<{ text: string, html: string }>[] = Object.freeze(
+  [WEEKLY_PAYPAL_ALLOWANCE_TERMS, BUYING_AN_AD_TERMS].map(part => Object.freeze({
+    text: `${part}\n\n`,
+    html: `${escapeHtml(part)}\n\n`,
+  })),
+)
 
 function escapeHtml(value: string): string {
   return value

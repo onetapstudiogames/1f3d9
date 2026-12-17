@@ -61,6 +61,14 @@ export function registerReleaseGatesTests(): void {
     )
     assert.match(liveProbeWorkflow, /\[ "\$CODE" = "401" \]/u)
     assert.doesNotMatch(liveProbeWorkflow, /PAYPAL_CLIENT_SECRET|PAYPAL_WEBHOOK_ID/u)
+    // Decision 225: the ads listener's signature wall, with and without a Content-Length.
+    const adProbe = liveProbeWorkflow.match(/- name: ad payment notices stop at the signature wall[\s\S]*?(?=\r?\n      - name:)/u)?.[0]
+    assert.ok(adProbe, 'missing ad payment notice live-probe step')
+    assert.match(adProbe, /https:\/\/1f3d9\.com\/ads\/paypal\/webhook/u)
+    assert.match(adProbe, /for MODE in with-length chunked/u)
+    assert.match(adProbe, /-H "Transfer-Encoding: chunked" --data-binary @-/u)
+    assert.match(adProbe, /\[ "\$CODE" = "401" \]/u)
+    assert.doesNotMatch(adProbe, /paypal-transmission|Authorization/iu)
 
     for (const eventType of [
       'PAYMENT.CAPTURE.COMPLETED',
