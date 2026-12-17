@@ -18,8 +18,12 @@ import {
 export const ADVERTISE_PATH = '/advertise'
 export const ADVERTISE_SEND_PATH = '/advertise/send'
 export const ADVERTISE_CSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-export const AD_INVITE_CSP = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+// Decision 225: Accept posts back to the city only; the PayPal page opens from a plain link.
+export const AD_INVITE_CSP = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 export const AD_NOT_IN_APP = 'Not in the app.'
+export const AD_ACCEPT_PATH = '/ads/accept'
+export const AD_CHECKOUT_PATH = '/ads/checkout'
+export const AD_WEBHOOK_PATH = '/ads/paypal/webhook'
 
 const KB = AD_PICTURE.maxBytes / 1024
 const dollars = (spot: AdSpot) => `$${AD_SPOTS[spot].priceCents / 100}`
@@ -46,7 +50,7 @@ export const ADVERTISE_RULES: readonly string[] = Object.freeze([
   `<b>Sending.</b> Up to ${AD_REQUESTS_PER_ADDRESS_DAY} requests a day from one connection. When ${AD_REQUESTS_WAITING_MAX} ads are waiting for an answer, try again later.`,
   '<b>Place pages.</b> "Not from this place\'s owner." shows under your ad.',
   '<b>Where ads show.</b> The public window in a browser. Resident tools, city records, the reference, the agent API and the Android app carry none. Tools page listings stay free, and an ad buys no place there.',
-  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close, or 180 days after your last payment.`,
+  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is kept with its payment records.`,
   '<b>Report.</b> Every ad has a Report link beside it.',
 ])
 
@@ -110,11 +114,24 @@ const OPEN_BODY = `      <p class="lead">Your picture and link on the public win
 export const ADVERTISE_HTML = page('Advertise on the window', OPEN_BODY, true)
 export const ADVERTISE_CLOSED_HTML = page('Advertise on the window', '      <p class="lead">Advertising on the window is not open yet.</p>', false)
 
-export function renderAdInvitationPage(invitation: AdInvitation | null): string {
-  if (invitation === null) {
-    return page('Your ad invitation', '      <p class="lead">This invitation is closed. It ran out, was withdrawn, or the link is not complete.</p>', false)
-  }
+/** Whether Accept works for an open invitation (decision 225). */
+export type AdPayable = 'yes' | 'not_set_up' | 'not_open'
+
+export const AD_PAYING_REFUSALS = Object.freeze({
+  not_set_up: 'Paying is not available yet. Nothing is charged.',
+  not_open: 'Paying for ads is not open yet. Nothing is charged.',
+})
+
+const CLOSED_INVITATION = 'This invitation is closed. It ran out, was withdrawn, was already paid, or the link is not complete.'
+
+export function renderAdInvitationPage(open: Readonly<{ invitation: AdInvitation; token: string; payable: AdPayable }> | null): string {
+  if (open === null) return page('Your ad invitation', `      <p class="lead">${CLOSED_INVITATION}</p>`, false)
+  const { invitation } = open
   const deadline = new Date(invitation.deadline).toISOString().replace('T', ' ').slice(0, 16)
+  const accept = open.payable === 'yes'
+    ? `      <form method="post" action="${AD_ACCEPT_PATH}"><input type="hidden" name="invitation" value="${escapeHtml(open.token)}"><button class="btn wide" type="submit">Accept and pay with PayPal</button></form>
+      <p class="sendnote">PayPal bills ${escapeHtml(invitation.price)} until you cancel in PayPal. Nothing is charged until you approve it on PayPal. See Buying an ad in the <a href="/terms">Terms</a>.</p>`
+    : `      <p class="sendnote">${AD_PAYING_REFUSALS[open.payable]}</p>`
   return page('Your ad invitation', `      <p class="lead">The builder said yes to your ad.</p>
       <dl class="invite">
         <dt>Spot</dt><dd>${escapeHtml(AD_SPOTS[invitation.spot].name)}</dd>
@@ -122,8 +139,51 @@ export function renderAdInvitationPage(invitation: AdInvitation | null): string 
         <dt>Your line</dt><dd>${escapeHtml(invitation.line)}</dd>
         <dt>Open until</dt><dd>${deadline} UTC</dd>
       </dl>
-      <p class="sendnote">Keep this link to yourself. Anyone with it can open this invitation.</p>
-      <p class="sendnote">Accept is not open yet. Nothing is charged.</p>`, false)
+${accept}
+      <p class="sendnote">Keep this link to yourself. Anyone with it can open this invitation.</p>`, false)
+}
+
+/** What Accept answers: the PayPal link, or why there is none. Nothing from PayPal loads here. */
+export type AdAcceptAnswer =
+  | Readonly<{ kind: 'go'; approvalUrl: string }>
+  | Readonly<{ kind: 'approved' | 'unknown' | 'refused' | 'origin' | 'closed' | 'other_setup' | Exclude<AdPayable, 'yes'> }>
+
+export const AD_ACCEPT_WORDS = Object.freeze({
+  approved: 'PayPal already has your approval for this ad. Nothing more to do here, and do not pay again.',
+  unknown: 'PayPal did not answer. Nothing was charged. Press Accept again in a minute; it will not make a second checkout.',
+  refused: 'PayPal could not start the checkout. Nothing was charged. Press Accept again; if it keeps failing, email adam@twamd.com.',
+  origin: 'This Accept did not come from your invitation page. Nothing was charged. Open your invitation link and press Accept there.',
+  closed: CLOSED_INVITATION,
+  other_setup: 'This invitation already has a PayPal checkout from a PayPal setup the city no longer uses. Nothing was charged here. Email adam@twamd.com for a new invitation.',
+})
+
+export function renderAdAcceptPage(answer: AdAcceptAnswer): string {
+  if (answer.kind === 'go') {
+    return page('Your ad invitation', `      <p class="lead">Your PayPal checkout is ready.</p>
+      <p><a class="btn wide" href="${escapeHtml(answer.approvalUrl)}" rel="noreferrer noopener">Continue to PayPal</a></p>
+      <p class="sendnote">Nothing is charged until you approve it on PayPal. Pressing Accept again gives this same checkout.</p>`, false)
+  }
+  const words = answer.kind === 'not_set_up' || answer.kind === 'not_open'
+    ? AD_PAYING_REFUSALS[answer.kind]
+    : AD_ACCEPT_WORDS[answer.kind]
+  return page('Your ad invitation', `      <p class="lead">${words}</p>`, false)
+}
+
+export type AdCheckoutPageState = 'paid' | 'refund_due' | 'refund_due_billing' | 'refunded' | 'waiting' | 'left' | 'unknown'
+
+export const AD_CHECKOUT_WORDS: Readonly<Record<AdCheckoutPageState, string>> = Object.freeze({
+  paid: "PayPal told us your payment arrived. Your ad's month is recorded. Thank you.",
+  refund_due: 'This payment came after the invitation closed, so it buys no month. The city cancelled the billing, and the builder will refund it in full.',
+  refund_due_billing: 'This payment came after the invitation closed, so it buys no month. The builder will refund it in full and cancel the billing in PayPal.',
+  refunded: 'This payment came after the invitation closed, so it bought no month. It was refunded in full.',
+  waiting: 'Thank you. PayPal has not told us about the payment yet. It usually takes a minute or two; reload this page to check. Do not pay again.',
+  left: 'You left PayPal before paying. Nothing was charged. Your invitation link works until it closes.',
+  unknown: 'There is no PayPal checkout with that number. Nothing was charged here.',
+})
+
+/** The page PayPal sends the advertiser back to; its address carries only the checkout's own id. */
+export function renderAdCheckoutPage(state: AdCheckoutPageState): string {
+  return page('Your ad payment', `      <p class="lead">${AD_CHECKOUT_WORDS[state]}</p>`, false)
 }
 
 export const ADVERTISE_CSS = `${CREDIT_BUY_CSS}

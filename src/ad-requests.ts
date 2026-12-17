@@ -190,6 +190,8 @@ const SWEEP_SQL = `
         WHERE version.request_id = request.id AND version.status <> 'accepted'
           AND LEAST(COALESCE(invitation.closed_at, invitation.deadline), invitation.deadline)
             < clock_timestamp() - make_interval(days => $1::integer)
+          -- Decision 225: a version whose PayPal subscription was saved stays with its payment records.
+          AND NOT EXISTS (SELECT 1 FROM ad_subscriptions subscription WHERE subscription.version_id = version.id)
       ))
   )
   SELECT 1
@@ -261,8 +263,9 @@ export async function saveAdRequest(
   })
 }
 
-// The five states of the owner's list. Nothing can wait for payment or show until paying
-// and showing arrive in later pull requests, so waiting and showing read empty for now.
+// The five states of the owner's list. Waiting means a PayPal checkout was made and no payment
+// has counted, or the next paid month has not started; showing means a paid month covers now
+// (the ad spots that show it arrive later).
 export type AdListState = 'needs_you' | 'waiting' | 'invited' | 'showing' | 'ended'
 export const AD_LIST_STATES: readonly AdListState[] = Object.freeze(['needs_you', 'waiting', 'invited', 'showing', 'ended'])
 
@@ -281,6 +284,12 @@ export type ListedAd = Readonly<{
   sent_at: string
   invitation_deadline: string | null
   ended_at: string | null
+  /** The end of the last paid month, or null when no payment counted (decision 225). */
+  paid_through: string | null
+  /** A payment that buys no month is not yet returned in full: refund it in PayPal. */
+  refund_due: boolean
+  /** The ad's latest PayPal billing in plain words, or null when none was made. */
+  billing: string | null
 }>
 
 function iso(value: unknown): string | null {
@@ -290,6 +299,26 @@ function iso(value: unknown): string | null {
 
 export function adPrice(priceCents: number): string {
   return `$${priceCents / 100} a month`
+}
+
+const BILLING_STATES: Readonly<Record<string, string>> = Object.freeze({
+  approval_pending: 'waiting for approval on PayPal',
+  active: 'active',
+  suspended: 'suspended by PayPal',
+  cancelled: 'cancelled',
+  expired: 'ended',
+})
+
+function billingWords(row: Readonly<Record<string, unknown>>): string | null {
+  if (row.billing_state === null || row.billing_state === undefined) return null
+  const state = BILLING_STATES[String(row.billing_state)] ?? String(row.billing_state)
+  const environment = row.billing_environment === 'live' ? 'live' : 'PayPal practice'
+  if (row.billing_cancel === 'failed') return `${state} (${environment}); the city could not cancel it: cancel it in PayPal`
+  if (row.billing_cancel === 'wanted') {
+    return `${state} (${environment}); the city has not confirmed it cancelled this: check PayPal and cancel it there if needed`
+  }
+  if (row.billing_cancel === 'done') return `cancelled by the city (${environment})`
+  return `${state} (${environment})`
 }
 
 function listedAd(row: Readonly<Record<string, unknown>>): ListedAd {
@@ -312,21 +341,33 @@ function listedAd(row: Readonly<Record<string, unknown>>): ListedAd {
     sent_at: sentAt,
     invitation_deadline: iso(row.deadline),
     ended_at: iso(row.ended_at),
+    paid_through: iso(row.paid_through),
+    refund_due: row.refund_due === true,
+    billing: billingWords(row),
   })
 }
 
-// One row per request: what was sent while it waits, its version once approved.
+// One row per request: what was sent while it waits, its version once approved, and since
+// decision 225 its paid-through time, Refund due and its latest PayPal billing.
 const LIST_SQL = `
   /* ads:list */
   SELECT request.id AS request_id, version.id AS version_id, request.sent_by, request.created_at,
     COALESCE(version.spot, request.spot) AS spot, COALESCE(version.link, request.link) AS link,
     COALESCE(version.line, request.line) AS line, COALESCE(version.email, request.email) AS email,
     COALESCE(version.picture_type, request.picture_type) AS picture_type, invitation.deadline,
+    paid.owed AS refund_due, paid.paid_through, billing.state AS billing_state,
+    billing.paypal_environment AS billing_environment, billing.cancel_state AS billing_cancel,
     CASE
       WHEN request.status = 'waiting' AND request.created_at >= clock_timestamp() - make_interval(days => $2::integer) THEN 'waiting for your answer'
       WHEN request.status = 'waiting' THEN 'closed unanswered'
       WHEN request.status = 'declined' THEN 'declined'
+      WHEN paid.owed THEN 'refund due'
       WHEN version.status = 'withdrawn' THEN 'withdrawn'
+      WHEN version.status = 'accepted' AND paid.paid_now THEN 'paid'
+      WHEN version.status = 'accepted' AND paid.paid_through > clock_timestamp() THEN 'paid month not started'
+      WHEN version.status = 'accepted' THEN 'paid month ended'
+      WHEN version.status = 'invited' AND invitation.deadline > clock_timestamp() AND billing.subscription_id IS NOT NULL
+        THEN 'waiting for payment'
       WHEN version.status = 'invited' AND invitation.deadline > clock_timestamp() THEN 'invited'
       WHEN version.status = 'invited' THEN 'invitation ran out'
       ELSE version.status
@@ -335,19 +376,34 @@ const LIST_SQL = `
       WHEN request.status = 'waiting' THEN request.created_at + make_interval(days => $2::integer)
       WHEN request.status = 'declined' THEN request.decided_at
       WHEN version.status = 'withdrawn' THEN invitation.closed_at
+      WHEN version.status = 'accepted' THEN paid.paid_through
       ELSE invitation.deadline
     END AS ended_at
   FROM ad_requests request
   LEFT JOIN ad_versions version ON version.request_id = request.id
   LEFT JOIN ad_invitations invitation ON invitation.version_id = version.id
+  LEFT JOIN LATERAL (
+    -- Paid now only inside a counted month that has started and not ended; owed while a payment
+    -- that buys no month is not yet returned in full.
+    SELECT max(LEAST(sale.covered_to, COALESCE(sale.ended_at, sale.covered_to))) FILTER (WHERE sale.counted) AS paid_through,
+      COALESCE(bool_or(sale.counted AND sale.covered_from <= clock_timestamp()
+        AND LEAST(sale.covered_to, COALESCE(sale.ended_at, sale.covered_to)) > clock_timestamp()), false) AS paid_now,
+      COALESCE(bool_or(NOT sale.counted AND sale.ended_at IS NULL), false) AS owed
+    FROM ad_sales sale JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+    WHERE subscription.version_id = version.id
+  ) paid ON true
+  LEFT JOIN LATERAL (
+    SELECT subscription_id, state, paypal_environment, cancel_state FROM ad_subscriptions
+    WHERE version_id = version.id ORDER BY created_at DESC LIMIT 1
+  ) billing ON true
 `
 
 const STATE_FILTER: Readonly<Record<AdListState, string>> = Object.freeze({
-  needs_you: `state = 'waiting for your answer'`,
-  waiting: 'FALSE',
+  needs_you: `state IN ('waiting for your answer', 'refund due')`,
+  waiting: `state IN ('waiting for payment', 'paid month not started')`,
   invited: `state = 'invited'`,
-  showing: 'FALSE',
-  ended: `state IN ('closed unanswered', 'declined', 'withdrawn', 'invitation ran out')`,
+  showing: `state = 'paid'`,
+  ended: `state IN ('closed unanswered', 'declined', 'withdrawn', 'invitation ran out', 'paid month ended')`,
 })
 
 /** The owner's list for one state, newest first. Reading it also deletes what has run out. */
@@ -480,23 +536,35 @@ export async function withdrawAdVersion(query: AdQuery, versionId: number): Prom
   return Number(rows[0]?.changed) === 1 ? 'done' : 'not_open'
 }
 
-export type AdInvitation = Readonly<{ spot: AdSpot; price: string; deadline: string; line: string }>
+export type AdInvitation = Readonly<{
+  versionId: number
+  sentBy: 'public' | 'test'
+  spot: AdSpot
+  priceCents: number
+  price: string
+  deadline: string
+  line: string
+}>
 
 /** An invitation is open only before its deadline and while not closed, judged now. */
 export async function readOpenAdInvitation(query: AdQuery, token: string): Promise<AdInvitation | null> {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(token)) return null
   const rows = await query(`
     /* ads:invitation */
-    SELECT version.spot, version.price_cents, version.line, invitation.deadline
+    SELECT version.id, version.sent_by, version.spot, version.price_cents, version.line, invitation.deadline
     FROM ad_invitations invitation JOIN ad_versions version ON version.id = invitation.version_id
     WHERE invitation.token_hash = $1::text AND invitation.closed_at IS NULL
       AND invitation.deadline > clock_timestamp() AND version.status = 'invited'
   `, [adInvitationTokenHash(token)])
   const row = rows[0]
   const deadline = iso(row?.deadline)
-  if (!row || deadline === null || !(SPOT_NAMES as string[]).includes(String(row.spot))) return null
+  const versionId = positiveId(row?.id)
+  if (!row || deadline === null || versionId === null || !(SPOT_NAMES as string[]).includes(String(row.spot))) return null
   return Object.freeze({
+    versionId,
+    sentBy: row.sent_by === 'test' ? 'test' : 'public',
     spot: row.spot as AdSpot,
+    priceCents: Number(row.price_cents),
     price: adPrice(Number(row.price_cents)),
     deadline,
     line: String(row.line),

@@ -153,6 +153,8 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   'src/ad-routes.ts `${AD_INVITE_PATH_PREFIX}:token`': 'an advertiser invitation outside the city, with no resident content',
   "src/ad-routes.ts '/api/founder/ads'": PRIVATE,
   "src/ad-routes.ts '/api/founder/ads/requests/:id/picture'": PRIVATE,
+  // Decision 225: the PayPal return page says only whether its own checkout was paid.
+  'src/ad-payment-routes.ts AD_CHECKOUT_PATH': 'an advertiser payment page outside the city, with no resident content',
   "src/index.ts '/mcp'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts '/mcp/connect'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts APP_DOOR_PATH": 'door discovery; every tool forwards to the shaped routes',

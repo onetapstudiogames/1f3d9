@@ -60,7 +60,7 @@ export function tokenLengthRuns(value: string): readonly string[] {
  * Every run that could hold a token is replaced at every layer, with no keyword needed: in the
  * text as sent, then again after each of up to five decodes, so no layer in between keeps one.
  * A malformed escape only stops that escape being undone. Text with no such run at any layer is
- * returned exactly as it came. When a decoded form is returned, every control character in it
+ * returned exactly as it came. When the drain changes a field, every control character in it
  * becomes "?", so a stored row never holds a NUL and its JSON form never spells \u00XX.
  */
 export function redactInvitationLengthRuns(value: string): string {

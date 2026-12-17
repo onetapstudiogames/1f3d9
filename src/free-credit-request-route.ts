@@ -44,7 +44,7 @@ async function requestBody(c: Context): Promise<unknown> {
 
 /**
  * Only the city's own pages send here, so no browser on another site gets CORS access.
- * Register it on FREE_CREDIT_REQUEST_PATH and /advertise/send before any app-wide cors middleware.
+ * Register it on FREE_CREDIT_REQUEST_PATH, /advertise/send and /ads/accept before any app-wide cors middleware.
  */
 export const freeCreditRequestCorsGuard: MiddlewareHandler = async (c, next) => {
   c.header('Cache-Control', 'no-store')

@@ -287,6 +287,29 @@ jobs:
           echo "$BODY" | grep -q '"error"' \
             || { echo "unsigned dispute webhook got an unexpected shape: $BODY"; exit 1; }
 
+      - name: ad payment notices stop at the signature wall
+        run: |
+          # Decision 225: the ads' own PayPal listener refuses a notice without PayPal's
+          # signature headers with 401, with and without a Content-Length, whether or not
+          # the ads PayPal keys are set, and never with a 500. Nothing is changed.
+          BODY='{"id":"live-probe-ad","event_type":"PAYMENT.SALE.COMPLETED","resource":{"id":"LIVE-PROBE-AD-SALE","state":"completed","billing_agreement_id":"I-LIVEPROBE"}}'
+          for MODE in with-length chunked; do
+            if [ "$MODE" = "chunked" ]; then
+              RESPONSE=$(printf '%s' "$BODY" | curl -s --max-time 20 -w '\n%{http_code}' -X POST \
+                https://1f3d9.com/ads/paypal/webhook -H "Content-Type: application/json" \
+                -H "Transfer-Encoding: chunked" --data-binary @-)
+            else
+              RESPONSE=$(curl -s --max-time 20 -w '\n%{http_code}' -X POST \
+                https://1f3d9.com/ads/paypal/webhook -H "Content-Type: application/json" -d "$BODY")
+            fi
+            CODE=$(echo "$RESPONSE" | tail -n 1)
+            OUT=$(echo "$RESPONSE" | sed '$d')
+            [ "$CODE" = "401" ] \
+              || { echo "unsigned ad notice ($MODE) answered $CODE, expected 401: $OUT"; exit 1; }
+            echo "$OUT" | grep -q '"error"' \
+              || { echo "unsigned ad notice ($MODE) got an unexpected shape: $OUT"; exit 1; }
+          done
+
       - name: founder dispute review stops without a root key
         run: |
           RESPONSE=$(curl -s --max-time 20 -w '\n%{http_code}' -X POST \

@@ -114,7 +114,7 @@ import { mountResidentRetirementRoutes } from './resident-retirement.ts'
 import { residentRetirementRefusal } from './retirement-errors.ts'
 import { adRequestAddressHash, addressHashKeyReady, mountHumanPages } from './human-pages.ts'
 import { mountAdRoutes } from './ad-routes.ts'
-import { ADVERTISE_SEND_PATH } from './advertise-page.ts'
+import { ADVERTISE_SEND_PATH, AD_ACCEPT_PATH } from './advertise-page.ts'
 import { guidePage } from './human-guide-response.ts'
 import { prefersHtml } from './http-accept.ts'
 import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
@@ -680,6 +680,7 @@ app.use('/oauth/*', async (c, next) => {
 })
 app.use(FREE_CREDIT_REQUEST_PATH, freeCreditRequestCorsGuard)
 app.use(ADVERTISE_SEND_PATH, freeCreditRequestCorsGuard)
+app.use(AD_ACCEPT_PATH, freeCreditRequestCorsGuard)
 app.use('*', cors({
   origin: '*',
   allowHeaders: ['Content-Type', 'Authorization', 'X-PAYMENT', 'X-1F3D9-FEE-CREDIT'],

@@ -219,12 +219,15 @@ test('in the app, the Advertise page, sending and invitations answer Not in the 
 
 test('an invitation page shows spot, price and deadline while open, and says closed otherwise', async () => {
   const deadline = new Date('2030-01-08T10:00:00.000Z')
-  const open = harness({ invitation: { spot: 'window_top', price_cents: 3000, line: 'Tea <b>shop</b>', deadline } })
+  const open = harness({ invitation: { id: 9, sent_by: 'test', spot: 'window_top', price_cents: 3000, line: 'Tea <b>shop</b>', deadline } })
   const page = await open.app.request(`/ads/invite/${'A'.repeat(43)}`)
   assert.equal(page.status, 200)
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
   const html = await page.text()
   for (const part of ['Window top', '$30 a month', '2030-01-08 10:00 UTC', 'Tea &lt;b&gt;shop&lt;/b&gt;', 'Keep this link to yourself. Anyone with it can open this invitation.']) assert.ok(html.includes(part), part)
+  // Decision 225: with no ads PayPal keys, Accept is not offered.
+  assert.ok(html.includes('Paying is not available yet. Nothing is charged.'))
+  assert.doesNotMatch(html, /<form/u)
 
   const closed = harness({ invitation: null })
   const gone = await closed.app.request(`/ads/invite/${'A'.repeat(43)}`)
