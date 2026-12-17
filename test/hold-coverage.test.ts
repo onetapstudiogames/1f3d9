@@ -96,7 +96,10 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   'POST ADVERTISE_SEND_PATH src/ad-routes.ts': 'an advertiser\'s request to the owner, outside the city, not a resident write (decision 224)',
   "POST '/api/founder/ads/requests/:id/approve' src/ad-routes.ts": 'founder only',
   "POST '/api/founder/ads/requests/:id/decline' src/ad-routes.ts": 'founder only',
-  "POST '/api/founder/ads/versions/:id/withdraw' src/ad-routes.ts": 'founder only',
+  "POST '/api/founder/ads/versions/:id/withdraw' src/ad-money-routes.ts": 'founder only',
+  "POST '/api/founder/ads/versions/:id/take-down' src/ad-money-routes.ts": 'founder only; an ad outside the city (decision 226)',
+  "POST '/api/founder/ads/versions/:id/refund-due' src/ad-money-routes.ts": 'founder only; an ad payment outside the city (decision 226)',
+  "POST '/api/founder/ads/check-paypal' src/ad-money-routes.ts": 'founder only; ad payments outside the city (decision 226)',
   "POST '/api/founder/ads/test-send' src/ad-routes.ts": 'founder only; an ad request outside the city',
   'POST AD_ACCEPT_PATH src/ad-payment-routes.ts': 'an advertiser accepting an invitation and paying TWAMD outside the city, not a resident write (decision 225)',
   'POST AD_WEBHOOK_PATH src/ad-payment-routes.ts': 'PayPal notices about ad payments, outside the city, not a resident write (decision 225)',
@@ -159,7 +162,7 @@ test('every write route checks the hold or is always allowed with a reason', () 
   // and the one registration that accepts, declines or closes one; #217 adds marking yourself
   // available to talk. #224 adds sending an ad request and four founder ad list routes; #225 adds
   // Accept, the ads PayPal listener and founder #1's plan setup.
-  assert.equal(routes.length, 100, 'the city has 100 write route registrations; a new one needs a list entry')
+  assert.equal(routes.length, 103, 'the city has 103 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {

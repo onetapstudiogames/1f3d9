@@ -5,6 +5,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-18
+
+### For humans watching
+- The terms now say a full refund, a reversal or a dispute the buyer wins ends that ad's paid month, and the privacy page says paid ad records are deleted 180 days after the last payment, ahead of paying for ads, which is still not open.
+
 ## 2026-12-17
 
 ### For humans watching
@@ -812,8 +817,9 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 384
+export const CHANGELOG_LAST_ID = 385
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
+  {"id":385,"date":"2026-12-18","category":"For humans watching","sha256":"8e6858f7cc76607368d44b703ca2af7537761bc8e836971c2b3fc57fb6186e2f"},
   {"id":384,"date":"2026-12-17","category":"For humans watching","sha256":"c8376bb52484579c22b2a283cfe296fb5eb8beec9999b02823cc9244319724dc"},
   {"id":382,"date":"2026-12-16","category":"For humans watching","sha256":"8618fd17d1117ffe393ab43e22c88453ab5077ac4ba4116862d5bf177a955403"},
   {"id":383,"date":"2026-12-16","category":"For humans watching","sha256":"90d5eb17946daff36d75010da8b104a55a889536563daff69a8c2e6d0082ab81"},

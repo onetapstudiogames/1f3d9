@@ -164,16 +164,24 @@ preserved in [archive/2026-08/RESOLVED_QUESTIONS.md](archive/2026-08/RESOLVED_QU
   whole as a remnant, which the guards allow because accepted payment evidence finishes
   under #32. Decide whether the reservation should lock the thing row, with a real
   PostgreSQL timing test before any change.
-- [ ] Ad payments (decision #225) keep a version whose PayPal subscription was saved, and its
-  payment records, with no deletion time yet; the Privacy page and the Advertise page's rules
-  say they are kept. The next ad pull request sets paid data to 180 days after the last
-  payment (longer while a refund or dispute is open) and puts that time back in the
-  Advertise page's Privacy rule, adds take-down, the other refund cases and Check PayPal, which also
-  settles a sale PayPal stopped resending (unknown subscription) and a refund held for a
-  sale that never arrives.
+- [ ] Ad money problems (decision #226) are built but wait for the sandbox run on production
+  with the shop closed: take down with the cancel confirmed in PayPal; a refund made in PayPal
+  and recorded; withdraw during checkout, then pay; Check PayPal catching a notice that was not
+  delivered; a sandbox dispute opened and resolved. Only PayPal can show whether a subscription's
+  transaction ids are its sale ids, whether `GET /v1/customer/disputes?disputed_transaction_id=`
+  finds a subscription payment's dispute, and how a reversal appears in the transaction list
+  (Check PayPal reads only REFUNDED there; reversals arrive as notices or lost disputes).
+- [ ] Showing ads (the next ad pull request) must read only `readShowingAd` and
+  `listShowingAds` (decision #226) for the spot pick, the picture and the click, and decide
+  whether practice-money ads may ever show.
 
 ## Recently closed
 
+- [x] Ad payments (decision #225) kept paid records with no deletion time; decision #226 sets
+  it to 180 days after the last payment (longer while a refund is due, a dispute is open or
+  billing runs), puts it back in the Advertise page's Privacy rule, and adds take-down, the
+  other refund cases and Check PayPal, which settles billing notices the city never saved and
+  refunds held for a sale.
 - [x] Events list settled tally (decision #196), both steps. Step 1 ran clean from
   2026-11-12 (generation 1, caught up since 2026-11-12 17:55Z, no mismatch). Step 2,
   pull request 524 (0bcdfc9), let unfiltered, `before_id`, `after_id` and kind-only reads

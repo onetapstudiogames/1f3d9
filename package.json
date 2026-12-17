@@ -202,7 +202,9 @@
     "migrate:preview:ad-requests": "node --experimental-strip-types scripts/migrate.ts --target preview --migration ad-requests",
     "migrate:production:ad-requests": "node --experimental-strip-types scripts/migrate.ts --target production --migration ad-requests",
     "migrate:preview:ad-payments": "node --experimental-strip-types scripts/migrate.ts --target preview --migration ad-payments",
-    "migrate:production:ad-payments": "node --experimental-strip-types scripts/migrate.ts --target production --migration ad-payments"
+    "migrate:production:ad-payments": "node --experimental-strip-types scripts/migrate.ts --target production --migration ad-payments",
+    "migrate:preview:ad-money-problems": "node --experimental-strip-types scripts/migrate.ts --target preview --migration ad-money-problems",
+    "migrate:production:ad-money-problems": "node --experimental-strip-types scripts/migrate.ts --target production --migration ad-money-problems"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",

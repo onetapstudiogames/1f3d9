@@ -17,7 +17,6 @@ import {
   readAdPicture,
   readOpenAdInvitation,
   saveAdRequest,
-  withdrawAdVersion,
   type AdListState,
   type AdQuery,
   type AdRequestDraft,
@@ -37,6 +36,8 @@ import {
 import { adsOpen, founderOnly, inApp, notInApp, pageHeaders } from './ad-route-helpers.ts'
 import { adPayPalConfig } from './ad-paypal.ts'
 import { adInvitationPayable, mountAdPaymentRoutes } from './ad-payment-routes.ts'
+import { mountAdMoneyRoutes } from './ad-money-routes.ts'
+import { readUnmatchedAdNotices } from './ad-money-problems.ts'
 
 export const AD_INVITE_PATH_PREFIX = '/ads/invite/'
 
@@ -59,6 +60,9 @@ const ADS_CHECKLIST = Object.freeze([
   'The picture follows the rules: one still picture, the name and 2 or 3 big words, nothing refused, nothing that looks like a city button or names a resident.',
   'The link opens the page the line describes, with no redirect.',
   'Recheck the link after each payment and after each report.',
+  'Take down stops the ad at once, cancels its billing and marks its paid month Refund due; refund it in full in PayPal.',
+  'If the spot was down 3 days in a row, press Refund due on that ad and refund that month in full in PayPal.',
+  'Press Check PayPal when a payment, refund, cancel or dispute in PayPal is not on this list.',
   'Any change is a new request; ask the advertiser to send it again.',
 ])
 
@@ -176,7 +180,6 @@ function idParam(c: Context): number | null {
 }
 
 const REQUEST_ID_REFUSAL = 'ad request id must be a positive integer from the founder ad list'
-const VERSION_ID_REFUSAL = 'ad version id must be a positive integer from the founder ad list'
 const notFound = (kind: string, id: number) => `ad ${kind} ${id} was not found; it may have been deleted after it ended. Read the founder ad list again.`
 
 /** Founder #1's private list and answers, read by city-ops/scripts/ads-list on the owner's computer. */
@@ -189,7 +192,9 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
       return err(c, 400, `state must be one of ${AD_LIST_STATES.join(', ')}, or be omitted for needs_you`)
     }
     const ads = await readAdList(dependencies.query, state as AdListState)
-    return c.json({ note: ADS_UNTRUSTED_NOTE, state, ads, checklist: ADS_CHECKLIST })
+    // Decision 226: Needs you also lists PayPal notices kept for a payment the city does not know.
+    const unmatched = state === 'needs_you' ? { unmatched_notices: await readUnmatchedAdNotices(dependencies.query) } : {}
+    return c.json({ note: ADS_UNTRUSTED_NOTE, state, ads, ...unmatched, checklist: ADS_CHECKLIST })
   })
   app.get('/api/founder/ads/requests/:id/picture', async c => {
     const refused = await founder(c, dependencies)
@@ -234,16 +239,7 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
     }
     return c.json({ request_id: id, state: 'declined' })
   })
-  app.post('/api/founder/ads/versions/:id/withdraw', async c => {
-    const refused = await founder(c, dependencies)
-    if (refused) return refused
-    const id = idParam(c)
-    if (id === null) return err(c, 400, VERSION_ID_REFUSAL)
-    const result = await withdrawAdVersion(dependencies.query, id)
-    if (result === 'not_found') return err(c, 404, notFound('version', id))
-    if (result === 'not_open') return err(c, 409, `ad version ${id} has no open invitation; it was already withdrawn or ran out`)
-    return c.json({ version_id: id, state: 'withdrawn' })
-  })
+  // Withdraw, take-down and Refund due by hand are in ad-money-routes.ts (decision 226).
   // The private test path: sends while the shop is closed and uses no address count.
   app.post('/api/founder/ads/test-send', async c => {
     const refused = await founder(c, dependencies)
@@ -257,9 +253,13 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
   })
 }
 
-/** Decisions 224 and 225: /advertise, its sending, the invitation page, paying, and founder #1's ad list. */
+/**
+ * Decisions 224 to 226: /advertise, its sending, the invitation page, paying, founder #1's ad
+ * list, and take-down, refunds and Check PayPal.
+ */
 export function mountAdRoutes(app: Hono, dependencies: AdRouteDependencies): void {
   mountAdvertisePages(app, dependencies)
   mountFounderAdRoutes(app, dependencies)
   mountAdPaymentRoutes(app, dependencies)
+  mountAdMoneyRoutes(app, dependencies)
 }

@@ -261,7 +261,8 @@ test('every founder ad route refuses a missing key and any resident but founder 
   assert.equal(list.status, 200)
   const answer = await list.json()
   assert.equal(answer.state, 'invited')
-  assert.ok(Array.isArray(answer.checklist) && answer.checklist.length === 4)
+  // Decision 226 adds take down, Refund due and Check PayPal to the checklist.
+  assert.ok(Array.isArray(answer.checklist) && answer.checklist.length === 7)
   for (const state of ['needs_you', 'waiting', 'invited', 'showing', 'ended']) {
     const read = await app.request(`/api/founder/ads?state=${state}`, { headers: { authorization: 'Bearer founder-key' } })
     assert.equal(read.status, 200, state)

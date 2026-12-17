@@ -1,10 +1,10 @@
 import { PayPalWebhookSignatureError, verifyPayPalWebhook } from './paypal-credit.ts'
-import { adPayPalCents, adPayPalConfig, cancelAdSubscription, type AdPayPalConfig } from './ad-paypal.ts'
+import { adDisputeFacts, adPayPalCents, adPayPalConfig, type AdDisputeFacts, type AdPayPalConfig } from './ad-paypal.ts'
+import { applyAdDispute, stopAdBillings } from './ad-money-problems.ts'
 import {
   applyAdRefund,
   applyAdSale,
   applyAdSubscriptionNotice,
-  markAdCancel,
   recordOtherAdNotice,
   type AdNoticeOutcome,
   type AdSubscriptionState,
@@ -32,6 +32,8 @@ const SUBSCRIPTION_EVENTS: Readonly<Record<string, AdSubscriptionState>> = Objec
   'BILLING.SUBSCRIPTION.EXPIRED': 'expired',
 })
 const CANCEL_REASON = 'This payment cannot buy an ad month, so the billing is cancelled and the payment will be refunded in full.'
+const DISPUTE_EVENTS: ReadonlySet<string> = new Set(['CUSTOMER.DISPUTE.CREATED', 'CUSTOMER.DISPUTE.UPDATED', 'CUSTOMER.DISPUTE.RESOLVED'])
+const PAYMENT_FAILED = 'BILLING.SUBSCRIPTION.PAYMENT.FAILED'
 
 export const AD_WEBHOOK_REFUSALS = Object.freeze({
   unsigned: "This address takes only PayPal's signed notices about ad payments. Nothing was changed.",
@@ -80,7 +82,8 @@ type ParsedNotice =
   | Readonly<{ kind: 'sale'; eventId: string; eventType: string; saleId: string; subscriptionId: string; amountCents: number; currency: string; saleAt: Date; customId: string | null }>
   | Readonly<{ kind: 'refund' | 'reversal'; eventId: string; eventType: string; saleId: string; refundId: string | null; amountCents: number; currency: string; occurredAt: Date }>
   | Readonly<{ kind: 'subscription'; eventId: string; eventType: string; subscriptionId: string; planId: string | null; state: AdSubscriptionState; occurredAt: Date }>
-  | Readonly<{ kind: 'other'; eventId: string; eventType: string }>
+  | Readonly<{ kind: 'dispute'; eventId: string; eventType: string } & AdDisputeFacts>
+  | Readonly<{ kind: 'other'; eventId: string; eventType: string; resourceId?: string | null; occurredAt?: Date | null }>
   | Readonly<{ kind: 'unusable'; field: string }>
 
 function time(value: unknown): Date | null {
@@ -141,6 +144,17 @@ function parseNotice(event: JsonObject): ParsedNotice {
       eventId, eventType, saleId, refundId, amountCents, currency: amount.currency, occurredAt,
     }
   }
+  // Decision 226: a dispute keeps PayPal's latest word on it; a failed payment names its billing.
+  if (DISPUTE_EVENTS.has(eventType)) {
+    const facts = adDisputeFacts(resource)
+    if (facts !== null) return { kind: 'dispute', eventId, eventType, ...facts }
+    const disputeId = typeof resource.dispute_id === 'string' && PAYPAL_ID.test(resource.dispute_id) ? resource.dispute_id : null
+    return { kind: 'other', eventId, eventType, resourceId: disputeId }
+  }
+  if (eventType === PAYMENT_FAILED) {
+    const subscriptionId = typeof resource.id === 'string' && PAYPAL_ID.test(resource.id) ? resource.id : null
+    return { kind: 'other', eventId, eventType, resourceId: subscriptionId, occurredAt: time(event.create_time) }
+  }
   const state = SUBSCRIPTION_EVENTS[eventType]
   if (state !== undefined) {
     const subscriptionId = typeof resource.id === 'string' && PAYPAL_ID.test(resource.id) ? resource.id : null
@@ -163,7 +177,16 @@ async function applyNotice(
     case 'sale': return await applyAdSale(dependencies.transaction, config.environment, notice)
     case 'refund':
     case 'reversal': return await applyAdRefund(dependencies.transaction, config.environment, notice)
-    case 'subscription': return await applyAdSubscriptionNotice(dependencies.transaction, config.environment, notice)
+    case 'subscription': {
+      const applied = await applyAdSubscriptionNotice(dependencies.transaction, config.environment, notice)
+      // Decision 226: billing this city never saved is kept once, never retried for days;
+      // Check PayPal reads the state of all billing the city did save.
+      if (applied.outcome !== 'not_linked') return applied
+      return await recordOtherAdNotice(dependencies.query, config.environment, {
+        eventId: notice.eventId, eventType: notice.eventType, resourceId: notice.subscriptionId, occurredAt: notice.occurredAt,
+      })
+    }
+    case 'dispute': return await applyAdDispute(dependencies.transaction, config.environment, notice)
     case 'other': return await recordOtherAdNotice(dependencies.query, config.environment, notice)
   }
 }
@@ -174,19 +197,8 @@ async function applyNotice(
  * be recorded, the owner's list keeps saying the cancel is not confirmed.
  */
 async function cancelBilling(subscriptionId: string, config: AdPayPalConfig, dependencies: AdWebhookDependencies): Promise<boolean> {
-  let cancelled = false
-  try {
-    await cancelAdSubscription(config, { subscriptionId, reason: CANCEL_REASON }, dependencies.fetcher ?? fetch)
-    cancelled = true
-  } catch {
-    // Left as failed on the owner's list; the payment is already recorded as Refund due.
-  }
-  try {
-    await markAdCancel(dependencies.query, subscriptionId, cancelled)
-  } catch {
-    // Left as wanted: the owner's list says the city has not confirmed the cancel.
-  }
-  return cancelled
+  const [result] = await stopAdBillings(dependencies.query, config, [subscriptionId], CANCEL_REASON, dependencies.fetcher ?? fetch)
+  return result?.outcome === 'cancelled' || result?.outcome === 'ended_cancelled' || result?.outcome === 'ended_expired'
 }
 
 async function verified(rawBody: Buffer, headers: Headers, config: AdPayPalConfig, dependencies: AdWebhookDependencies): Promise<AdWebhookAnswer | null> {

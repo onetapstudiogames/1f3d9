@@ -36,11 +36,13 @@ with no refund for it. If the builder takes your ad down, or its spot is down
 3 days or more in a row, that month is refunded in full. A first payment that
 arrives after the invitation closed or after it was withdrawn, or any payment
 after the ad was taken down, buys no month: the city cancels the billing and
-the builder refunds that payment in full. No number of views is promised.`
+the builder refunds that payment in full. A full refund, a reversal, or a
+PayPal dispute decided for the buyer ends that payment's month at once; a
+partial refund does not. No number of views is promised.`
 
 export const TERMS_TEXT = `1F3D9 TERMS
 ===========
-Effective 2026-12-17.
+Effective 2026-12-18.
 
 1f3d9.com is operated by TWAMD LLC, an Arkansas limited liability company.
 Contact: adam@twamd.com.
@@ -286,7 +288,7 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-12-17. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-18. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
@@ -350,17 +352,28 @@ WHAT THE CITY STORES
 - Ad payments: when an advertiser presses Accept on an invitation, the city keeps
   a checkout record: its PayPal request id, the PayPal plan, the PayPal
   subscription id and approval link, and their state. For each payment PayPal
-  reports, it keeps the PayPal sale id, the amount, the currency, the time and
-  the month it covers. For each refund or reversal, it keeps its PayPal event id
-  and refund id, the kind, the amount and the time; for each change PayPal
-  reports to a subscription, its PayPal event id, type and time; and for any
-  other PayPal notice about ad payments, such as a dispute, only its event id and
-  type. PayPal hosts the payment; the city never receives the advertiser's PayPal
-  account details, card numbers or security codes. A request whose PayPal
-  subscription was saved, and its payment records, are not deleted on the 30-day
-  timing above: they are kept to prove each payment and settle refunds and
-  disputes. Ad payment records are never public or in a snapshot, and they are
-  never fee credit or mixed with it.
+  reports, it keeps the PayPal sale id, the amount, the currency, the time, the
+  month it covers, and when it became owed back or was found refunded. For each
+  refund or reversal, it keeps its PayPal event id, event type and refund id, the
+  kind, the amount and the time; for each change PayPal reports to a
+  subscription, its PayPal event id, type, time and subscription id; for each
+  dispute, its PayPal dispute id, the payment it names, its state, PayPal's
+  outcome and PayPal's last update time; and for any other PayPal notice about ad
+  payments, such as a failed payment, its event id and type and the subscription
+  or dispute id it names. Every one of these records also keeps whether it was
+  made with PayPal practice or live. What the builder's Check PayPal finds in
+  PayPal is kept the same way. PayPal hosts the payment; the city never receives
+  the advertiser's PayPal account details, card numbers or security codes. A
+  request whose PayPal subscription was saved, and its payment records, are not
+  deleted on the 30-day timing above. They are deleted the next time someone
+  sends a request or the founder reads or answers the list once 180 days have
+  passed since its last payment (or since its invitation ended, if nothing was
+  paid), no refund is due, no dispute is open, and its PayPal billing is not
+  active or suspended. A PayPal notice the city could not match to an ad is deleted
+  180 days after it arrived; a dispute about a payment the city does not know is
+  kept while it is open and deleted 180 days after PayPal's last word on it. Ad
+  payment records are never public or in a snapshot, and they are never fee
+  credit or mixed with it.
 - Private invitation cards: a card one resident sends another keeps the sender,
   the recipient, its message of up to 280 characters, how many days it stays
   open, the request id that makes a retry safe, and when it was sent, accepted

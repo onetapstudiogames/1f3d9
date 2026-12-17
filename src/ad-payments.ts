@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { AdQuery, AdTransaction } from './ad-requests.ts'
-import type { AdPayPalEnvironmentName } from './ad-paypal.ts'
+import type { AdBillingStop, AdPayPalEnvironmentName } from './ad-paypal.ts'
 
 // Decision 225: what an ad payment keeps. Ad money is TWAMD's business income: this file reads
 // and writes only the ad_* tables and never a fee-credit table.
@@ -250,29 +250,62 @@ export async function abandonAdCheckout(query: AdQuery, checkoutId: number): Pro
 }
 
 /**
- * refund_due: a payment that buys no month is still owed back and PayPal confirmed the billing
- * cancelled; refund_due_billing: owed back and that cancel is not confirmed; refunded: it was
- * returned in full.
+ * Why a payment is owed back (decision 226): it came after the invitation ran out (late), after
+ * the builder withdrew the invitation (withdrawn), or after or during a take-down (taken_down);
+ * or the builder marked a paid month Refund due by hand, for a spot down 3 days in a row (owner).
  */
-export type AdCheckoutOutcome = 'paid' | 'refund_due' | 'refund_due_billing' | 'refunded' | 'waiting'
+export type AdRefundReason = 'late' | 'withdrawn' | 'taken_down' | 'owner'
+
+/**
+ * paid, waiting, or why a payment is owed back and how far that got: _due once PayPal confirmed
+ * no billing remains, _due_billing while that is not confirmed, _refunded once it was returned
+ * in full. A Refund due by hand leaves billing alone, so it has no _due_billing.
+ */
+export type AdCheckoutOutcome =
+  | 'paid'
+  | 'waiting'
+  | `${Exclude<AdRefundReason, 'owner'>}_${'due' | 'due_billing' | 'refunded'}`
+  | 'owner_due'
+  | 'owner_refunded'
+
+function refundReason(row: Readonly<Record<string, unknown>>): AdRefundReason {
+  const takenDown = date(row.taken_down_at)
+  if (row.owed_counted === true) {
+    const dueAt = date(row.owed_refund_due_at)
+    return takenDown !== null && dueAt !== null && takenDown.getTime() <= dueAt.getTime() ? 'taken_down' : 'owner'
+  }
+  const recordedAt = date(row.owed_recorded_at)
+  if (takenDown !== null && recordedAt !== null && takenDown.getTime() <= recordedAt.getTime()) return 'taken_down'
+  return row.version_status === 'withdrawn' ? 'withdrawn' : 'late'
+}
 
 /** What the PayPal return page says for its checkout id, or null for an unknown id. */
 export async function readAdCheckoutOutcome(query: AdQuery, checkoutId: string): Promise<AdCheckoutOutcome | null> {
   if (!CHECKOUT_ID.test(checkoutId)) return null
   const rows = await query(`
     /* ads:checkout-outcome */
-    SELECT version.refund_due, subscription.cancel_state,
+    SELECT version.status AS version_status, version.taken_down_at, subscription.cancel_state,
       EXISTS (SELECT 1 FROM ad_sales sale WHERE sale.subscription_id = attempt.subscription_id AND sale.counted) AS paid,
-      EXISTS (SELECT 1 FROM ad_sales sale WHERE sale.subscription_id = attempt.subscription_id
-        AND NOT sale.counted AND sale.ended_at IS NULL) AS owed
+      owed.counted AS owed_counted, owed.ended_at IS NULL AS owed_open, owed.recorded_at AS owed_recorded_at,
+      owed.refund_due_at AS owed_refund_due_at
     FROM ad_checkout_attempts attempt JOIN ad_versions version ON version.id = attempt.version_id
     LEFT JOIN ad_subscriptions subscription ON subscription.subscription_id = attempt.subscription_id
+    LEFT JOIN LATERAL (
+      -- The payment owed back, the one still owed first.
+      SELECT sale.counted, sale.ended_at, sale.recorded_at, sale.refund_due_at FROM ad_sales sale
+      WHERE sale.subscription_id = attempt.subscription_id AND (NOT sale.counted OR sale.refund_due_at IS NOT NULL)
+      ORDER BY sale.ended_at IS NULL DESC, sale.recorded_at DESC LIMIT 1
+    ) owed ON true
     WHERE attempt.paypal_request_id = $1::text
   `, [`ad-checkout-${checkoutId}`])
   const row = rows[0]
   if (!row) return null
-  if (row.owed === true) return row.cancel_state === 'done' ? 'refund_due' : 'refund_due_billing'
-  if (row.refund_due === true) return 'refunded'
+  if (row.owed_open === true || row.owed_open === false) {
+    const reason = refundReason(row)
+    if (row.owed_open === false) return `${reason}_refunded`
+    if (reason === 'owner') return 'owner_due'
+    return row.cancel_state === 'done' ? `${reason}_due` : `${reason}_due_billing`
+  }
   return row.paid === true ? 'paid' : 'waiting'
 }
 
@@ -326,11 +359,15 @@ async function recordEvent(
 }
 
 /**
- * A reversal, or refunds adding up to the whole sale, end the month its sale bought: at the time
- * of the first reversal or of the refund that brought the total to the sale's amount. Only
- * notices from the sale's own PayPal environment count, and each refund id counts once.
+ * A reversal, refunds adding up to the whole sale, or a dispute lost to the buyer end the month
+ * its sale bought: at the time of the first reversal, of the refund that brought the total to the
+ * sale's amount, or of PayPal's last word on the lost dispute, whichever came first; so does
+ * Check PayPal finding PayPal's own record of a full refund whose notice never arrived (decision
+ * 226). Only notices from the sale's own PayPal environment count, and each refund id counts
+ * once. It is worked out again from everything kept, so a dispute later decided for the seller
+ * no longer ends it.
  */
-async function endSaleWhenFullyReturned(query: AdQuery, saleId: string, environment: AdPayPalEnvironmentName): Promise<void> {
+export async function endSaleWhenFullyReturned(query: AdQuery, saleId: string, environment: AdPayPalEnvironmentName): Promise<void> {
   await query(`
     /* ads:sale-end */
     WITH returned AS (
@@ -345,8 +382,11 @@ async function endSaleWhenFullyReturned(query: AdQuery, saleId: string, environm
         OVER (ORDER BY at, event_id ROWS UNBOUNDED PRECEDING) AS total
       FROM returned
     )
-    UPDATE ad_sales sale SET ended_at = (
-      SELECT min(running.at) FROM running WHERE running.kind = 'reversal' OR running.total >= sale.amount_cents
+    UPDATE ad_sales sale SET ended_at = LEAST(
+      (SELECT min(running.at) FROM running WHERE running.kind = 'reversal' OR running.total >= sale.amount_cents),
+      (SELECT min(dispute.paypal_updated_at) FROM ad_disputes dispute
+        WHERE dispute.sale_id = $1::text AND dispute.paypal_environment = $2::text AND dispute.state = 'lost'),
+      sale.found_refunded_at
     )
     FROM ad_subscriptions subscription
     WHERE sale.sale_id = $1::text AND subscription.subscription_id = sale.subscription_id
@@ -365,7 +405,21 @@ type SaleTarget = Readonly<{
   deadline: Date | null
 }>
 
+/**
+ * Decision 226: everything that changes one ad version's money (a sale, a take-down, a withdrawal,
+ * a Refund due by hand) takes this turn first, before any row lock, so two of them never wait on
+ * each other's rows.
+ */
+export async function takeAdVersionTurn(query: AdQuery, versionId: number): Promise<void> {
+  await query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [`ad-version:${versionId}`])
+}
+
 async function lockSaleTarget(query: AdQuery, subscriptionId: string): Promise<SaleTarget | null> {
+  // A subscription's version never changes, so it can be read before the turn is taken.
+  const owner = (await query('/* ads:sale-version */ SELECT version_id FROM ad_subscriptions WHERE subscription_id = $1::text',
+    [subscriptionId]))[0]
+  if (!owner) return null
+  await takeAdVersionTurn(query, Number(owner.version_id))
   const rows = await query(`
     /* ads:sale-target */
     SELECT subscription.paypal_environment, subscription.plan_id, subscription.version_id, version.status,
@@ -461,12 +515,13 @@ export async function applyAdSale(
       : '/* ads:version-refund-due */ UPDATE ad_versions SET refund_due = true WHERE id = $1::bigint',
     [target.versionId])
     await recordEvent(query, environment, event)
-    // Only a refund held in this PayPal environment belongs to this sale.
-    const released = await query(`
+    // Only a refund held in this PayPal environment belongs to this sale; a dispute kept before
+    // this sale arrived applies now too (decision 226).
+    await query(`
       /* ads:release-held */
       UPDATE ad_money_events SET held = false WHERE sale_id = $1::text AND held AND paypal_environment = $2::text RETURNING event_id
     `, [notice.saleId, environment])
-    if (released.length > 0) await endSaleWhenFullyReturned(query, notice.saleId, environment)
+    await endSaleWhenFullyReturned(query, notice.saleId, environment)
     if (!counts) return Object.freeze({ outcome: 'refund_due', cancelSubscriptionId: notice.subscriptionId })
     return Object.freeze({ outcome: 'counted', coveredFrom: month!.from.toISOString(), coveredTo: month!.to.toISOString() })
   })
@@ -549,34 +604,47 @@ export async function applyAdSubscriptionNotice(
       resourceId: notice.subscriptionId, amountCents: null, held: false, occurredAt: notice.occurredAt,
     })
     if (newer) return Object.freeze({ outcome: 'recorded' })
+    // Billing PayPal ended needs no cancel from the city any more (decision 226).
     await query(`
       /* ads:subscription-state */
-      UPDATE ad_subscriptions SET state = $2::text, updated_at = clock_timestamp()
+      UPDATE ad_subscriptions SET state = $2::text, updated_at = clock_timestamp(),
+        cancel_state = CASE WHEN $2::text IN ('cancelled', 'expired') AND cancel_state IN ('wanted', 'failed') THEN 'done' ELSE cancel_state END
       WHERE subscription_id = $1::text AND state NOT IN ('cancelled', 'expired')
     `, [notice.subscriptionId, notice.state])
     return Object.freeze({ outcome: 'updated' })
   })
 }
 
-/** Any other verified PayPal notice, such as a dispute, is kept once by its event id. */
+/**
+ * Any other verified PayPal notice is kept once by its event id, with the PayPal subscription or
+ * dispute it names when it names one (decision 226): a failed payment, a dispute, or a
+ * subscription notice for billing this city never saved.
+ */
 export async function recordOtherAdNotice(
   query: AdQuery,
   environment: AdPayPalEnvironmentName,
-  notice: Readonly<{ eventId: string; eventType: string }>,
+  notice: Readonly<{ eventId: string; eventType: string; resourceId?: string | null; occurredAt?: Date | null }>,
 ): Promise<AdNoticeOutcome> {
   if (await eventSeen(query, notice.eventId)) return REPEAT
   await recordEvent(query, environment, {
-    eventId: notice.eventId, eventType: notice.eventType, kind: 'other', saleId: null, amountCents: null, held: false, occurredAt: null,
+    eventId: notice.eventId, eventType: notice.eventType, kind: 'other', saleId: null, resourceId: notice.resourceId ?? null,
+    amountCents: null, held: false, occurredAt: notice.occurredAt ?? null,
   })
   return Object.freeze({ outcome: 'recorded' })
 }
 
-/** After the city asked PayPal to cancel billing: done, or failed and left for the owner's list. */
-export async function markAdCancel(query: AdQuery, subscriptionId: string, cancelled: boolean): Promise<void> {
+/**
+ * After the city asked PayPal to stop billing: done when PayPal cancelled it now or had already
+ * ended it; still wanted while it waits for approval (Check PayPal tries again); failed when
+ * the call failed, left for the owner's list and Check PayPal (decision 226).
+ */
+export async function markAdCancel(query: AdQuery, subscriptionId: string, outcome: AdBillingStop | 'failed'): Promise<void> {
+  const cancelState = outcome === 'failed' ? 'failed' : outcome === 'not_yet' ? 'wanted' : 'done'
+  const state = outcome === 'cancelled' || outcome === 'ended_cancelled' ? 'cancelled' : outcome === 'ended_expired' ? 'expired' : null
   await query(`
     /* ads:cancel-mark */
     UPDATE ad_subscriptions SET cancel_state = $2::text, updated_at = clock_timestamp(),
-      state = CASE WHEN $2::text = 'done' THEN 'cancelled' ELSE state END
+      state = CASE WHEN $3::text IS NULL OR state IN ('cancelled', 'expired') THEN state ELSE $3::text END
     WHERE subscription_id = $1::text AND cancel_state <> 'done'
-  `, [subscriptionId, cancelled ? 'done' : 'failed'])
+  `, [subscriptionId, cancelState, state])
 }

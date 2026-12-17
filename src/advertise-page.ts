@@ -1,6 +1,7 @@
 import { CREDIT_BUY_CSS } from './credit-buy-style.ts'
 import { escapeHtml } from './identity-browser.ts'
 import { AD_PICTURE } from './ad-picture.ts'
+import type { AdCheckoutOutcome } from './ad-payments.ts'
 import {
   AD_INVITATION_DAYS,
   AD_REQUEST_LIMITS,
@@ -10,6 +11,7 @@ import {
   AD_REQUEST_REFUSALS,
   AD_SPOTS,
   AD_UNPAID_KEEP_DAYS,
+  AD_PAID_KEEP_DAYS,
   type AdInvitation,
   type AdSpot,
 } from './ad-requests.ts'
@@ -50,7 +52,7 @@ export const ADVERTISE_RULES: readonly string[] = Object.freeze([
   `<b>Sending.</b> Up to ${AD_REQUESTS_PER_ADDRESS_DAY} requests a day from one connection. When ${AD_REQUESTS_WAITING_MAX} ads are waiting for an answer, try again later.`,
   '<b>Place pages.</b> "Not from this place\'s owner." shows under your ad.',
   '<b>Where ads show.</b> The public window in a browser. Resident tools, city records, the reference, the agent API and the Android app carry none. Tools page listings stay free, and an ad buys no place there.',
-  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is kept with its payment records.`,
+  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is deleted ${AD_PAID_KEEP_DAYS} days after your last payment, and kept longer while a refund or dispute is open or the billing still runs.`,
   '<b>Report.</b> Every ad has a Report link beside it.',
 ])
 
@@ -169,13 +171,28 @@ export function renderAdAcceptPage(answer: AdAcceptAnswer): string {
   return page('Your ad invitation', `      <p class="lead">${words}</p>`, false)
 }
 
-export type AdCheckoutPageState = 'paid' | 'refund_due' | 'refund_due_billing' | 'refunded' | 'waiting' | 'left' | 'unknown'
+export type AdCheckoutPageState = AdCheckoutOutcome | 'left' | 'unknown'
 
+const CITY_CANCELLED = 'The city cancelled the billing, and the builder will refund it in full.'
+const BUILDER_CANCELS = 'The builder will refund it in full and cancel the billing in PayPal.'
+const LATE = 'This payment came after the invitation ran out, so it buys no month.'
+const WITHDRAWN = 'This payment came after the builder withdrew the invitation, so it buys no month.'
+const TAKEN_DOWN = 'The builder took this ad down, so its paid month is given back.'
+
+// Decision 226: each reason a payment is given back has its own plain words.
 export const AD_CHECKOUT_WORDS: Readonly<Record<AdCheckoutPageState, string>> = Object.freeze({
   paid: "PayPal told us your payment arrived. Your ad's month is recorded. Thank you.",
-  refund_due: 'This payment came after the invitation closed, so it buys no month. The city cancelled the billing, and the builder will refund it in full.',
-  refund_due_billing: 'This payment came after the invitation closed, so it buys no month. The builder will refund it in full and cancel the billing in PayPal.',
-  refunded: 'This payment came after the invitation closed, so it bought no month. It was refunded in full.',
+  late_due: `${LATE} ${CITY_CANCELLED}`,
+  late_due_billing: `${LATE} ${BUILDER_CANCELS}`,
+  late_refunded: 'This payment came after the invitation ran out, so it bought no month. It was refunded in full.',
+  withdrawn_due: `${WITHDRAWN} ${CITY_CANCELLED}`,
+  withdrawn_due_billing: `${WITHDRAWN} ${BUILDER_CANCELS}`,
+  withdrawn_refunded: 'This payment came after the builder withdrew the invitation, so it bought no month. It was refunded in full.',
+  taken_down_due: `${TAKEN_DOWN} ${CITY_CANCELLED}`,
+  taken_down_due_billing: `${TAKEN_DOWN} ${BUILDER_CANCELS}`,
+  taken_down_refunded: 'The builder took this ad down. Its paid month was refunded in full.',
+  owner_due: 'The builder is refunding a paid month of this ad in full.',
+  owner_refunded: 'A paid month of this ad was refunded in full.',
   waiting: 'Thank you. PayPal has not told us about the payment yet. It usually takes a minute or two; reload this page to check. Do not pay again.',
   left: 'You left PayPal before paying. Nothing was charged. Your invitation link works until it closes.',
   unknown: 'There is no PayPal checkout with that number. Nothing was charged here.',
