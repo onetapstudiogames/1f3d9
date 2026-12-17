@@ -37,6 +37,17 @@ function listener(environment: Record<string, string | undefined> = ADS_ENV, fai
 
 const SALE = saleNotice({ eventId: 'WH-1', saleId: 'SALE-1', subscriptionId: 'I-AD0000000001', total: '30.00', at: new Date('2027-01-31T10:00:00Z') })
 
+test('a signed ad sale must have an unsigned, exact dollar amount before any database work', async () => {
+  for (const total of ['-30.0', '-30.00', '+30', '30.001', '3e1', '30.', ' 30', '30\n', '10000000', 30, null]) {
+    const { app, sql } = listener()
+    const event = JSON.parse(SALE)
+    const resource = { ...event.resource, amount: { ...event.resource.amount, total } }
+    const response = await app.request('/ads/paypal/webhook', postNotice(JSON.stringify({ ...event, resource })))
+    assert.equal(response.status, 400, JSON.stringify(total))
+    assert.deepEqual(sql, [])
+  }
+})
+
 function chunked(text: string): RequestInit {
   const bytes = new TextEncoder().encode(text)
   return {
