@@ -2782,7 +2782,10 @@ plumbing reads, so `verifyPayPalWebhook` and the access token come from the fee-
 unchanged while no fee-credit key, table or function is used. Founder #1 makes one monthly plan
 per price per PayPal environment (`ad_paypal_plans`), read back and reported, never changed in
 place; `checked_ok` records whether the last read-back was exactly right, and Accept offers only
-such a plan. While `ADS_OPEN` is not `on`, Accept works only for an invitation whose request came from
+such a plan. Ad prices, sales, refunds and reversals are compared in exact cents. PayPal can
+return 5, 5.0 or 5.00 for the same five dollars. More than two decimal places are refused
+without rounding. Only refunds and reversals may carry a minus sign.
+While `ADS_OPEN` is not `on`, Accept works only for an invitation whose request came from
 the founder test path. Accept saves an `ad_checkout_attempts` row with its own
 `ad-checkout-<32 hex>` PayPal request id before PayPal is called, one open per version and
 environment; a repeat or a second Accept at once gets that row, a lost answer is asked again

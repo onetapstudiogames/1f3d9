@@ -2,10 +2,26 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { adCoveredMonth } from '../src/ad-payments.ts'
-import { adPayPalConfig } from '../src/ad-paypal.ts'
+import { adPayPalConfig, readAdPlan } from '../src/ad-paypal.ts'
 import { ADVERTISE_RULES } from '../src/advertise-page.ts'
 import { PRIVACY_TEXT, TERMS_TEXT } from '../src/legal.ts'
-import { ADS_ENV } from './helpers/ad-paypal-fake.ts'
+import { ADS_ENV, fakeAdPayPal } from './helpers/ad-paypal-fake.ts'
+
+test('PayPal ad plans match the price in cents even when PayPal omits trailing zeros', async () => {
+  const config = adPayPalConfig(ADS_ENV)!
+  for (const priceCents of [500, 1500, 3000]) {
+    const planId = 'P-AD' + priceCents
+    const whole = String(priceCents / 100)
+    for (const suffix of ['.0', '.00', '', '.01', '.1', '.000', '.', 'e0', ' ', '\n']) {
+      const price = whole + suffix
+      const paypal = fakeAdPayPal()
+      paypal.planReadPrice = { [planId]: price }
+      const plan = await readAdPlan(config, { priceCents, planId }, paypal.fetcher)
+      assert.equal(plan.price, price, 'report the price text PayPal actually sent')
+      assert.equal(plan.ok, ['.0', '.00', ''].includes(suffix), JSON.stringify(price))
+    }
+  }
+})
 
 // Decision 225, I3: one counted sale buys one month, clamped to the end of a short month.
 test('a counted sale covers to the same day and UTC time next month, clamped to month end (I3)', () => {

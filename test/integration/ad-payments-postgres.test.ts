@@ -169,7 +169,10 @@ test('PostgreSQL: plans are made once; Accept twice, at once, after a lost answe
     ])
     const planCreates = () => paypal.calls.filter(call => call.method === 'POST' && call.url.endsWith('/v1/billing/plans')).length
     assert.equal(planCreates(), 3)
+    // The sandbox returned these spellings when the existing three plans were read back.
+    paypal.planReadPrice = { 'P-AD500': '5.0', 'P-AD1500': '15.0', 'P-AD3000': '30.0' }
     const again = await setUpPlans(app)
+    assert.equal(again.ok, true, 'the existing plans remain available to Accept')
     assert.equal(planCreates(), 3, 'a second run makes no plan and changes none in place')
     assert.deepEqual((again.plans as Array<Record<string, unknown>>).map(plan => plan.made_now), [false, false, false])
     assert.ok(!paypal.calls.some(call => call.method === 'PATCH'))
@@ -273,7 +276,7 @@ test('PostgreSQL: a sale counts once for one month, and a notice that does not m
       app.request('/ads/paypal/webhook', postNotice(saleNotice({ eventId, saleId, subscriptionId, total: '30.00', at, ...extra })))
 
     const t0 = new Date(Date.now() - 60_000)
-    const counted = await notice('WH-SALE-1', 'SALE-1', t0, { custom: String(ad.versionId) })
+    const counted = await notice('WH-SALE-1', 'SALE-1', t0, { custom: String(ad.versionId), total: '30.0' })
     assert.equal(counted.status, 200, await counted.clone().text())
     const month = adCoveredMonth(new Date(t0.toISOString()), null)
     assert.deepEqual(await counted.json(), { received: true, outcome: 'counted', coveredFrom: month.from.toISOString(), coveredTo: month.to.toISOString() })
@@ -300,6 +303,7 @@ test('PostgreSQL: a sale counts once for one month, and a notice that does not m
     const t2 = new Date(t0.getTime() + 2_000)
     const refusals: Array<readonly [string, Response | Promise<Response>, number]> = [
       ['wrong amount', notice('WH-X1', 'SALE-X1', t2, { total: '5.00' }), 400],
+      ['one cent short', notice('WH-CENT', 'SALE-CENT', t2, { total: '29.99' }), 400],
       ['wrong currency', notice('WH-X2', 'SALE-X2', t2, { currency: 'EUR' }), 400],
       ['another ad', notice('WH-X3', 'SALE-X3', t2, { custom: String(ad.versionId + 1000) }), 400],
       ['unknown subscription', app.request('/ads/paypal/webhook', postNotice(saleNotice({ eventId: 'WH-X4', saleId: 'SALE-X4', subscriptionId: 'I-NOTOURS', total: '30.00', at: t2 }))), 503],
@@ -640,9 +644,9 @@ test('PostgreSQL fix round 1: refunds stay in their PayPal setup and count once,
       const t0 = new Date(Date.now() - hour)
       assert.equal((await pay(ad.subscriptionId, 'WH-B6-SALE-1', 'SALE-B6-1', t0)).outcome, 'counted')
       const second = new Date(t0.getTime() + 2 * hour)
-      await refund({ eventId: 'WH-B6-R2', saleId: 'SALE-B6-1', refundId: 'R-B6-2', total: '15.00', at: second })
-      await refund({ eventId: 'WH-B6-R1', saleId: 'SALE-B6-1', refundId: 'R-B6-1', total: '15.00', at: new Date(t0.getTime() + hour) })
-      assert.equal((await endedAt('SALE-B6-1'))?.toISOString(), second.toISOString(), 'the month ends when the second half was returned')
+      await refund({ eventId: 'WH-B6-R2', saleId: 'SALE-B6-1', refundId: 'R-B6-2', total: '-15.5', at: second })
+      await refund({ eventId: 'WH-B6-R1', saleId: 'SALE-B6-1', refundId: 'R-B6-1', total: '14.50', at: new Date(t0.getTime() + hour) })
+      assert.equal((await endedAt('SALE-B6-1'))?.toISOString(), second.toISOString(), 'the month ends when the full price was returned')
 
       const t1 = new Date(Date.now() - hour / 2)
       assert.equal((await pay(ad.subscriptionId, 'WH-B6-SALE-2', 'SALE-B6-2', t1)).outcome, 'counted')

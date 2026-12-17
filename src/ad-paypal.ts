@@ -115,6 +115,14 @@ async function call(
   throw new AdPayPalFailure(`${label}: PayPal's answer could not be read`, false)
 }
 
+/** PayPal may omit trailing zeros. Read exact cents without rounding. Refunds can carry a minus sign. */
+export function adPayPalCents(value: unknown, kind: 'plan' | 'sale' | 'refund'): number | null {
+  if (typeof value !== 'string') return null
+  const match = /^(-?)([0-9]{1,7})(?:\.([0-9]{1,2}))?$/u.exec(value)
+  if (!match || (match[1] === '-' && kind !== 'refund')) return null
+  return Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'))
+}
+
 function dollars(priceCents: number): string {
   return `${Math.floor(priceCents / 100)}.${String(priceCents % 100).padStart(2, '0')}`
 }
@@ -204,7 +212,7 @@ export async function readAdPlan(
     interval,
     auto_bill_outstanding: autoBill,
     payment_failure_threshold: threshold,
-    ok: plan.id === input.planId && status === 'ACTIVE' && currency === 'USD' && price === dollars(input.priceCents)
+    ok: plan.id === input.planId && status === 'ACTIVE' && currency === 'USD' && adPayPalCents(price, 'plan') === input.priceCents
       && interval === '1 MONTH' && cycle.tenure_type === 'REGULAR' && cycle.total_cycles === 0
       && autoBill === false && threshold === 1,
   })

@@ -1,5 +1,5 @@
 import { PayPalWebhookSignatureError, verifyPayPalWebhook } from './paypal-credit.ts'
-import { adPayPalConfig, cancelAdSubscription, type AdPayPalConfig } from './ad-paypal.ts'
+import { adPayPalCents, adPayPalConfig, cancelAdSubscription, type AdPayPalConfig } from './ad-paypal.ts'
 import {
   applyAdRefund,
   applyAdSale,
@@ -25,7 +25,6 @@ const EVENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u
 const EVENT_TYPE = /^[A-Z][A-Z0-9._-]{2,127}$/u
 const SALE_ID = /^[A-Za-z0-9._:-]{1,255}$/u
 const PAYPAL_ID = /^[A-Za-z0-9._:-]{1,128}$/u
-const MONEY = /^(-?)([0-9]{1,7})\.([0-9]{2})$/u
 const SUBSCRIPTION_EVENTS: Readonly<Record<string, AdSubscriptionState>> = Object.freeze({
   'BILLING.SUBSCRIPTION.ACTIVATED': 'active',
   'BILLING.SUBSCRIPTION.SUSPENDED': 'suspended',
@@ -84,12 +83,6 @@ type ParsedNotice =
   | Readonly<{ kind: 'other'; eventId: string; eventType: string }>
   | Readonly<{ kind: 'unusable'; field: string }>
 
-function cents(value: unknown, allowNegative: boolean): number | null {
-  const match = typeof value === 'string' ? MONEY.exec(value) : null
-  if (!match || (match[1] === '-' && !allowNegative)) return null
-  return Number(match[2]) * 100 + Number(match[3])
-}
-
 function time(value: unknown): Date | null {
   if (typeof value !== 'string' || value.length > 64) return null
   const parsed = new Date(value)
@@ -121,7 +114,7 @@ function parseNotice(event: JsonObject): ParsedNotice {
       : null
     if (subscriptionId === null) return { kind: 'unusable', field: 'subscription id' }
     const amount = saleAmount(resource)
-    const amountCents = cents(amount.total, false)
+    const amountCents = adPayPalCents(amount.total, 'sale')
     if (amountCents === null || typeof amount.currency !== 'string') return { kind: 'unusable', field: 'amount' }
     const saleAt = time(resource.create_time)
     if (saleAt === null) return { kind: 'unusable', field: 'sale time' }
@@ -139,7 +132,7 @@ function parseNotice(event: JsonObject): ParsedNotice {
     }
     const refundId = typeof resource.id === 'string' && SALE_ID.test(resource.id) ? resource.id : null
     const amount = isObject(resource.amount) ? resource.amount : {}
-    const amountCents = cents(amount.total, true)
+    const amountCents = adPayPalCents(amount.total, 'refund')
     if (amountCents === null || typeof amount.currency !== 'string') return { kind: 'unusable', field: 'amount' }
     const occurredAt = time(resource.create_time) ?? time(resource.update_time) ?? time(event.create_time)
     if (occurredAt === null) return { kind: 'unusable', field: 'refund time' }
