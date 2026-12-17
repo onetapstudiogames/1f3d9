@@ -267,8 +267,10 @@ export async function createAdSubscription(
       },
     },
   }))
+  // A subscription PayPal says is on another plan, or for another ad, is never linked.
   if (answer === null || answer.status !== 'APPROVAL_PENDING' || answer.approvalUrl === null
-    || (answer.customId !== null && answer.customId !== String(input.versionId))) {
+    || (answer.customId !== null && answer.customId !== String(input.versionId))
+    || (answer.planId !== null && answer.planId !== input.planId)) {
     throw new AdPayPalFailure("Starting the PayPal checkout: PayPal's answer was not a subscription waiting for approval", false)
   }
   return Object.freeze({ ...answer, approvalUrl: answer.approvalUrl })
@@ -276,7 +278,8 @@ export async function createAdSubscription(
 
 /**
  * The subscriptions PayPal lists for one plan, made within the given times, that carry this
- * version id. Used only after 72 hours, when PayPal no longer answers a repeated request id.
+ * version id and no other plan. Used only after 72 hours, when PayPal no longer answers a
+ * repeated request id.
  */
 export async function findAdSubscriptions(
   config: AdPayPalConfig,
@@ -297,7 +300,8 @@ export async function findAdSubscriptions(
     if (listed === null) throw new AdPayPalFailure("Checking PayPal for an earlier checkout: PayPal's answer had no list", false)
     for (const item of listed) {
       const subscription = subscriptionAnswer(config, item)
-      if (subscription && subscription.customId === String(input.versionId)) found.push(subscription)
+      if (subscription && subscription.customId === String(input.versionId)
+        && (subscription.planId === null || subscription.planId === input.planId)) found.push(subscription)
     }
     if (listed.length < LIST_PAGE_SIZE) return Object.freeze(found)
   }

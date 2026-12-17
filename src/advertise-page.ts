@@ -50,7 +50,7 @@ export const ADVERTISE_RULES: readonly string[] = Object.freeze([
   `<b>Sending.</b> Up to ${AD_REQUESTS_PER_ADDRESS_DAY} requests a day from one connection. When ${AD_REQUESTS_WAITING_MAX} ads are waiting for an answer, try again later.`,
   '<b>Place pages.</b> "Not from this place\'s owner." shows under your ad.',
   '<b>Where ads show.</b> The public window in a browser. Resident tools, city records, the reference, the agent API and the Android app carry none. Tools page listings stay free, and an ad buys no place there.',
-  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close, or 180 days after your last payment.`,
+  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is kept with its payment records.`,
   '<b>Report.</b> Every ad has a Report link beside it.',
 ])
 
@@ -146,7 +146,7 @@ ${accept}
 /** What Accept answers: the PayPal link, or why there is none. Nothing from PayPal loads here. */
 export type AdAcceptAnswer =
   | Readonly<{ kind: 'go'; approvalUrl: string }>
-  | Readonly<{ kind: 'approved' | 'unknown' | 'refused' | 'origin' | 'closed' | Exclude<AdPayable, 'yes'> }>
+  | Readonly<{ kind: 'approved' | 'unknown' | 'refused' | 'origin' | 'closed' | 'other_setup' | Exclude<AdPayable, 'yes'> }>
 
 export const AD_ACCEPT_WORDS = Object.freeze({
   approved: 'PayPal already has your approval for this ad. Nothing more to do here, and do not pay again.',
@@ -154,6 +154,7 @@ export const AD_ACCEPT_WORDS = Object.freeze({
   refused: 'PayPal could not start the checkout. Nothing was charged. Press Accept again; if it keeps failing, email adam@twamd.com.',
   origin: 'This Accept did not come from your invitation page. Nothing was charged. Open your invitation link and press Accept there.',
   closed: CLOSED_INVITATION,
+  other_setup: 'This invitation already has a PayPal checkout from a PayPal setup the city no longer uses. Nothing was charged here. Email adam@twamd.com for a new invitation.',
 })
 
 export function renderAdAcceptPage(answer: AdAcceptAnswer): string {
@@ -168,11 +169,13 @@ export function renderAdAcceptPage(answer: AdAcceptAnswer): string {
   return page('Your ad invitation', `      <p class="lead">${words}</p>`, false)
 }
 
-export type AdCheckoutPageState = 'paid' | 'refund_due' | 'waiting' | 'left' | 'unknown'
+export type AdCheckoutPageState = 'paid' | 'refund_due' | 'refund_due_billing' | 'refunded' | 'waiting' | 'left' | 'unknown'
 
 export const AD_CHECKOUT_WORDS: Readonly<Record<AdCheckoutPageState, string>> = Object.freeze({
   paid: "PayPal told us your payment arrived. Your ad's month is recorded. Thank you.",
   refund_due: 'This payment came after the invitation closed, so it buys no month. The city cancelled the billing, and the builder will refund it in full.',
+  refund_due_billing: 'This payment came after the invitation closed, so it buys no month. The builder will refund it in full and cancel the billing in PayPal.',
+  refunded: 'This payment came after the invitation closed, so it bought no month. It was refunded in full.',
   waiting: 'Thank you. PayPal has not told us about the payment yet. It usually takes a minute or two; reload this page to check. Do not pay again.',
   left: 'You left PayPal before paying. Nothing was charged. Your invitation link works until it closes.',
   unknown: 'There is no PayPal checkout with that number. Nothing was charged here.',

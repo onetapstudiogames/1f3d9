@@ -164,10 +164,11 @@ preserved in [archive/2026-08/RESOLVED_QUESTIONS.md](archive/2026-08/RESOLVED_QU
   whole as a remnant, which the guards allow because accepted payment evidence finishes
   under #32. Decide whether the reservation should lock the thing row, with a real
   PostgreSQL timing test before any change.
-- [ ] Ad payments (decision #225) keep a version whose checkout reached PayPal, and its
-  payment records, with no deletion time yet; the Privacy page says they are kept. The next
-  ad pull request sets paid data to 180 days after the last payment (longer while a refund
-  or dispute is open), adds take-down, the other refund cases and Check PayPal, which also
+- [ ] Ad payments (decision #225) keep a version whose PayPal subscription was saved, and its
+  payment records, with no deletion time yet; the Privacy page and the Advertise page's rules
+  say they are kept. The next ad pull request sets paid data to 180 days after the last
+  payment (longer while a refund or dispute is open) and puts that time back in the
+  Advertise page's Privacy rule, adds take-down, the other refund cases and Check PayPal, which also
   settles a sale PayPal stopped resending (unknown subscription) and a refund held for a
   sale that never arrives.
 

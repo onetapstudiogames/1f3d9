@@ -26,6 +26,7 @@ import {
   postNotice,
   refundNotice,
   saleNotice,
+  subscriptionNotice,
   type FakeAdPayPal,
 } from '../helpers/ad-paypal-fake.ts'
 
@@ -423,7 +424,7 @@ test('PostgreSQL: a late first payment is cancelled and Refund due, an early not
     await app.request('/ads/paypal/webhook', postNotice(refundNotice({ eventId: 'WH-REV', saleId: 'SALE-EARLY', total: '-30.00', at: new Date(), reversal: true })))
     assert.notEqual((await database.pool.query(`SELECT ended_at FROM ad_sales WHERE sale_id = 'SALE-EARLY'`)).rows[0].ended_at, null)
 
-    // A version whose checkout reached PayPal is never deleted with never-paid data.
+    // A version whose PayPal subscription was saved is never deleted with never-paid data.
     await database.pool.query(`UPDATE ad_invitations SET created_at = created_at - interval '60 days', deadline = deadline - interval '60 days'`)
     await readAdList(database.query, 'ended')
     assert.equal(await count(database, 'SELECT count(*) FROM ad_versions'), 5)
@@ -477,6 +478,252 @@ test('PostgreSQL: ad money and fee credit never touch, in either listener (I4)',
     assert.deepEqual(await (await app.request('/ads/paypal/webhook', postNotice(creditRefund))).json(), { received: true, outcome: 'held' })
     assert.equal((await (await app.request('/ads/paypal/webhook', postNotice(adSale))).json() as { outcome: string }).outcome, 'counted')
     assert.deepEqual(await snapshot(database, CREDIT_TABLES), creditBefore)
+  } finally {
+    await database.stop()
+  }
+})
+
+const LIVE_HEADERS = Object.freeze({ ...AD_WEBHOOK_HEADERS, 'paypal-cert-url': 'https://api.paypal.com/v1/notifications/certs/CERT-360caa42' })
+
+async function subscriptionsOf(database: PaymentDatabase, versionId: number): Promise<string[]> {
+  return (await database.pool.query('SELECT subscription_id FROM ad_subscriptions WHERE version_id = $1 ORDER BY created_at', [versionId])).rows
+    .map(row => String(row.subscription_id))
+}
+
+const ageCheckouts = async (database: PaymentDatabase, versionId: number) =>
+  await database.pool.query(`UPDATE ad_checkout_attempts SET created_at = created_at - interval '73 hours' WHERE version_id = $1`, [versionId])
+
+test('PostgreSQL fix round 1: a failed plan is never offered, another plan is never linked, a refused retry keeps its id, and Accept says approved only when it is (B1 to B4)', { timeout: 240_000 }, async t => {
+  const database = await paymentDatabase()
+  try {
+    const paypal = fakeAdPayPal()
+    const app = adApp(database, paypal)
+    const creates = () => paypal.calls.filter(call => call.method === 'POST' && call.url.endsWith('/v1/billing/subscriptions'))
+
+    await t.test('B1: a plan whose read-back failed is never offered to Accept', async () => {
+      paypal.planReadPrice = { 'P-AD3000': '31.00' }
+      const report = await setUpPlans(app)
+      paypal.planReadPrice = {}
+      assert.equal(report.ok, false)
+      const ad = await invitation(database)
+      const refused = await accept(app, ad.token)
+      assert.equal(refused.status, 503)
+      assert.match(refused.html, /Paying is not available yet/u)
+      assert.equal(creates().length, 0, 'no checkout was started on that plan')
+      assert.equal((await setUpPlans(app)).ok, true, 'a later right read-back offers it')
+      assert.equal((await accept(app, ad.token)).status, 200)
+    })
+
+    await t.test('B2: a subscription PayPal reports on another plan is never linked, on create or after 72 hours', async () => {
+      const ad = await invitation(database)
+      paypal.createAnswerPlanId = 'P-OTHER'
+      const created = await accept(app, ad.token)
+      paypal.createAnswerPlanId = null
+      assert.equal(created.status, 503)
+      assert.equal(created.link, null)
+      assert.deepEqual(await subscriptionsOf(database, ad.versionId), [])
+      await ageCheckouts(database, ad.versionId)
+      paypal.listed = [{ id: 'I-OTHERPLAN', status: 'ACTIVE', custom_id: String(ad.versionId), plan_id: 'P-OTHER' }]
+      const later = await accept(app, ad.token)
+      paypal.listed = []
+      assert.equal(later.status, 200)
+      assert.ok(later.link)
+      assert.doesNotMatch(later.html, /already has your approval/u)
+      assert.ok(!(await subscriptionsOf(database, ad.versionId)).includes('I-OTHERPLAN'))
+    })
+
+    await t.test('B3: a refusal after a lost answer keeps the request id, so PayPal makes one subscription', async () => {
+      const ad = await invitation(database)
+      const madeBefore = paypal.made.length
+      const createsBefore = creates().length
+      paypal.loseNextCreateAnswer = true
+      assert.equal((await accept(app, ad.token)).status, 503)
+      paypal.nextCreateStatus = 429
+      assert.equal((await accept(app, ad.token)).status, 503)
+      const third = await accept(app, ad.token)
+      assert.equal(third.status, 200)
+      assert.equal(paypal.made.length - madeBefore, 1, 'PayPal made one subscription')
+      assert.equal(new Set(creates().slice(createsBefore).map(call => call.headers['paypal-request-id'])).size, 1)
+      assert.equal((await subscriptionsOf(database, ad.versionId)).length, 1)
+    })
+
+    await t.test('B3: billing made with the other PayPal setup is not doubled after a switch', async () => {
+      const ad = await invitation(database)
+      assert.equal((await accept(app, ad.token)).status, 200)
+      const liveApp = adApp(database, paypal, { ...ADS_ENV, ADS_PAYPAL_ENV: 'live' })
+      assert.equal((await setUpPlans(liveApp)).ok, true)
+      const liveCreatesBefore = creates().filter(call => call.url.startsWith('https://api-m.paypal.com/')).length
+      const madeBefore = paypal.made.length
+      const answer = await liveApp.request('/ads/accept', {
+        method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' }, body: `invitation=${ad.token}`,
+      })
+      assert.equal(answer.status, 409, await answer.clone().text())
+      assert.match(await answer.text(), /PayPal setup the city no longer uses/u)
+      assert.equal(creates().filter(call => call.url.startsWith('https://api-m.paypal.com/')).length, liveCreatesBefore, 'no live subscription was asked for')
+      assert.equal(paypal.made.length, madeBefore)
+      assert.equal(await count(database, `SELECT count(*) FROM ad_checkout_attempts WHERE version_id = $1 AND paypal_environment = 'live'`, [ad.versionId]), 0)
+    })
+
+    await t.test('B4: after 72 hours a never-approved subscription listed without its link is passed over, not called approved', async () => {
+      const ad = await invitation(database)
+      paypal.loseNextCreateAnswer = true
+      assert.equal((await accept(app, ad.token)).status, 503)
+      const unshown = String(paypal.made.at(-1)!.id)
+      await ageCheckouts(database, ad.versionId)
+      paypal.listed = [{ id: unshown, status: 'APPROVAL_PENDING', custom_id: String(ad.versionId), plan_id: 'P-AD3000' }]
+      const answer = await accept(app, ad.token)
+      paypal.listed = []
+      assert.doesNotMatch(answer.html, /already has your approval/u)
+      assert.equal(answer.status, 200)
+      assert.ok(answer.link, 'a PayPal link the advertiser can approve')
+      const saved = await subscriptionsOf(database, ad.versionId)
+      assert.equal(saved.length, 1)
+      assert.notEqual(saved[0], unshown)
+      assert.ok(answer.link.includes(saved[0]!))
+    })
+
+    await t.test('B4: billing cancelled before any payment starts a new checkout instead of saying approved', async () => {
+      const ad = await invitation(database)
+      const first = await accept(app, ad.token)
+      const [subscriptionId] = await subscriptionsOf(database, ad.versionId)
+      const cancelled = await app.request('/ads/paypal/webhook', postNotice(subscriptionNotice({
+        eventId: 'WH-B4-CANCEL', subscriptionId: subscriptionId!, eventType: 'BILLING.SUBSCRIPTION.CANCELLED', status: 'CANCELLED', at: new Date(),
+      })))
+      assert.equal(cancelled.status, 200, await cancelled.clone().text())
+      const again = await accept(app, ad.token)
+      assert.doesNotMatch(again.html, /already has your approval/u)
+      assert.equal(again.status, 200)
+      assert.ok(again.link && again.link !== first.link)
+      assert.equal((await subscriptionsOf(database, ad.versionId)).length, 2)
+      assert.deepEqual((await database.pool.query('SELECT state FROM ad_checkout_attempts WHERE version_id = $1 ORDER BY id', [ad.versionId])).rows.map(row => row.state), ['abandoned', 'created'])
+    })
+  } finally {
+    await database.stop()
+  }
+})
+
+test('PostgreSQL fix round 1: refunds stay in their PayPal setup and count once, the list shows what is owed and covered now, cancels are told as they are, and old notices change nothing (B5 to B10)', { timeout: 240_000 }, async t => {
+  const database = await paymentDatabase()
+  try {
+    const paypal = fakeAdPayPal()
+    const app = adApp(database, paypal)
+    const liveApp = adApp(database, paypal, { ...ADS_ENV, ADS_PAYPAL_ENV: 'live' })
+    await setUpPlans(app)
+    await setUpPlans(liveApp)
+    const post = (target: Hono, body: string, headers: Readonly<Record<string, string>> = AD_WEBHOOK_HEADERS) => target.request('/ads/paypal/webhook', postNotice(body, headers))
+    const pay = async (subscriptionId: string, eventId: string, saleId: string, at: Date, target = app, headers: Readonly<Record<string, string>> = AD_WEBHOOK_HEADERS) =>
+      await (await post(target, saleNotice({ eventId, saleId, subscriptionId, total: '30.00', at }), headers)).json() as Record<string, unknown>
+    const refund = async (input: Parameters<typeof refundNotice>[0], target = app) => await (await post(target, refundNotice(input))).json() as Record<string, unknown>
+    const endedAt = async (saleId: string) => (await database.pool.query('SELECT ended_at FROM ad_sales WHERE sale_id = $1', [saleId])).rows[0]?.ended_at as Date | null
+    const paidAd = async () => {
+      const ad = await invitation(database)
+      assert.equal((await accept(app, ad.token)).status, 200)
+      return Object.freeze({ ...ad, subscriptionId: await subscriptionOf(database, ad.versionId) })
+    }
+    const hour = 3_600_000
+
+    await t.test('B5: a practice refund held before its sale id never ends a live month', async () => {
+      const ad = await invitation(database)
+      const accepted = await liveApp.request('/ads/accept', {
+        method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' }, body: `invitation=${ad.token}`,
+      })
+      assert.equal(accepted.status, 200)
+      const liveSubscription = await subscriptionOf(database, ad.versionId)
+      assert.deepEqual(await refund({ eventId: 'WH-B5-PRACTICE-REFUND', saleId: 'SALE-B5', total: '30.00', at: new Date() }), { received: true, outcome: 'held' })
+      assert.equal((await pay(liveSubscription, 'WH-B5-LIVE-SALE', 'SALE-B5', new Date(), liveApp, LIVE_HEADERS)).outcome, 'counted')
+      assert.equal(await endedAt('SALE-B5'), null, 'the live month still runs')
+      assert.equal(await count(database, `SELECT count(*) FROM ad_money_events WHERE event_id = 'WH-B5-PRACTICE-REFUND' AND held`), 1)
+    })
+
+    await t.test('B6: refunds count once each, only when completed, and end the month when the total was reached', async () => {
+      const ad = await paidAd()
+      const t0 = new Date(Date.now() - hour)
+      assert.equal((await pay(ad.subscriptionId, 'WH-B6-SALE-1', 'SALE-B6-1', t0)).outcome, 'counted')
+      const second = new Date(t0.getTime() + 2 * hour)
+      await refund({ eventId: 'WH-B6-R2', saleId: 'SALE-B6-1', refundId: 'R-B6-2', total: '15.00', at: second })
+      await refund({ eventId: 'WH-B6-R1', saleId: 'SALE-B6-1', refundId: 'R-B6-1', total: '15.00', at: new Date(t0.getTime() + hour) })
+      assert.equal((await endedAt('SALE-B6-1'))?.toISOString(), second.toISOString(), 'the month ends when the second half was returned')
+
+      const t1 = new Date(Date.now() - hour / 2)
+      assert.equal((await pay(ad.subscriptionId, 'WH-B6-SALE-2', 'SALE-B6-2', t1)).outcome, 'counted')
+      await refund({ eventId: 'WH-B6-SAME-A', saleId: 'SALE-B6-2', refundId: 'R-B6-SAME', total: '15.00', at: new Date() })
+      await refund({ eventId: 'WH-B6-SAME-B', saleId: 'SALE-B6-2', refundId: 'R-B6-SAME', total: '15.00', at: new Date() })
+      assert.equal(await endedAt('SALE-B6-2'), null, 'one refund told twice returns half')
+      await refund({ eventId: 'WH-B6-PENDING', saleId: 'SALE-B6-2', refundId: 'R-B6-PENDING', total: '30.00', at: new Date(), state: 'pending' })
+      assert.equal(await endedAt('SALE-B6-2'), null, 'a refund PayPal has not completed returns nothing yet')
+    })
+
+    await t.test('B7: a payment already refunded in full is no longer Refund due', async () => {
+      const ad = await paidAd()
+      assert.equal(await withdrawAdVersion(database.query, ad.versionId), 'done')
+      const at = new Date()
+      assert.deepEqual(await refund({ eventId: 'WH-B7-REFUND', saleId: 'SALE-B7', total: '30.00', at: new Date(at.getTime() + 1_000) }), { received: true, outcome: 'held' })
+      assert.equal((await pay(ad.subscriptionId, 'WH-B7-SALE', 'SALE-B7', at)).outcome, 'refund_due')
+      assert.ok(!(await readAdList(database.query, 'needs_you')).some(listed => listed.version_id === ad.versionId), 'nothing is owed')
+      const ended = (await readAdList(database.query, 'ended')).find(listed => listed.version_id === ad.versionId)
+      assert.equal(ended?.state, 'withdrawn')
+      assert.equal(ended?.refund_due, false)
+      const checkoutId = String((await database.pool.query('SELECT paypal_request_id FROM ad_checkout_attempts WHERE version_id = $1', [ad.versionId])).rows[0].paypal_request_id).slice('ad-checkout-'.length)
+      assert.match(await (await app.request(`/ads/checkout?id=${checkoutId}`)).text(), /It was refunded in full\./u)
+    })
+
+    await t.test('B8: Showing needs a paid month that covers now', async () => {
+      const ad = await paidAd()
+      const start = new Date(Date.now() - hour)
+      assert.equal((await pay(ad.subscriptionId, 'WH-B8-SALE-1', 'SALE-B8-1', start)).outcome, 'counted')
+      assert.equal((await pay(ad.subscriptionId, 'WH-B8-SALE-2', 'SALE-B8-2', new Date(start.getTime() + 60_000))).outcome, 'counted')
+      assert.ok((await readAdList(database.query, 'showing')).some(listed => listed.version_id === ad.versionId))
+      await refund({ eventId: 'WH-B8-REFUND', saleId: 'SALE-B8-1', total: '30.00', at: new Date(Date.now() - 60_000) })
+      assert.ok(!(await readAdList(database.query, 'showing')).some(listed => listed.version_id === ad.versionId), 'no paid month covers now')
+      const waiting = (await readAdList(database.query, 'waiting')).find(listed => listed.version_id === ad.versionId)
+      assert.equal(waiting?.state, 'paid month not started')
+    })
+
+    await t.test('B9: a failed or unrecorded cancel is never told as done', async () => {
+      const ad = await paidAd()
+      const deadline = (await database.pool.query('SELECT deadline FROM ad_invitations WHERE version_id = $1', [ad.versionId])).rows[0].deadline as Date
+      paypal.cancelFails = true
+      assert.deepEqual(await pay(ad.subscriptionId, 'WH-B9-LATE', 'SALE-B9', new Date(deadline.getTime() + 60_000)),
+        { received: true, outcome: 'refund_due', billing_cancelled: false })
+      paypal.cancelFails = false
+      const checkoutId = String((await database.pool.query('SELECT paypal_request_id FROM ad_checkout_attempts WHERE version_id = $1', [ad.versionId])).rows[0].paypal_request_id).slice('ad-checkout-'.length)
+      const page = await (await app.request(`/ads/checkout?id=${checkoutId}`)).text()
+      assert.doesNotMatch(page, /The city cancelled the billing/u)
+      assert.match(page, /cancel the billing in PayPal/u)
+
+      // PayPal cancelled the billing, but saving that answer failed: the sale stays, and the list says check PayPal.
+      const other = await paidAd()
+      const otherDeadline = (await database.pool.query('SELECT deadline FROM ad_invitations WHERE version_id = $1', [other.versionId])).rows[0].deadline as Date
+      const failingQuery: AdQuery = async (text, params) => {
+        if (text.includes('/* ads:cancel-mark */')) throw new Error('the database went away')
+        return await database.query(text, params)
+      }
+      const failing = new Hono()
+      mountAdRoutes(failing, {
+        publicOrigin: ORIGIN, environment: ADS_ENV, query: failingQuery, transaction: database.transaction,
+        authenticate: async () => null, addressHash: () => 'a'.repeat(64), addressHashReady: () => true, fetcher: paypal.fetcher,
+      })
+      const answer = await post(failing, saleNotice({ eventId: 'WH-B9-UNSAVED', saleId: 'SALE-B9-UNSAVED', subscriptionId: other.subscriptionId, total: '30.00', at: new Date(otherDeadline.getTime() + 60_000) }))
+      assert.equal(answer.status, 200, await answer.clone().text())
+      assert.deepEqual(await answer.json(), { received: true, outcome: 'refund_due', billing_cancelled: true })
+      const listed = (await readAdList(database.query, 'needs_you')).find(ad => ad.version_id === other.versionId)
+      assert.match(listed?.billing ?? '', /has not confirmed it cancelled this: check PayPal/u)
+    })
+
+    await t.test('B10: a repeated or older subscription notice never undoes a newer one', async () => {
+      const ad = await paidAd()
+      const state = async () => String((await database.pool.query('SELECT state FROM ad_subscriptions WHERE subscription_id = $1', [ad.subscriptionId])).rows[0].state)
+      const at = Date.now()
+      const activated = subscriptionNotice({ eventId: 'WH-B10-A', subscriptionId: ad.subscriptionId, eventType: 'BILLING.SUBSCRIPTION.ACTIVATED', status: 'ACTIVE', at: new Date(at) })
+      assert.equal((await post(app, activated)).status, 200)
+      assert.equal((await post(app, subscriptionNotice({ eventId: 'WH-B10-B', subscriptionId: ad.subscriptionId, eventType: 'BILLING.SUBSCRIPTION.SUSPENDED', status: 'SUSPENDED', at: new Date(at + 1_000) }))).status, 200)
+      assert.equal(await state(), 'suspended')
+      assert.deepEqual(await (await post(app, activated)).json(), { received: true, outcome: 'repeat' })
+      assert.equal(await state(), 'suspended', 'the exact repeat changed nothing')
+      await post(app, subscriptionNotice({ eventId: 'WH-B10-OLD', subscriptionId: ad.subscriptionId, eventType: 'BILLING.SUBSCRIPTION.ACTIVATED', status: 'ACTIVE', at: new Date(at - 1_000) }))
+      assert.equal(await state(), 'suspended', 'an older notice changed nothing')
+      assert.equal(await count(database, `SELECT count(*) FROM ad_money_events WHERE kind = 'subscription' AND resource_id = $1`, [ad.subscriptionId]), 3)
+    })
   } finally {
     await database.stop()
   }

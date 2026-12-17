@@ -28,7 +28,11 @@ import {
   AD_PRICES_CENTS,
   abandonAdCheckout,
   adSubscriptionState,
+  adVersionBilledElsewhere,
   claimAdCheckout,
+  closeEndedAdCheckout,
+  markAdCheckoutSent,
+  markAdPlanChecked,
   readAdCheckoutOutcome,
   readAdPlans,
   saveAdCheckoutSubscription,
@@ -45,6 +49,7 @@ import type { AdRouteDependencies } from './ad-routes.ts'
 const ACCEPT_BODY_BYTES = 256
 const INVITATION_TOKEN = /^[A-Za-z0-9_-]{43}$/u
 const LIVE_STATES: ReadonlySet<string> = new Set(['approval_pending', 'active', 'suspended'])
+const ENDED_STATES: ReadonlySet<string> = new Set(['cancelled', 'expired'])
 /** How far before a stale checkout's own time PayPal is asked to look. */
 const LIST_MARGIN_MS = 5 * 60_000
 
@@ -73,10 +78,13 @@ async function acceptToken(c: Context): Promise<string | null> {
   return [...form.keys()].length === 1 && token !== null && INVITATION_TOKEN.test(token) ? token : null
 }
 
+/** The PayPal link while approval waits; "approved" only once PayPal billing is active or suspended. */
 function answered(checkout: AdCheckout): AdAcceptAnswer {
-  return checkout.subscriptionState === 'approval_pending' && checkout.approvalUrl !== null
-    ? Object.freeze({ kind: 'go', approvalUrl: checkout.approvalUrl })
-    : Object.freeze({ kind: 'approved' })
+  if (checkout.subscriptionState === 'approval_pending' && checkout.approvalUrl !== null) {
+    return Object.freeze({ kind: 'go', approvalUrl: checkout.approvalUrl })
+  }
+  if (checkout.subscriptionState === 'active' || checkout.subscriptionState === 'suspended') return Object.freeze({ kind: 'approved' })
+  return Object.freeze({ kind: 'unknown' })
 }
 
 /**
@@ -97,6 +105,9 @@ async function checkPayPalFirst(
   }, dependencies.fetcher ?? fetch)
   for (const subscription of found) {
     const state = adSubscriptionState(subscription.status)
+    // One still waiting for approval with no approve link was never shown, so nobody can approve
+    // it: it is passed over and a new checkout is made.
+    if (state === 'approval_pending' && subscription.approvalUrl === null) continue
     if (state !== null && LIVE_STATES.has(state)) {
       return await saveAdCheckoutSubscription(dependencies.transaction, checkout, {
         subscriptionId: subscription.subscriptionId, approvalUrl: subscription.approvalUrl, state,
@@ -118,8 +129,18 @@ async function startAdCheckout(
   versionId: number,
   planId: string,
 ): Promise<AdAcceptAnswer> {
+  // Billing made with the other PayPal environment holds this version's one live subscription.
+  if (await adVersionBilledElsewhere(dependencies.query, versionId, config.environment)) return Object.freeze({ kind: 'other_setup' })
   const claim = () => claimAdCheckout(dependencies.query, { versionId, environment: config.environment, planId })
   let checkout = await claim()
+  // Billing PayPal cancelled or ended before any payment: that checkout closes and a new one starts.
+  if (checkout.state === 'created' && checkout.subscriptionState !== null && ENDED_STATES.has(checkout.subscriptionState)) {
+    await closeEndedAdCheckout(dependencies.query, checkout.id)
+    checkout = await claim()
+    if (checkout.state === 'created' && checkout.subscriptionState !== null && ENDED_STATES.has(checkout.subscriptionState)) {
+      return Object.freeze({ kind: 'closed' })
+    }
+  }
   if (checkout.state === 'created') return answered(checkout)
   if (checkout.stale) {
     const linked = await checkPayPalFirst(dependencies, config, checkout)
@@ -131,6 +152,7 @@ async function startAdCheckout(
   returnTo.searchParams.set('id', checkout.checkoutId)
   const cancelTo = new URL(returnTo.href)
   cancelTo.searchParams.set('left', 'paypal')
+  const firstSend = await markAdCheckoutSent(dependencies.query, checkout.id)
   try {
     const subscription = await createAdSubscription(config, {
       planId: checkout.planId, versionId, requestId: checkout.requestId,
@@ -140,7 +162,9 @@ async function startAdCheckout(
       subscriptionId: subscription.subscriptionId, approvalUrl: subscription.approvalUrl, state: 'approval_pending',
     }, config.environment))
   } catch (error) {
-    if (error instanceof AdPayPalFailure && error.definite) {
+    // Only a refusal of the first send shows PayPal made nothing; after an earlier send whose
+    // answer was lost, a refusal (a rate limit, say) cannot, so the request id is kept.
+    if (error instanceof AdPayPalFailure && error.definite && firstSend) {
       await abandonAdCheckout(dependencies.query, checkout.id)
       return Object.freeze({ kind: 'refused' })
     }
@@ -149,8 +173,8 @@ async function startAdCheckout(
   }
 }
 
-const ACCEPT_STATUS: Readonly<Record<AdAcceptAnswer['kind'], 200 | 400 | 403 | 404 | 503>> = Object.freeze({
-  go: 200, approved: 200, unknown: 503, refused: 503, origin: 403, closed: 404, not_set_up: 503, not_open: 403,
+const ACCEPT_STATUS: Readonly<Record<AdAcceptAnswer['kind'], 200 | 400 | 403 | 404 | 409 | 503>> = Object.freeze({
+  go: 200, approved: 200, unknown: 503, refused: 503, origin: 403, closed: 404, not_set_up: 503, not_open: 403, other_setup: 409,
 })
 
 async function accept(c: Context, dependencies: AdRouteDependencies): Promise<AdAcceptAnswer> {
@@ -161,8 +185,9 @@ async function accept(c: Context, dependencies: AdRouteDependencies): Promise<Ad
   const config = adPayPalConfig(dependencies.environment)
   const payable = adInvitationPayable(dependencies.environment, invitation, config)
   if (payable !== 'yes' || config === null) return Object.freeze({ kind: payable === 'yes' ? 'not_set_up' : payable })
+  // Only a plan PayPal read back exactly right is offered.
   const plan = (await readAdPlans(dependencies.query, config.environment)).find(row => row.priceCents === invitation.priceCents)
-  if (!plan) return Object.freeze({ kind: 'not_set_up' })
+  if (!plan || !plan.checkedOk) return Object.freeze({ kind: 'not_set_up' })
   return await startAdCheckout(dependencies, config, invitation.versionId, plan.planId)
 }
 
@@ -193,6 +218,8 @@ function mountListener(app: Hono, dependencies: AdRouteDependencies): void {
     c.header('Cache-Control', 'no-store')
     // Unsigned notices stop here, before the body is read, with or without a Content-Length.
     if (!hasAdWebhookSignature(c.req.raw.headers)) return err(c, 401, AD_WEBHOOK_REFUSALS.unsigned)
+    // Not set up: 503 before the body is read or its size checked, with or without a Content-Length.
+    if (adPayPalConfig(dependencies.environment) === null) return err(c, 503, AD_WEBHOOK_REFUSALS.notSetUp)
     if (declaredBodyLength(c.req.header('content-length'), AD_WEBHOOK_MAX_BYTES) === 'unusable') {
       return err(c, 400, AD_WEBHOOK_REFUSALS.size)
     }
@@ -227,13 +254,14 @@ async function setUpPlans(dependencies: AdRouteDependencies, config: AdPayPalCon
   const plans = []
   for (const row of await readAdPlans(dependencies.query, config.environment)) {
     const report = await readAdPlan(config, { planId: row.planId, priceCents: row.priceCents }, fetcher)
+    await markAdPlanChecked(dependencies.query, config.environment, row.planId, report.ok)
     plans.push({ monthly: adPrice(row.priceCents), made_now: made.includes(row.priceCents), ...report })
   }
   return {
     environment: config.environment,
     plans,
     ok: plans.length === AD_PRICES_CENTS.length && plans.every(plan => plan.ok),
-    note: 'each plan must read ACTIVE, USD, 1 MONTH, auto_bill_outstanding false and payment_failure_threshold 1; a plan is never changed in place',
+    note: 'each plan must read ACTIVE, USD, 1 MONTH, auto_bill_outstanding false and payment_failure_threshold 1; a plan is never changed in place, and Accept offers only a plan whose last read-back was ok',
   }
 }
 

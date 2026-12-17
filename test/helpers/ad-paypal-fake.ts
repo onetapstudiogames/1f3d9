@@ -1,7 +1,8 @@
 // A pretend PayPal for the ads' own PayPal app (decision 225). It never reaches PayPal.
 // Subscriptions answer a repeated PayPal-Request-Id with the same subscription, as PayPal does
 // for 72 hours, unless `forgetsRequestIds` is set; verification succeeds only for the webhook id
-// a notice was sent to, so a notice for the fee-credit app fails here.
+// a notice was sent to, so a notice for the fee-credit app fails here. Live calls get live plan
+// ids and live approval links, so the two PayPal environments never share an id.
 
 export const ADS_ENV = Object.freeze({
   ADS_PAYPAL_CLIENT_ID: 'ads-sandbox-client',
@@ -31,6 +32,12 @@ export type FakeAdPayPal = {
   loseNextCreateAnswer: boolean
   /** The next subscription create is refused with a 422. */
   refuseNextCreate: boolean
+  /** The next subscription create answers this status and makes nothing, then this resets to null. */
+  nextCreateStatus: number | null
+  /** Each subscription create's answer names this plan instead of the one asked for. */
+  createAnswerPlanId: string | null
+  /** A plan read back answers this price (for example '31.00') instead of its own. */
+  planReadPrice: Record<string, string>
   /** What the list endpoint answers. */
   listed: Record<string, unknown>[]
   verificationDown: boolean
@@ -49,6 +56,9 @@ export function fakeAdPayPal(): FakeAdPayPal {
     forgetsRequestIds: false,
     loseNextCreateAnswer: false,
     refuseNextCreate: false,
+    nextCreateStatus: null,
+    createAnswerPlanId: null,
+    planReadPrice: {},
     listed: [],
     verificationDown: false,
     cancelFails: false,
@@ -58,6 +68,7 @@ export function fakeAdPayPal(): FakeAdPayPal {
   }
   state.fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
+    const live = url.hostname === 'api-m.paypal.com'
     const method = init?.method ?? 'GET'
     const headers = Object.fromEntries(new Headers(init?.headers).entries())
     const body = typeof init?.body === 'string' ? init.body : ''
@@ -74,11 +85,11 @@ export function fakeAdPayPal(): FakeAdPayPal {
     if (url.pathname === '/v1/billing/plans' && method === 'POST') {
       const plan = JSON.parse(body) as { billing_cycles: Array<{ pricing_scheme: { fixed_price: { value: string } } }> }
       const value = plan.billing_cycles[0]!.pricing_scheme.fixed_price.value
-      return Response.json({ id: `P-AD${value.replace('.', '')}`, status: 'ACTIVE' }, { status: 201 })
+      return Response.json({ id: `P-${live ? 'LIVE' : ''}AD${value.replace('.', '')}`, status: 'ACTIVE' }, { status: 201 })
     }
-    const planMatch = /^\/v1\/billing\/plans\/(P-AD(\d+))$/u.exec(url.pathname)
+    const planMatch = /^\/v1\/billing\/plans\/(P-(?:LIVE)?AD(\d+))$/u.exec(url.pathname)
     if (planMatch && method === 'GET') {
-      const value = `${Number(planMatch[2]) / 100}.00`
+      const value = state.planReadPrice[planMatch[1]!] ?? `${Number(planMatch[2]) / 100}.00`
       return Response.json({
         id: planMatch[1], status: 'ACTIVE',
         billing_cycles: [{
@@ -94,13 +105,18 @@ export function fakeAdPayPal(): FakeAdPayPal {
         state.refuseNextCreate = false
         return Response.json({ name: 'UNPROCESSABLE_ENTITY' }, { status: 422 })
       }
+      if (state.nextCreateStatus !== null) {
+        const status = state.nextCreateStatus
+        state.nextCreateStatus = null
+        return Response.json({ name: 'REFUSED' }, { status })
+      }
       const parsed = JSON.parse(body) as { plan_id: string; custom_id: string }
       let subscription = state.forgetsRequestIds ? undefined : bySubscriptionRequest.get(requestId)
       if (!subscription) {
         const id = `I-AD${String(state.made.length + 1).padStart(10, '0')}`
         subscription = {
           id, status: 'APPROVAL_PENDING', plan_id: parsed.plan_id, custom_id: parsed.custom_id,
-          links: [{ rel: 'approve', method: 'GET', href: `https://www.sandbox.paypal.com/webapps/billing/subscriptions?ba_token=BA-${id}` }],
+          links: [{ rel: 'approve', method: 'GET', href: `https://www.${live ? '' : 'sandbox.'}paypal.com/webapps/billing/subscriptions?ba_token=BA-${id}` }],
         }
         bySubscriptionRequest.set(requestId, subscription)
         state.made.push(subscription)
@@ -110,7 +126,7 @@ export function fakeAdPayPal(): FakeAdPayPal {
         state.loseNextCreateAnswer = false
         throw new TypeError('the answer was lost on the way back')
       }
-      return Response.json(subscription, { status: 201 })
+      return Response.json(state.createAnswerPlanId === null ? subscription : { ...subscription, plan_id: state.createAnswerPlanId }, { status: 201 })
     }
     if (url.pathname === '/v1/billing/subscriptions' && method === 'GET') {
       return Response.json({ subscriptions: state.listed })
@@ -147,15 +163,27 @@ export function saleNotice(input: Readonly<{
   })
 }
 
-export function refundNotice(input: Readonly<{ eventId: string; saleId: string; total: string; at: Date; reversal?: boolean }>): string {
+export function refundNotice(input: Readonly<{
+  eventId: string; saleId: string; total: string; at: Date; reversal?: boolean; refundId?: string; state?: string
+}>): string {
   return JSON.stringify({
     id: input.eventId,
     event_type: input.reversal ? 'PAYMENT.SALE.REVERSED' : 'PAYMENT.SALE.REFUNDED',
     resource_type: 'refund',
     resource: {
-      id: `R-${input.eventId}`, sale_id: input.saleId, state: 'completed',
+      id: input.refundId ?? `R-${input.eventId}`, sale_id: input.saleId, state: input.state ?? 'completed',
       amount: { total: input.total, currency: 'USD' }, create_time: input.at.toISOString(),
     },
+  })
+}
+
+export function subscriptionNotice(input: Readonly<{ eventId: string; subscriptionId: string; eventType: string; status: string; at: Date; planId?: string }>): string {
+  return JSON.stringify({
+    id: input.eventId,
+    event_type: input.eventType,
+    create_time: input.at.toISOString(),
+    resource_type: 'subscription',
+    resource: { id: input.subscriptionId, status: input.status, plan_id: input.planId ?? 'P-AD3000', status_update_time: input.at.toISOString() },
   })
 }
 

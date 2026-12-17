@@ -28,7 +28,8 @@ function harness(options: Readonly<{ environment?: Record<string, string | undef
         ? [{ id: 9, sent_by: options.sentBy ?? 'test', spot: 'window_top', price_cents: 3000, line: 'Tea shop', deadline: new Date('2030-01-08T10:00:00Z') }]
         : []
     }
-    if (tag === 'ads:plans') return options.plans === false ? [] : [{ price_cents: 3000, product_id: 'PROD-AD-1', plan_id: 'P-AD3000' }]
+    if (tag === 'ads:plans') return options.plans === false ? [] : [{ price_cents: 3000, product_id: 'PROD-AD-1', plan_id: 'P-AD3000', checked_ok: true }]
+    if (tag === 'ads:checkout-sent') return attempt?.sent ? [] : (attempt = { ...attempt, sent: true }, [{ id: 1 }])
     if (tag === 'ads:checkout-claim') {
       attempt ??= { id: 1, paypal_request_id: values[3], state: 'pending', plan_id: values[2], version_id: values[0], subscription_id: null, approval_url: null, created_at: new Date(), subscription_state: null, stale: false }
       return [{ id: 1 }]

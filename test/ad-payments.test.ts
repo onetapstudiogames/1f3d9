@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { adCoveredMonth } from '../src/ad-payments.ts'
 import { adPayPalConfig } from '../src/ad-paypal.ts'
+import { ADVERTISE_RULES } from '../src/advertise-page.ts'
+import { PRIVACY_TEXT, TERMS_TEXT } from '../src/legal.ts'
 import { ADS_ENV } from './helpers/ad-paypal-fake.ts'
 
 // Decision 225, I3: one counted sale buys one month, clamped to the end of a short month.
@@ -61,4 +63,17 @@ test('ad code names no fee-credit table and imports only PayPal plumbing from th
       }
     }
   }
+})
+
+// B11 and B12: the written rules say what the code keeps and refunds.
+test('the written rules keep an ad with PayPal billing set up and refund only a late first payment (B11, B12)', () => {
+  const flat = (text: string) => text.replace(/\s+/gu, ' ')
+  const privacyRule = ADVERTISE_RULES.find(rule => rule.startsWith('<b>Privacy.</b>')) ?? ''
+  assert.match(privacyRule, /Once PayPal billing is set up for an ad, its data is kept with its payment records\./u)
+  assert.doesNotMatch(privacyRule, /180 days after your last payment/u, 'no deletion time the code does not keep yet')
+  assert.match(flat(PRIVACY_TEXT), /A request whose PayPal subscription was saved, and its payment records, are not deleted on the 30-day timing above/u)
+  assert.doesNotMatch(flat(PRIVACY_TEXT), /whose checkout reached PayPal/u)
+  const terms = flat(TERMS_TEXT)
+  assert.match(terms, /A first payment that arrives after the invitation closed or after it was withdrawn, or any payment after the ad was taken down, buys no month/u)
+  assert.doesNotMatch(terms, /A payment that arrives after the invitation closed/u, 'a renewal after the invitation closed still buys its month')
 })

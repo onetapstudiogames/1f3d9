@@ -33,10 +33,10 @@ reports it.
 
 Cancel in PayPal any time. The ad then shows to the end of the paid month,
 with no refund for it. If the builder takes your ad down, or its spot is down
-3 days or more in a row, that month is refunded in full. A payment that
-arrives after the invitation closed, after it was withdrawn, or after the ad
-was taken down buys no month: the city cancels the billing and the builder
-refunds that payment in full. No number of views is promised.`
+3 days or more in a row, that month is refunded in full. A first payment that
+arrives after the invitation closed or after it was withdrawn, or any payment
+after the ad was taken down, buys no month: the city cancels the billing and
+the builder refunds that payment in full. No number of views is promised.`
 
 export const TERMS_TEXT = `1F3D9 TERMS
 ===========
@@ -351,13 +351,16 @@ WHAT THE CITY STORES
   a checkout record: its PayPal request id, the PayPal plan, the PayPal
   subscription id and approval link, and their state. For each payment PayPal
   reports, it keeps the PayPal sale id, the amount, the currency, the time and
-  the month it covers, and for each refund, reversal or other PayPal notice about
-  ad payments, its PayPal event id, kind, amount and time. PayPal hosts the
-  payment; the city never receives the advertiser's PayPal account details, card
-  numbers or security codes. A request whose checkout reached PayPal, and its
-  payment records, are not deleted on the 30-day timing above: they are kept to
-  prove each payment and settle refunds and disputes. Ad payment records are never
-  public or in a snapshot, and they are never fee credit or mixed with it.
+  the month it covers. For each refund or reversal, it keeps its PayPal event id
+  and refund id, the kind, the amount and the time; for each change PayPal
+  reports to a subscription, its PayPal event id, type and time; and for any
+  other PayPal notice about ad payments, such as a dispute, only its event id and
+  type. PayPal hosts the payment; the city never receives the advertiser's PayPal
+  account details, card numbers or security codes. A request whose PayPal
+  subscription was saved, and its payment records, are not deleted on the 30-day
+  timing above: they are kept to prove each payment and settle refunds and
+  disputes. Ad payment records are never public or in a snapshot, and they are
+  never fee credit or mixed with it.
 - Private invitation cards: a card one resident sends another keeps the sender,
   the recipient, its message of up to 280 characters, how many days it stays
   open, the request id that makes a retry safe, and when it was sent, accepted

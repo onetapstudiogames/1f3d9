@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS ad_paypal_plans (
   price_cents INTEGER NOT NULL CONSTRAINT ad_paypal_plans_price CHECK (price_cents IN (500, 1500, 3000)),
   product_id TEXT NOT NULL CONSTRAINT ad_paypal_plans_product CHECK (product_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
   plan_id TEXT NOT NULL UNIQUE CONSTRAINT ad_paypal_plans_plan CHECK (plan_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
+  -- True once the setup action read the plan back from PayPal exactly as an ad plan must be;
+  -- Accept offers only a plan that read back right.
+  checked_ok BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (paypal_environment, price_cents)
 );
@@ -25,16 +28,19 @@ CREATE TABLE IF NOT EXISTS ad_checkout_attempts (
   plan_id TEXT NOT NULL CONSTRAINT ad_checkout_attempts_plan CHECK (plan_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
   paypal_request_id TEXT NOT NULL UNIQUE CONSTRAINT ad_checkout_attempts_request CHECK (paypal_request_id ~ '^ad-checkout-[0-9a-f]{32}$'),
   -- pending: saved, PayPal's answer not yet saved; created: its subscription is saved;
-  -- abandoned: a definite PayPal refusal, or no subscription found after 72 hours.
+  -- abandoned: a definite PayPal refusal of its first send, no subscription found after 72
+  -- hours, or billing PayPal cancelled or ended before any payment.
   state TEXT NOT NULL DEFAULT 'pending'
     CONSTRAINT ad_checkout_attempts_state CHECK (state IN ('pending', 'created', 'abandoned')),
   subscription_id TEXT UNIQUE CONSTRAINT ad_checkout_attempts_subscription CHECK (subscription_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
   approval_url TEXT CONSTRAINT ad_checkout_attempts_approval CHECK (
     char_length(approval_url) <= 2048 AND approval_url ~ '^https://www\.(sandbox\.)?paypal\.com/' AND approval_url !~ '[[:space:][:cntrl:]]'
   ),
+  -- When this checkout was first sent to PayPal: a refusal of a later send keeps its request id.
+  sent_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT ad_checkout_attempts_created CHECK ((state = 'created') = (subscription_id IS NOT NULL))
+  CONSTRAINT ad_checkout_attempts_created CHECK (state = 'abandoned' OR (state = 'created') = (subscription_id IS NOT NULL))
 );
 
 -- The PayPal subscriptions this city made for an ad version.
@@ -77,17 +83,20 @@ CREATE TABLE IF NOT EXISTS ad_money_events (
   event_id TEXT PRIMARY KEY CONSTRAINT ad_money_events_id CHECK (event_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'),
   paypal_environment TEXT NOT NULL CONSTRAINT ad_money_events_environment CHECK (paypal_environment IN ('sandbox', 'live')),
   event_type TEXT NOT NULL CONSTRAINT ad_money_events_type CHECK (event_type ~ '^[A-Z][A-Z0-9._-]{2,127}$'),
-  kind TEXT NOT NULL CONSTRAINT ad_money_events_kind CHECK (kind IN ('sale', 'refund', 'reversal', 'other')),
+  kind TEXT NOT NULL CONSTRAINT ad_money_events_kind CHECK (kind IN ('sale', 'refund', 'reversal', 'subscription', 'other')),
   sale_id TEXT CONSTRAINT ad_money_events_sale CHECK (sale_id ~ '^[A-Za-z0-9._:-]{1,255}$'),
+  -- The refund's own PayPal id (one refund counts once), or the subscription's for its notices.
+  resource_id TEXT CONSTRAINT ad_money_events_resource CHECK (resource_id ~ '^[A-Za-z0-9._:-]{1,255}$'),
   amount_cents INTEGER CONSTRAINT ad_money_events_amount CHECK (amount_cents >= 0),
   -- A refund or reversal that arrives before its sale waits here until the sale arrives.
   held BOOLEAN NOT NULL DEFAULT false,
   occurred_at TIMESTAMPTZ,
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT ad_money_events_shape CHECK (
-    (kind = 'other') = (sale_id IS NULL)
-    AND (kind = 'other' OR amount_cents IS NOT NULL)
+    (kind IN ('subscription', 'other')) = (sale_id IS NULL)
+    AND (kind IN ('subscription', 'other') OR amount_cents IS NOT NULL)
     AND (NOT held OR kind IN ('refund', 'reversal'))
+    AND (kind <> 'subscription' OR (resource_id IS NOT NULL AND occurred_at IS NOT NULL))
   )
 );
 

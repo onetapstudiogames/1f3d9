@@ -480,8 +480,10 @@ answers them with the local list page in `city-ops/scripts/ads-list` (its README
 steps), which calls these no-store founder routes with founder #1's root key:
 
 - `GET /api/founder/ads?state=needs_you|waiting|invited|showing|ended` reads the list,
-  newest first, at most 200, with the checklist. Waiting (for payment) and Showing stay
-  empty until paying and showing arrive.
+  newest first, at most 200, with the checklist. Since decision 225, Waiting holds an ad
+  with a PayPal checkout and no counted payment (or whose next paid month has not started),
+  Showing holds an ad while a paid month covers now, and Needs you also holds Refund due;
+  the ad spots that show ads come later.
 - `GET /api/founder/ads/requests/<id>/picture` returns the rebuilt picture.
 - `POST /api/founder/ads/requests/<id>/approve` makes the invitation, open 7 days, and
   answers its link once; the city keeps only its hash, so email it right away. If it is
@@ -509,7 +511,7 @@ Never add `ADS_OPEN` for a test. After a redeploy, founder #1 makes the three mo
 with `POST /api/founder/ads/paypal-plans` (no body); it makes only missing ones, never changes
 one in place, and reports each as PayPal reads it back. Every plan must read ACTIVE, USD,
 1 MONTH, `auto_bill_outstanding` false and `payment_failure_threshold` 1, and the answer's
-`ok` must be true. Switching `ADS_PAYPAL_ENV` to `live` needs the same call again for the live
+`ok` must be true; Accept offers only a plan whose last read-back was ok. Switching `ADS_PAYPAL_ENV` to `live` needs the same call again for the live
 plans.
 
 What the listener does with each notice:
@@ -518,11 +520,14 @@ What the listener does with each notice:
   environment, on that ad's plan, at its price, in US dollars; anything else changes nothing.
   The same sale id never counts twice.
 - A first payment after the invitation's deadline or withdrawal, or any payment after a
-  take-down, buys no month: the ad shows Refund due on the list, and the city cancels that
-  billing in PayPal. If the cancel fails, the list says so: cancel it in PayPal by hand.
+  take-down, buys no month: the ad shows Refund due on the list until it is returned in
+  full, and the city cancels that billing in PayPal. If the cancel fails, or its answer could
+  not be saved, the list says so: check PayPal and cancel it there by hand.
 - A notice for a subscription the city has not saved answers 503, so PayPal sends it again.
 - Refunds and reversals are kept by PayPal event id, held until their sale arrives. A
-  reversal or refunds adding up to the sale end that sale's month.
+  reversal, or completed refunds adding up to the sale (each refund once), end that sale's
+  month.
+- Subscription notices are kept by event id; a repeated or older one changes nothing.
 - Disputes and other notices are kept by event id; they never reach the fee-credit tables.
 
 Never paste PayPal keys, an invitation link or the founder key into an issue, commit, prompt

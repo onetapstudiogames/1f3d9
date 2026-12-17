@@ -79,8 +79,8 @@ function jsonObject(rawBody: Buffer): JsonObject | null {
 
 type ParsedNotice =
   | Readonly<{ kind: 'sale'; eventId: string; eventType: string; saleId: string; subscriptionId: string; amountCents: number; currency: string; saleAt: Date; customId: string | null }>
-  | Readonly<{ kind: 'refund' | 'reversal'; eventId: string; eventType: string; saleId: string; amountCents: number; currency: string; occurredAt: Date }>
-  | Readonly<{ kind: 'subscription'; eventId: string; eventType: string; subscriptionId: string; planId: string | null; state: AdSubscriptionState }>
+  | Readonly<{ kind: 'refund' | 'reversal'; eventId: string; eventType: string; saleId: string; refundId: string | null; amountCents: number; currency: string; occurredAt: Date }>
+  | Readonly<{ kind: 'subscription'; eventId: string; eventType: string; subscriptionId: string; planId: string | null; state: AdSubscriptionState; occurredAt: Date }>
   | Readonly<{ kind: 'other'; eventId: string; eventType: string }>
   | Readonly<{ kind: 'unusable'; field: string }>
 
@@ -131,8 +131,13 @@ function parseNotice(event: JsonObject): ParsedNotice {
   }
   if (eventType === 'PAYMENT.SALE.REFUNDED' || eventType === 'PAYMENT.SALE.REVERSED') {
     const saleId = typeof resource.sale_id === 'string' && SALE_ID.test(resource.sale_id) ? resource.sale_id : null
-    // Without its sale a refund cannot be matched; it is kept like any other notice.
-    if (saleId === null) return { kind: 'other', eventId, eventType }
+    // Without its sale a refund cannot be matched, and one PayPal has not completed returns
+    // nothing yet; each is kept like any other notice.
+    const refundState = resource.state ?? resource.status
+    if (saleId === null || (refundState !== undefined && (typeof refundState !== 'string' || refundState.toLowerCase() !== 'completed'))) {
+      return { kind: 'other', eventId, eventType }
+    }
+    const refundId = typeof resource.id === 'string' && SALE_ID.test(resource.id) ? resource.id : null
     const amount = isObject(resource.amount) ? resource.amount : {}
     const amountCents = cents(amount.total, true)
     if (amountCents === null || typeof amount.currency !== 'string') return { kind: 'unusable', field: 'amount' }
@@ -140,7 +145,7 @@ function parseNotice(event: JsonObject): ParsedNotice {
     if (occurredAt === null) return { kind: 'unusable', field: 'refund time' }
     return {
       kind: eventType === 'PAYMENT.SALE.REVERSED' ? 'reversal' : 'refund',
-      eventId, eventType, saleId, amountCents, currency: amount.currency, occurredAt,
+      eventId, eventType, saleId, refundId, amountCents, currency: amount.currency, occurredAt,
     }
   }
   const state = SUBSCRIPTION_EVENTS[eventType]
@@ -148,7 +153,10 @@ function parseNotice(event: JsonObject): ParsedNotice {
     const subscriptionId = typeof resource.id === 'string' && PAYPAL_ID.test(resource.id) ? resource.id : null
     if (subscriptionId === null) return { kind: 'unusable', field: 'subscription id' }
     const planId = typeof resource.plan_id === 'string' && PAYPAL_ID.test(resource.plan_id) ? resource.plan_id : null
-    return { kind: 'subscription', eventId, eventType, subscriptionId, planId, state }
+    // Its time orders it against other notices for the same subscription.
+    const occurredAt = time(resource.status_update_time) ?? time(event.create_time)
+    if (occurredAt === null) return { kind: 'unusable', field: 'notice time' }
+    return { kind: 'subscription', eventId, eventType, subscriptionId, planId, state, occurredAt }
   }
   return { kind: 'other', eventId, eventType }
 }
@@ -167,7 +175,11 @@ async function applyNotice(
   }
 }
 
-/** After a payment that buys no month is saved: ask PayPal to stop the billing, and record the answer. */
+/**
+ * After a payment that buys no month is saved: ask PayPal to stop the billing, and record the
+ * answer. The payment is already saved, so nothing here can undo it: if PayPal's answer cannot
+ * be recorded, the owner's list keeps saying the cancel is not confirmed.
+ */
 async function cancelBilling(subscriptionId: string, config: AdPayPalConfig, dependencies: AdWebhookDependencies): Promise<boolean> {
   let cancelled = false
   try {
@@ -176,7 +188,11 @@ async function cancelBilling(subscriptionId: string, config: AdPayPalConfig, dep
   } catch {
     // Left as failed on the owner's list; the payment is already recorded as Refund due.
   }
-  await markAdCancel(dependencies.query, subscriptionId, cancelled)
+  try {
+    await markAdCancel(dependencies.query, subscriptionId, cancelled)
+  } catch {
+    // Left as wanted: the owner's list says the city has not confirmed the cancel.
+  }
   return cancelled
 }
 

@@ -66,6 +66,13 @@ test('a signed-looking notice answers 503 until the ads keys are set, and nothin
   const response = await app.request('/ads/paypal/webhook', postNotice(SALE))
   assert.equal(response.status, 503)
   assert.deepEqual(await response.json(), { error: AD_WEBHOOK_REFUSALS.notSetUp })
+  // B13: the same 503 for a signed-looking body over the limit, with or without a Content-Length.
+  const tooBig = `{"id":"${'x'.repeat(1_048_577)}"}`
+  for (const init of [postNotice(tooBig), { ...chunked(tooBig), headers: AD_WEBHOOK_HEADERS }]) {
+    const big = await app.request('/ads/paypal/webhook', init)
+    assert.equal(big.status, 503)
+    assert.deepEqual(await big.json(), { error: AD_WEBHOOK_REFUSALS.notSetUp })
+  }
   assert.deepEqual(sql, [])
   assert.deepEqual(paypal.calls, [])
 })
