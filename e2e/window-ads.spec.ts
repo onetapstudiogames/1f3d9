@@ -178,6 +178,54 @@ test('from the Android app, with the shop open, no button, no spot and no ad req
   expect(requests.filter(request => request.path.startsWith('/ad/'))).toEqual([])
 })
 
+test('an address with a second or empty-first from value still keeps the app marker, and makes no ad request after tabs and a reload', async ({ page, context }) => {
+  const requests = recordRequests(context)
+  await routeGazette(page)
+  await shop(page, true)
+  for (const marker of ['from=web&from=app', 'from=&from=app']) {
+    await page.goto(`/window/talk?${marker}`)
+    await expect(page.locator('#window-status')).toContainText('Watching')
+    await expect(page.locator('html')).toHaveAttribute('data-from-app', 'true')
+    // The window rewrites its address with the one marker.
+    await expect.poll(() => new URL(page.url()).search).toBe('?from=app')
+    await expect(page.locator('#live-link')).toHaveAttribute('href', '/live?from=app')
+    await walkTabs(page)
+    await page.reload()
+    await expect(page.locator('#window-status')).toContainText('Watching')
+    await expect(page.locator('html')).toHaveAttribute('data-from-app', 'true')
+    await walkTabs(page)
+    await expect(page.locator('#live-link')).toHaveAttribute('href', '/live?from=app')
+    await expect(page.locator('aside.ad-spot')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Advertise', exact: true })).toHaveCount(0)
+  }
+  expect(requests.filter(request => request.path.startsWith('/ad/'))).toEqual([])
+})
+
+test('opening any tab, Map included, rechecks the top ad and removes it if it ended, with no new draw', async ({ page, context }) => {
+  const requests = recordRequests(context)
+  await routeGazette(page)
+  await shop(page, true)
+  await page.goto('/window')
+  await expect(page.locator('#window-status')).toContainText('Watching')
+  await expectLoaded(page, 'window_top')
+  await page.getByRole('tab', { name: 'Talk', exact: true }).click()
+  await expectLoaded(page, 'talk')
+
+  // The top ad ends while Talk is open; going to Map rechecks it there.
+  expect((await page.request.post('/__e2e/ads/showing', { data: { versionId: 1, showing: false } })).ok()).toBe(true)
+  await page.getByRole('tab', { name: 'Map', exact: true }).click()
+  await expect(page.locator('aside.ad-spot[data-ad-spot="window_top"]')).toBeHidden()
+  await expect(shownAds(page)).toHaveCount(0)
+  expect(requests.some(request => request.method === 'HEAD' && request.path === '/ad/1.png')).toBe(true)
+
+  // Back on Talk: its own ad still shows, the top spot stays empty, and nothing is drawn again.
+  await page.getByRole('tab', { name: 'Talk', exact: true }).click()
+  await expectLoaded(page, 'talk')
+  await expect(shownAds(page)).toHaveCount(1)
+  expect(requests.filter(request => request.path === '/ad/pick?spot=window_top')).toHaveLength(1)
+  expect(requests.filter(request => request.path === '/ad/pick?spot=talk')).toHaveLength(1)
+})
+
 test('returning to a tab or to the page rechecks the ad on screen without a new draw, and removes one that ended', async ({ page, context }) => {
   const requests = recordRequests(context)
   await routeGazette(page)

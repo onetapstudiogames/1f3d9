@@ -100,7 +100,8 @@ export const AD_SPOTS_CSS = `/* Decision 227: the window's ad spots and its Adve
 // The window's ad script. One draw per spot per page load, or per first opening of its tab;
 // a tab opened again, or the page shown again after another browser tab, only rechecks the ad
 // it shows (a HEAD request for its picture, which the counts leave out) and empties the spot
-// if the ad ended. Every request is same-origin. Nothing is stored in the browser.
+// if the ad ended. Opening any tab, Map included, rechecks the top ad the same way. Every
+// request is same-origin. Nothing is stored in the browser.
 export const AD_SPOTS_JS = `(() => {
   'use strict'
   if (document.documentElement.dataset.fromApp === 'true') return
@@ -170,14 +171,15 @@ export const AD_SPOTS_JS = `(() => {
 
   const visit = spot => { if (drawn.has(spot)) void recheck(spot); else void draw(spot) }
   for (const spot of spots) if (onScreen(spot)) void draw(spot)
+  // Opening any tab, Map included, also rechecks the top ad, which sits outside every tab.
   const watcher = new MutationObserver(records => {
     for (const record of records) {
       const panel = record.target
       if (record.oldValue === null || panel.hidden) continue
-      for (const spot of spots) if (panelOf(spot) === panel) visit(spot)
+      for (const spot of spots) if (panelOf(spot) === panel || (!panelOf(spot) && drawn.has(spot))) visit(spot)
     }
   })
-  for (const panel of new Set(spots.map(panelOf).filter(Boolean))) {
+  for (const panel of document.querySelectorAll('.view-panel')) {
     watcher.observe(panel, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true })
   }
   document.addEventListener('visibilitychange', () => {

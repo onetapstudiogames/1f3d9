@@ -15,6 +15,14 @@ export function inApp(c: Context): boolean {
   return c.req.query('from') === 'app'
 }
 
+/**
+ * Decision 227: any from value that is exactly app, not only the first, so an address carrying
+ * the Android app's marker never gets an ad, whatever else it carries.
+ */
+export function hasAppMarker(c: Context): boolean {
+  return c.req.queries('from')?.includes('app') ?? false
+}
+
 export function pageHeaders(c: Context, policy: string): void {
   c.header('Cache-Control', 'no-store')
   c.header('Content-Security-Policy', policy)

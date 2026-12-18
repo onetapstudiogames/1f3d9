@@ -61,6 +61,7 @@ export const AD_REQUEST_REFUSALS = Object.freeze({
   linkShortener: 'That link is a shortener or redirect. Paste the final page it opens instead. Nothing was saved.',
   line: `Write one line about the picture, 1 to ${AD_REQUEST_LIMITS.lineCharacters} characters. Nothing was saved.`,
   email: 'Type the email address the invitation should go to. Nothing was saved.',
+  linePrivate: 'Everyone sees your line with the picture, so leave out your link and your email. Nothing was saved.',
   secret: 'That looks like a resident key or private code, so nothing was saved. Never paste one anywhere.',
   limited: `This connection already sent ${AD_REQUESTS_PER_ADDRESS_DAY} ad requests today (UTC). Nothing was saved. Try again after midnight UTC.`,
   full: 'Too many ads are waiting for an answer right now. Nothing was saved. Try again in a few days.',
@@ -136,6 +137,18 @@ function adLink(raw: string): Readonly<{ ok: true; href: string }> | Readonly<{ 
 }
 
 /**
+ * Decision 227: the line is the picture's description, shown to everyone, while the link and the
+ * email stay on the server. True when the line repeats the link (as sent or as tidied, with or
+ * without https://) or the email, in any letter case.
+ */
+export function adLineRepeatsPrivate(line: string, link: string, email: string, sentLink: string = link): boolean {
+  const said = line.toLowerCase()
+  const links = [link, sentLink].map(value => value.trim().toLowerCase())
+  const kept = [...links, ...links.map(value => value.replace(/^https?:\/\//u, '')), email.trim().toLowerCase()]
+  return kept.some(value => value.length > 0 && said.includes(value))
+}
+
+/**
  * The parsed JSON of POST /advertise/send. Every refusal here comes before the picture
  * is decoded, so none of them uses one of the day's tries.
  */
@@ -169,6 +182,7 @@ export function parseAdRequest(body: unknown): AdRequestParse {
   if (email.length > AD_REQUEST_LIMITS.emailCharacters || CONTROL.test(email) || !EMAIL.test(email)) {
     return refusal(AD_REQUEST_REFUSALS.email)
   }
+  if (adLineRepeatsPrivate(line, link.href, email, (input.link as string).trim())) return refusal(AD_REQUEST_REFUSALS.linePrivate)
   return Object.freeze({ ok: true, value: Object.freeze({
     spot: spot as AdSpot, picture, pictureType: header.type, link: link.href, line, email,
     sentLink: (input.link as string).trim(),

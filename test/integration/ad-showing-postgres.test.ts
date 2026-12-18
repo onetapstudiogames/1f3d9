@@ -29,11 +29,11 @@ const PICTURE = await sharp({ create: { width: 1456, height: 180, channels: 3, b
 type Ad = Readonly<{ versionId: number; token: string }>
 let made = 0
 
-async function invited(database: MoneyDatabase, spot: AdSpot): Promise<Ad> {
+async function invited(database: MoneyDatabase, spot: AdSpot, line?: (n: number) => string): Promise<Ad> {
   made += 1
   const saved = await saveAdRequest(database.transaction, Object.freeze({
     spot, picture: PICTURE, pictureType: 'image/png',
-    link: `https://advertiser${made}.example/page`, line: `Advertiser ${made}`, email: `ads${made}@advertiser.example`,
+    link: `https://advertiser${made}.example/page`, line: line ? line(made) : `Advertiser ${made}`, email: `ads${made}@advertiser.example`,
   }), 'test')
   if (saved.outcome !== 'saved') throw new Error('the request was not saved')
   const approval = await approveAdRequest(database.query, saved.requestId)
@@ -41,8 +41,10 @@ async function invited(database: MoneyDatabase, spot: AdSpot): Promise<Ad> {
   return Object.freeze({ versionId: approval.versionId, token: approval.token })
 }
 
-async function paid(database: MoneyDatabase, app: Hono, spot: AdSpot, headers: Readonly<Record<string, string>> = LIVE_HEADERS): Promise<Ad & { saleId: string }> {
-  const ad = await invited(database, spot)
+async function paid(
+  database: MoneyDatabase, app: Hono, spot: AdSpot, headers: Readonly<Record<string, string>> = LIVE_HEADERS, line?: (n: number) => string,
+): Promise<Ad & { saleId: string }> {
+  const ad = await invited(database, spot, line)
   const accepted = await app.request('/ads/accept', {
     method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' }, body: `invitation=${ad.token}`,
   })
@@ -174,6 +176,22 @@ test('PostgreSQL K6: a take-down stops the next pick, picture and click, and pic
       assert.equal((await live.request(`/ad/${ad.versionId}.png`, { method: 'HEAD' })).status, 404, 'the next recheck')
       assert.equal((await live.request(`/ad/${ad.versionId}/go`)).status, 404, 'the next click')
     }
+  } finally {
+    await database.stop()
+  }
+})
+
+test('PostgreSQL K5 and K6: a paid ad whose line repeats its link or email is picked with an empty line, never as written', { timeout: 300_000 }, async () => {
+  const database = await moneyDatabase()
+  try {
+    const live = moneyApp(database, fakeAdPayPal(), LIVE_ENV)
+    await setUpPlans(live)
+    // Saved straight to the store, as an older request approved before the Advertise page refused such lines.
+    const repeats = await paid(database, live, 'talk', LIVE_HEADERS, n => `Order https://advertiser${n}.example/page ads${n}@advertiser.example`)
+    const body = await (await live.request('/ad/pick?spot=talk')).json()
+    assert.deepEqual(body, { ad: { version: repeats.versionId, line: '' } })
+    const ordinary = await paid(database, live, 'place_pages', LIVE_HEADERS, () => 'Fresh bread every morning')
+    assert.deepEqual(await (await live.request('/ad/pick?spot=place_pages')).json(), { ad: { version: ordinary.versionId, line: 'Fresh bread every morning' } })
   } finally {
     await database.stop()
   }

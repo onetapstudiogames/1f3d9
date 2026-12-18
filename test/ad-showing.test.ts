@@ -73,6 +73,52 @@ test('K2: from the Android app every /ad/ address refuses, the pick included, wi
   assert.deepEqual(store.calls, [])
 })
 
+test('K2: any from=app value refuses every /ad/ address, the catch-all included, whatever comes before it', async () => {
+  const { app, store } = harness([ad(1)])
+  for (const marker of ['from=web&from=app', 'from=&from=app', 'from=app&from=web', 'from=app']) {
+    for (const path of [...AD_PATHS, '/ad/bad/path', '/ad/1.png/go']) {
+      for (const method of ['GET', 'HEAD', 'POST']) {
+        const response = await app.request(`${path}${path.includes('?') ? '&' : '?'}${marker}`, { method })
+        assert.equal(response.status, 404, `${method} ${path} ${marker}`)
+        if (method !== 'HEAD') assert.equal(await response.text(), AD_NOT_IN_APP, `${method} ${path} ${marker}`)
+      }
+    }
+  }
+  assert.deepEqual(store.calls, [], 'no ad is read for the app')
+  // A from value that is not exactly app is not the app.
+  assert.equal((await app.request('/ad/1.png?from=apps')).status, 200)
+})
+
+test('K6: a version id up to 2,147,483,647 is read; one past it is a plain not-found with nothing read', async () => {
+  const { app, store } = harness([ad(2_147_483_647)])
+  assert.equal((await app.request('/ad/2147483647.png')).status, 200)
+  assert.equal((await app.request('/ad/2147483647/go')).status, 302)
+  const before = store.calls.length
+  for (const path of ['/ad/2147483648.png', '/ad/2147483648/go', '/ad/9999999999.png']) {
+    const response = await app.request(path)
+    assert.equal(response.status, 404, path)
+    assert.equal(await response.text(), AD_NOT_FOUND)
+  }
+  assert.equal(store.calls.length, before)
+})
+
+test('K5 and K6: a pick never answers a line that repeats the ad\'s link or email; an ordinary line is kept', async () => {
+  const link = 'https://shop.example/order'
+  const email = 'ads@shop.example'
+  const cases: readonly (readonly [string, string])[] = [
+    ['Order https://shop.example/order ads@shop.example', ''],
+    ['Order at shop.example/order', ''],
+    ['Write ADS@SHOP.EXAMPLE', ''],
+    ['Fresh bread at Shop, every morning', 'Fresh bread at Shop, every morning'],
+  ]
+  for (const [line, answered] of cases) {
+    const { app } = harness([ad(6, { link, email, line })])
+    const body = await (await app.request('/ad/pick?spot=window_top')).json()
+    assert.deepEqual(body, { ad: { version: 6, line: answered } }, line)
+    assert.ok(!JSON.stringify(body).includes(link) && !JSON.stringify(body).toLowerCase().includes(email))
+  }
+})
+
 test('K5: the pick answers only a version id and its line, no-store, from the showing rule for that spot', async () => {
   const { app, store } = harness([ad(3), ad(4, { spot: 'talk' }), ad(5, { showing: false })], LIVE, () => 0)
   const response = await app.request('/ad/pick?spot=window_top')

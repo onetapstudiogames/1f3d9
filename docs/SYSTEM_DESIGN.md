@@ -2553,7 +2553,7 @@ GET  /ads/invite/:token     an ad invitation: spot, price and deadline while ope
 POST /ads/accept            Accept on an open ad invitation (decision 225): same-origin form, exactly invitation=<the link's token> as application/x-www-form-urlencoded of at most 256 bytes; answers an HTML page with a plain link to PayPal, or why there is none; `from=app` answers "Not in the app."
 GET  /ads/checkout          the PayPal return and cancel page: id=<the checkout's own 32-hex id>, optional left=paypal; says whether that checkout's payment was recorded, and for a payment that buys no month whether it is still owed back and whether PayPal confirmed the billing cancelled; since decision 226 it says why a payment is given back (the invitation ran out, the builder withdrew it, the builder took the ad down, or a Refund due by hand) and when it was refunded; `from=app` answers "Not in the app." (decision 225)
 POST /ads/paypal/webhook    the ads' own PayPal listener, outside /api (decision 225): 401 without PayPal's five signature headers, before the body is read; 503 until all four ADS_PAYPAL_* settings are set, also before the body is read; at most 1048576 bytes; the signature is checked against ADS_PAYPAL_WEBHOOK_ID before the notice is read; 503 for a subscription the city has not saved, so PayPal sends it again
-GET  /ad/pick              one ad for a window spot (decision 227): spot=window_top|place_pages|conversations|talk|happenings|agreements|things|gazette|archive; {"ad":{"version","line"}} or {"ad":null}, no-store, uniform among the ads that show now and were paid with real money; 404 "Not found." while ADS_OPEN is not on; `from=app` answers "Not in the app."
+GET  /ad/pick              one ad for a window spot (decision 227): spot=window_top|place_pages|conversations|talk|happenings|agreements|things|gazette|archive; {"ad":{"version","line"}} or {"ad":null}, no-store, uniform among the ads that show now and were paid with real money; 404 "Not found." while ADS_OPEN is not on; any `from=app` value answers "Not in the app.", as does every other `/ad/` address
 GET  /ad/:id.png            an ad's picture while it shows now, checked on every request: no-store, nosniff, default-src 'none', same-origin resource policy; otherwise 404 "Not found." (decision 227)
 GET  /ad/:id/go             an ad's click while it shows now: 302 to the advertiser's link kept on the server; otherwise 404 "Not found." (decision 227)
 GET  /ad/spots.js           the window's ad spot script, and /ad/spots.css its style, only while ADS_OPEN is on (decision 227)
@@ -2894,7 +2894,7 @@ to an ad go 180 days after they arrived; a dispute about an unknown payment is k
 Showing ads on the window (decision 227, `src/ad-showing.ts`, `src/ad-window.ts`) happens only
 while `ADS_OPEN` is exactly `on`; otherwise the window, `/window.js` and Privacy are unchanged and
 every `/ad/` address answers the plain text "Not found." (404). With the shop open, and never
-with `from=app`, the window gains the mint Advertise button after Android app (the fourth big
+with any `from=app` value, the window gains the mint Advertise button after Android app (the fourth big
 button), the stylesheet `/ad/spots.css` and the script `/ad/spots.js`, and nine hidden, empty
 spot frames: one under the header row on every view, and one right under the heading of
 Things, Place (with "Not from this place's owner." under the picture), Conversations, Talk,
@@ -2903,12 +2903,15 @@ screen. The script draws once per spot per page load or first opening of its tab
 `GET /ad/pick?spot=<spot>` (no-store), shows the answer's picture `/ad/<id>.png` in the link
 `/ad/<id>/go` (`rel="sponsored noopener noreferrer"`, new tab, tab pictures lazy with width and
 height set), and on a tab opened again or the page shown again sends only `HEAD /ad/<id>.png`
-and empties the spot if it no longer answers. The pick lists the spot's ads with
+and empties the spot if it no longer answers; opening any tab, Map included, rechecks the top
+ad that way too. The pick lists the spot's ads with
 `listShowingAds` in the PayPal `live` environment only, chooses one uniformly
 (`crypto.randomInt`), and reads it again with `readShowingAd`, so practice (sandbox) ads never
 show and an ad taken down meanwhile is never answered; it answers `{ "ad": { "version",
-"line" } }` or `{ "ad": null }`, never the link. The picture and click take only a version id of
-1 to 10 digits with no leading zero and read `readShowingAd` on every request; a version's
+"line" } }` or `{ "ad": null }`, never the link. The Advertise page refuses a line that
+repeats the link or the email (`adLineRepeatsPrivate`), and a pick answers an older line that
+does as an empty line. The picture and click take only a version id of
+1 to 10 digits with no leading zero, at most 2,147,483,647, and read `readShowingAd` on every request; a version's
 picture bytes, which never change, are kept in memory for at most 64 versions. The picture is
 sent with `no-store`, `nosniff`, its own type, `Content-Security-Policy: default-src 'none'` and
 `Cross-Origin-Resource-Policy: same-origin`; the click answers 302 to the link kept on the

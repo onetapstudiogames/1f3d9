@@ -8,6 +8,8 @@ export type FakeShowingAd = {
   spot: AdSpot
   link: string
   line: string
+  /** The advertiser's email; a made-up one when a test leaves it out. */
+  email?: string
   picture: Buffer
   type: 'image/png' | 'image/jpeg'
   /** Paid in this PayPal environment; the fake shows it only when asked for that one. */
@@ -33,7 +35,7 @@ export function fakeShowingStore(ads: FakeShowingAd[] = []): FakeShowingStore {
     }
     if (tag === 'ads:showing-one') {
       const ad = ads.find(candidate => candidate.versionId === params[1] && shows(candidate, params[0]))
-      return ad ? [{ id: ad.versionId, spot: ad.spot, link: ad.link, line: ad.line }] : []
+      return ad ? [{ id: ad.versionId, spot: ad.spot, link: ad.link, line: ad.line, email: ad.email ?? `ads${ad.versionId}@advertiser.example` }] : []
     }
     if (tag === 'ads:version-picture') {
       const ad = ads.find(candidate => candidate.versionId === params[0])

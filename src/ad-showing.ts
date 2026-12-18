@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import { err } from './core.ts'
-import { adsOpen, inApp, notInApp } from './ad-route-helpers.ts'
+import { adsOpen, hasAppMarker, notInApp } from './ad-route-helpers.ts'
 import { listShowingAds, readShowingAd } from './ad-money-problems.ts'
 import { adPayPalConfig } from './ad-paypal.ts'
-import { AD_SPOTS, type AdQuery, type AdSpot } from './ad-requests.ts'
+import { AD_SPOTS, adLineRepeatsPrivate, type AdQuery, type AdSpot } from './ad-requests.ts'
 import type { AdPictureType } from './ad-picture.ts'
 import { AD_SPOTS_CSS, AD_SPOTS_JS } from './ad-window.ts'
 
@@ -114,7 +114,7 @@ export function mountAdShowingRoutes(app: Hono, dependencies: AdShowingDependenc
   const picture = pictureCache(dependencies.query)
   const closed = (c: Context): Response | null => {
     if (!adsOpen(dependencies.environment)) return notFound(c)
-    if (inApp(c)) return notInApp(c)
+    if (hasAppMarker(c)) return notInApp(c)
     return null
   }
 
@@ -130,7 +130,10 @@ export function mountAdShowingRoutes(app: Hono, dependencies: AdShowingDependenc
       const chosen = pickAd(await listShowingAds(dependencies.query, environment, spot), pickIndex)
       // Read again: an ad taken down since the list is never answered.
       const ad = chosen === null ? null : await readShowingAd(dependencies.query, environment, chosen)
-      return c.json({ ad: ad === null ? null : { version: ad.versionId, line: ad.line } })
+      if (ad === null) return c.json({ ad: null })
+      // An older line that repeats the link or the email is answered empty, never as written.
+      const line = adLineRepeatsPrivate(ad.line, ad.link, ad.email) ? '' : ad.line
+      return c.json({ ad: { version: ad.versionId, line } })
     } catch {
       return unavailable(c)
     }
@@ -190,5 +193,5 @@ export function mountAdShowingRoutes(app: Hono, dependencies: AdShowingDependenc
     return c.redirect(link, 302)
   })
 
-  app.all('/ad/*', c => notFound(c))
+  app.all('/ad/*', c => closed(c) ?? notFound(c))
 }

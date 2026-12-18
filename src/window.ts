@@ -29,7 +29,7 @@ import {
   isPublicSystemEventActor,
 } from './public-events.ts'
 import { WINDOW_ANDROID_LINK_HTML, WINDOW_HTML, WINDOW_OWNER_NOTICE_HTML } from './window-page.ts'
-import { adsOpen } from './ad-route-helpers.ts'
+import { adsOpen, hasAppMarker } from './ad-route-helpers.ts'
 import { withAdsOnWindow } from './ad-window.ts'
 import { GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE } from './window-move-in.ts'
 import { hostedChatSigninReadiness } from './hosted-chat-discovery.ts'
@@ -1937,7 +1937,9 @@ export async function windowPage(
     shareRequest,
     record,
   )
-  const fromApp = c.req.query('from') === 'app'
+  // Decision 227: with the shop open, any from=app (not only the first) is the app view, so no
+  // ad ever reaches it; with the shop closed the page is exactly as before.
+  const fromApp = adsOpen(environment) ? hasAppMarker(c) : c.req.query('from') === 'app'
   const baseHtml = creditPurchasesReady && !fromApp
     ? WINDOW_HTML.replace(
         '      <!-- WINDOW_BUY_LINK -->',

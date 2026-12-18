@@ -62,6 +62,24 @@ test('K2: from the Android app the window shows no Advertise button, no spot and
   }
 })
 
+test('K2: with the shop open any from=app value, not only the first, is the app view with no ad; closed, those pages are as before', async () => {
+  for (const path of PATHS) {
+    const join = path.includes('?') ? '&' : '?'
+    for (const marker of ['from=web&from=app', 'from=&from=app', 'from=app&from=web']) {
+      const open = await served(OPEN, `${path}${join}${marker}`)
+      assert.match(open.html, /data-from-app="true"/u, `${path} ${marker}`)
+      for (const mark of AD_MARKS) assert.doesNotMatch(open.html, mark, `${path} ${marker}: ${mark}`)
+      assert.ok(!open.html.includes(WINDOW_ANDROID_LINK_HTML.trim()), `${path} ${marker}`)
+      // Live and the window's own links carry the one marker, as for a plain from=app.
+      assert.match(open.html, /id="live-link"[^>]*href="\/live\?from=app"|href="\/live\?from=app"[^>]*id="live-link"/u, `${path} ${marker}`)
+      // With the shop closed nothing changes from before: the first from value decides.
+      const closed = await served({}, `${path}${join}${marker}`)
+      const before = await served({}, marker.startsWith('from=app') ? `${path}${join}from=app` : path)
+      assert.equal(closed.html, before.html, `${path} ${marker} closed`)
+    }
+  }
+})
+
 test('K3: with the shop open the mint Advertise button sits right after Android app and is the fourth big button', async () => {
   const { html } = await served(OPEN, '/window')
   assert.ok(html.includes(`${WINDOW_ANDROID_LINK_HTML}${WINDOW_ADVERTISE_LINK_HTML}      </div>`))

@@ -146,6 +146,30 @@ test('a mistake found before decoding uses none of the day\'s tries', async () =
   assert.deepEqual(calls, [], 'no try was counted')
 })
 
+test('K5 and K6: a line that repeats the link or the email is refused before a try; an ordinary line is saved', async () => {
+  const { app, calls, saved } = harness()
+  for (const line of [
+    'Order https://bramblecrumb.example/order hello@bramblecrumb.example',
+    'Order at https://bramblecrumb.example/order',
+    'Order at bramblecrumb.example/order today',
+    'ORDER AT HTTPS://BRAMBLECRUMB.EXAMPLE/ORDER',
+    'Write to hello@bramblecrumb.example',
+    'Write to HELLO@Bramblecrumb.Example',
+  ]) {
+    const response = await send(app, await body({ line }))
+    assert.equal(response.status, 400, line)
+    assert.equal((await response.json()).error, AD_REQUEST_REFUSALS.linePrivate, line)
+  }
+  // The link as sent counts too, before the URL parser tidies it.
+  const sent = await send(app, await body({ link: 'https://Bramblecrumb.example/order', line: 'See https://Bramblecrumb.example/order' }))
+  assert.equal((await sent.json()).error, AD_REQUEST_REFUSALS.linePrivate)
+  assert.deepEqual(calls, [], 'no try was counted')
+  // Naming the shop, or its site without the link's path, is ordinary.
+  const ordinary = await send(app, await body({ line: 'Bramblecrumb Bakery at bramblecrumb.example: order ahead' }))
+  assert.equal(ordinary.status, 201)
+  assert.equal(saved.at(-1)?.line, 'Bramblecrumb Bakery at bramblecrumb.example: order ahead')
+})
+
 test('a fourth send in a UTC day and a 51st waiting request are refused with what to do next', async () => {
   const limited = harness({ admission: 'limited' })
   const fourth = await send(limited.app, await body())
