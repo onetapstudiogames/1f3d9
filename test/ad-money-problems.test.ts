@@ -88,7 +88,9 @@ test('Privacy and the Advertise page say the 180-day rule the code keeps, and na
   ]) assert.ok(privacy.includes(words), words)
   assert.doesNotMatch(privacy, /they are kept to prove each payment and settle refunds and disputes/u)
   const rule = ADVERTISE_RULES.find(item => item.startsWith('<b>Privacy.</b>')) ?? ''
-  assert.ok(rule.includes(`deleted ${AD_PAID_KEEP_DAYS} days after your last payment, and kept longer while a refund or dispute is open or the billing still runs.`))
+  assert.ok(rule.includes(`deleted ${AD_PAID_KEEP_DAYS} days after your last payment (or after the invitation ended or was withdrawn, if you never paid), and kept longer while a refund or dispute is open or the billing still runs.`))
+  // Review fix B14: a failed-payment notice keeps its time (ad_money_events.occurred_at), and Privacy says so.
+  assert.ok(privacy.includes('such as a failed payment, its event id and type, the time PayPal gives for it when it gives one, and the subscription or dispute id it names.'))
   const terms = flat(TERMS_TEXT)
   assert.ok(terms.includes("A full refund, a reversal, or a PayPal dispute decided for the buyer ends that payment's month at once; a partial refund does not."))
 })

@@ -1,6 +1,6 @@
 import { stopAdBilling, type AdBillingStop, type AdDisputeFacts, type AdPayPalConfig, type AdPayPalEnvironmentName, type AdSubscriptionRead } from './ad-paypal.ts'
 import { endSaleWhenFullyReturned, markAdCancel, takeAdVersionTurn, type AdNoticeOutcome } from './ad-payments.ts'
-import { withdrawAdVersion, type AdQuery, type AdSpot, type AdTransaction } from './ad-requests.ts'
+import { adShowingWhere, withdrawAdVersion, type AdQuery, type AdSpot, type AdTransaction } from './ad-requests.ts'
 
 // Decision 226: take-down and refund rules as promised. Ad money is TWAMD's business income:
 // this file reads and writes only the ad_* tables and never a fee-credit table. Nothing here
@@ -48,17 +48,20 @@ async function takeDownLocked(query: AdQuery, versionId: number): Promise<readon
     /* ads:take-down-invitation */
     UPDATE ad_invitations SET closed_at = $2::timestamptz WHERE version_id = $1::bigint AND closed_at IS NULL
   `, [versionId, now])
+  // A month already ended (a full refund or a dispute lost to the buyer) is marked too, so if
+  // PayPal later undoes that end (a dispute decided for the seller after all), it is owed back.
   const owed = await query(`
     /* ads:take-down-owed */
     UPDATE ad_sales sale SET refund_due_at = $2::timestamptz
     FROM ad_subscriptions subscription
     WHERE subscription.subscription_id = sale.subscription_id AND subscription.version_id = $1::bigint
-      AND sale.counted AND sale.refund_due_at IS NULL AND sale.ended_at IS NULL AND sale.covered_to > $2::timestamptz
-    RETURNING sale.sale_id, sale.amount_cents
+      AND sale.counted AND sale.refund_due_at IS NULL AND sale.covered_to > $2::timestamptz
+    RETURNING sale.sale_id, sale.amount_cents, sale.ended_at IS NULL AS open
   `, [versionId, now])
   if (owed.length > 0) await query('/* ads:version-refund-due */ UPDATE ad_versions SET refund_due = true WHERE id = $1::bigint', [versionId])
   await wantBillingStopped(query, versionId)
-  return Object.freeze(owed.map(row => Object.freeze({ saleId: String(row.sale_id), amountCents: Number(row.amount_cents) })))
+  return Object.freeze(owed.filter(row => row.open === true)
+    .map(row => Object.freeze({ saleId: String(row.sale_id), amountCents: Number(row.amount_cents) })))
 }
 
 export type AdTakeDown =
@@ -157,6 +160,15 @@ export async function applyAdDispute(
     if ((await query('/* ads:event-seen */ SELECT 1 FROM ad_money_events WHERE event_id = $1::text', [notice.eventId])).length > 0) {
       return Object.freeze({ outcome: 'repeat' as const })
     }
+    // The ad's own turn, as a sale and the 180-day deletion take it, before anything is written,
+    // so a dispute is never kept for a payment the deletion is removing at the same moment.
+    const versions = await query(`
+      /* ads:dispute-versions */
+      SELECT DISTINCT subscription.version_id FROM ad_sales sale
+      JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+      WHERE sale.sale_id = ANY($1::text[]) ORDER BY subscription.version_id
+    `, [notice.saleIds])
+    for (const row of versions) await takeAdVersionTurn(query, Number(row.version_id))
     const known = await query(`
       /* ads:dispute-sales */
       SELECT sale.sale_id, subscription.paypal_environment FROM ad_sales sale
@@ -192,16 +204,9 @@ export async function applyAdDispute(
   })
 }
 
-// Decision 226: the one rule for whether an ad shows. An ad shows only while its version was
-// accepted, it was never taken down, and a counted payment in the current PayPal environment
-// covers now and has not ended. Every spot pick, picture and click reads only this.
-const SHOWING_WHERE = `
-  version.status = 'accepted' AND version.taken_down_at IS NULL AND EXISTS (
-    SELECT 1 FROM ad_sales sale JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
-    WHERE subscription.version_id = version.id AND subscription.paypal_environment = $1::text AND sale.counted
-      AND sale.covered_from <= clock_timestamp()
-      AND LEAST(sale.covered_to, COALESCE(sale.ended_at, sale.covered_to)) > clock_timestamp()
-  )`
+// Decision 226: the one rule for whether an ad shows lives in ad-requests.ts, beside the
+// owner's Showing list, which reads the same rule. Every spot pick, picture and click reads only this.
+const SHOWING_WHERE = adShowingWhere('$1::text')
 
 export type ShowingAd = Readonly<{ versionId: number; spot: AdSpot; link: string; line: string }>
 

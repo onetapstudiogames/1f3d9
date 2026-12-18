@@ -3,6 +3,7 @@ import { adInvitationTokenHash, newAdInvitationToken, tokenWindowHashes } from '
 import { hostnameProblem } from './community-tool-submissions.ts'
 import { positiveId } from './input.ts'
 import { checkAdPictureHeader, type AdPictureType } from './ad-picture.ts'
+import type { AdPayPalEnvironmentName } from './ad-paypal.ts'
 
 // Decision 224: ad requests from /advertise, the owner's private list and invitations.
 // Selling an ad is TWAMD's business, outside the city: never resident money, never fee credit.
@@ -178,11 +179,25 @@ export type AdQuery = (text: string, params: readonly unknown[]) => Promise<read
 /** One interactive transaction: every query inside sees the ones before it. */
 export type AdTransaction = <T>(work: (query: AdQuery) => Promise<T>) => Promise<T>
 
+// Decision 226: the one rule for whether an ad shows. An ad shows only while its version was
+// accepted, it was never taken down, and a counted payment in the current PayPal environment
+// covers now and has not ended. Every spot pick, picture and click, and the owner's Showing
+// list, read only this. environment is the SQL for that PayPal environment's name.
+export function adShowingWhere(environment: string): string {
+  return `(version.status = 'accepted' AND version.taken_down_at IS NULL AND EXISTS (
+    SELECT 1 FROM ad_sales sale JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+    WHERE subscription.version_id = version.id AND subscription.paypal_environment = ${environment} AND sale.counted
+      AND sale.covered_from <= clock_timestamp()
+      AND LEAST(sale.covered_to, COALESCE(sale.ended_at, sale.covered_to)) > clock_timestamp()
+  ))`
+}
+
 const ADDRESS_HASH = /^[0-9a-f]{64}$/u
 const WAITING_LOCK = 'ad-requests-waiting'
 
 // Deletion on use (no schedule): old day counts, never-paid data 30 days after it ended, and
-// since decision 226 paid records 180 days after the last payment.
+// since decision 226 notices never matched to a kept ad 180 days after they arrived. Paid
+// records go by sweepPaidAdRecords, when the founder reads the list.
 const SWEEP_SQL = `
   /* ads:sweep */
   WITH days AS (
@@ -200,46 +215,6 @@ const SWEEP_SQL = `
           -- Decision 225: a version whose PayPal subscription was saved stays with its payment records.
           AND NOT EXISTS (SELECT 1 FROM ad_subscriptions subscription WHERE subscription.version_id = version.id)
       ))
-  ),
-  -- Decision 226: paid records, by the same deletion on use, in this one statement so a payment
-  -- record is never left without its billing or its ad. The versions it deletes are locked
-  -- first; one that a PayPal notice or the owner is changing right now is left for the next time.
-  ended AS MATERIALIZED (
-    SELECT version.id AS version_id, version.request_id FROM ad_versions version
-    LEFT JOIN ad_invitations invitation ON invitation.version_id = version.id
-    WHERE EXISTS (SELECT 1 FROM ad_subscriptions subscription WHERE subscription.version_id = version.id)
-      AND NOT EXISTS (SELECT 1 FROM ad_subscriptions subscription
-        WHERE subscription.version_id = version.id AND subscription.state IN ('active', 'suspended'))
-      AND COALESCE(
-        (SELECT max(sale.sale_at) FROM ad_sales sale
-          JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
-          WHERE subscription.version_id = version.id),
-        LEAST(COALESCE(invitation.closed_at, invitation.deadline), invitation.deadline)
-      ) < clock_timestamp() - make_interval(days => $3::integer)
-      AND NOT EXISTS (SELECT 1 FROM ad_sales sale
-        JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
-        WHERE subscription.version_id = version.id AND (NOT sale.counted OR sale.refund_due_at IS NOT NULL) AND sale.ended_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM ad_disputes dispute JOIN ad_sales sale ON sale.sale_id = dispute.sale_id
-        JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
-        WHERE subscription.version_id = version.id AND dispute.state = 'open')
-    FOR UPDATE OF version SKIP LOCKED
-  ), billing AS MATERIALIZED (
-    SELECT subscription_id FROM ad_subscriptions WHERE version_id IN (SELECT version_id FROM ended)
-  ), sales AS MATERIALIZED (
-    SELECT sale_id FROM ad_sales WHERE subscription_id IN (SELECT subscription_id FROM billing)
-  ), disputes AS MATERIALIZED (
-    SELECT dispute_id FROM ad_disputes WHERE sale_id IN (SELECT sale_id FROM sales)
-  ), gone_disputes AS (
-    DELETE FROM ad_disputes WHERE sale_id IN (SELECT sale_id FROM sales)
-  ), gone_events AS (
-    DELETE FROM ad_money_events WHERE sale_id IN (SELECT sale_id FROM sales)
-      OR resource_id IN (SELECT subscription_id FROM billing) OR resource_id IN (SELECT dispute_id FROM disputes)
-  ), gone_sales AS (
-    DELETE FROM ad_sales WHERE sale_id IN (SELECT sale_id FROM sales)
-  ), gone_billing AS (
-    DELETE FROM ad_subscriptions WHERE subscription_id IN (SELECT subscription_id FROM billing)
-  ), gone_requests AS (
-    DELETE FROM ad_requests WHERE id IN (SELECT request_id FROM ended)
   ), unmatched_events AS (
     -- Notices the city never matched to an ad it keeps: 180 days after they arrived.
     DELETE FROM ad_money_events event
@@ -259,6 +234,79 @@ const SWEEP_SQL = `
 async function sweep(query: AdQuery): Promise<void> {
   await query(SWEEP_SQL, [AD_UNPAID_KEEP_DAYS, AD_REQUEST_OPEN_DAYS, AD_PAID_KEEP_DAYS])
 }
+
+// Decision 226: paid records 180 days after the last payment (or after the invitation ended, when
+// nothing was paid), never while a refund is due, a dispute is open or the billing is active or
+// suspended. One version at a time is ended this way: its turn is taken first (never waited
+// for), then the rule is read again in a new statement, so a PayPal notice or a founder press
+// for that ad that finished meanwhile is seen, and one still running keeps its records for the
+// next time.
+const PAID_ENDED_WHERE = `
+  EXISTS (SELECT 1 FROM ad_subscriptions subscription WHERE subscription.version_id = version.id)
+  AND NOT EXISTS (SELECT 1 FROM ad_subscriptions subscription
+    WHERE subscription.version_id = version.id AND subscription.state IN ('active', 'suspended'))
+  AND COALESCE(
+    (SELECT max(sale.sale_at) FROM ad_sales sale
+      JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+      WHERE subscription.version_id = version.id),
+    (SELECT LEAST(COALESCE(invitation.closed_at, invitation.deadline), invitation.deadline)
+      FROM ad_invitations invitation WHERE invitation.version_id = version.id)
+  ) < clock_timestamp() - make_interval(days => $1::integer)
+  AND NOT EXISTS (SELECT 1 FROM ad_sales sale
+    JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+    WHERE subscription.version_id = version.id AND (NOT sale.counted OR sale.refund_due_at IS NOT NULL) AND sale.ended_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM ad_disputes dispute JOIN ad_sales sale ON sale.sale_id = dispute.sale_id
+    JOIN ad_subscriptions subscription ON subscription.subscription_id = sale.subscription_id
+    WHERE subscription.version_id = version.id AND dispute.state = 'open')`
+
+/** The most ads whose paid records one list read deletes. */
+const PAID_SWEEP_MAX = 50
+
+const PAID_SWEEP_SQL = `
+  /* ads:sweep-paid */
+  WITH ended AS MATERIALIZED (
+    SELECT version.id AS version_id, version.request_id FROM ad_versions version
+    WHERE version.id = ANY($2::bigint[]) AND ${PAID_ENDED_WHERE}
+    FOR UPDATE OF version SKIP LOCKED
+  ), billing AS MATERIALIZED (
+    SELECT subscription_id FROM ad_subscriptions WHERE version_id IN (SELECT version_id FROM ended)
+  ), sales AS MATERIALIZED (
+    SELECT sale_id FROM ad_sales WHERE subscription_id IN (SELECT subscription_id FROM billing)
+  ), disputes AS MATERIALIZED (
+    SELECT dispute_id FROM ad_disputes WHERE sale_id IN (SELECT sale_id FROM sales)
+  ), gone_disputes AS (
+    DELETE FROM ad_disputes WHERE sale_id IN (SELECT sale_id FROM sales)
+  ), gone_events AS (
+    DELETE FROM ad_money_events WHERE sale_id IN (SELECT sale_id FROM sales)
+      OR resource_id IN (SELECT subscription_id FROM billing) OR resource_id IN (SELECT dispute_id FROM disputes)
+  ), gone_sales AS (
+    DELETE FROM ad_sales WHERE sale_id IN (SELECT sale_id FROM sales)
+  ), gone_billing AS (
+    DELETE FROM ad_subscriptions WHERE subscription_id IN (SELECT subscription_id FROM billing)
+  ), gone_requests AS (
+    DELETE FROM ad_requests WHERE id IN (SELECT request_id FROM ended)
+  )
+  SELECT 1
+`
+
+/** Deletes the paid records whose time has come, in one database step of its own. */
+export async function sweepPaidAdRecords(transaction: AdTransaction): Promise<void> {
+  await transaction(async query => {
+    const candidates = await query(`
+      /* ads:sweep-paid-candidates */
+      SELECT version.id FROM ad_versions version WHERE ${PAID_ENDED_WHERE} ORDER BY version.id LIMIT $2::integer
+    `, [AD_PAID_KEEP_DAYS, PAID_SWEEP_MAX])
+    const turns: number[] = []
+    for (const row of candidates) {
+      const id = Number(row.id)
+      // The same turn a sale, a dispute, a take-down or a withdrawal takes for this ad, tried only.
+      const got = await query('SELECT pg_try_advisory_xact_lock(hashtext($1::text)) AS got', [`ad-version:${id}`])
+      if (got[0]?.got === true) turns.push(id)
+    }
+    if (turns.length > 0) await query(PAID_SWEEP_SQL, [AD_PAID_KEEP_DAYS, turns])
+  })
+}
+
 
 const WAITING_WHERE = `status = 'waiting' AND created_at >= clock_timestamp() - make_interval(days => ${AD_REQUEST_OPEN_DAYS})`
 
@@ -305,6 +353,8 @@ export async function saveAdRequest(
   request: AdRequestDraft,
   sentBy: 'public' | 'test',
 ): Promise<AdSaveResult> {
+  // Decision 226: paid records whose time has come go first, in their own database step.
+  await sweepPaidAdRecords(transaction)
   return transaction(async query => {
     await query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [WAITING_LOCK])
     await sweep(query)
@@ -441,6 +491,9 @@ const LIST_SQL = `
     problems.dispute_open, problems.over_refunded, problems.cancel_failed, problems.suspended, problems.payment_failed,
     (paid.owed OR problems.dispute_open OR problems.over_refunded OR problems.cancel_failed OR problems.suspended
       OR problems.payment_failed) AS needs,
+    -- Decision 226: Showing is the one showing rule itself, in the PayPal environment the city
+    -- uses now; Needs you is a separate flag, so an ad can be in both.
+    COALESCE(version.id IS NOT NULL AND ${adShowingWhere('$3::text')}, false) AS showing,
     billing.paypal_environment AS billing_environment, billing.cancel_state AS billing_cancel,
     CASE
       WHEN request.status = 'waiting' AND request.created_at >= clock_timestamp() - make_interval(days => $2::integer) THEN 'waiting for your answer'
@@ -504,12 +557,15 @@ const LIST_SQL = `
         AND subscription.cancel_state = 'failed') AS cancel_failed,
       version.taken_down_at IS NULL AND EXISTS (SELECT 1 FROM ad_subscriptions subscription
         WHERE subscription.version_id = version.id AND subscription.state = 'suspended') AS suspended,
+      -- A failed payment counts until a payment PayPal made after it, by PayPal's own times, in
+      -- whatever order the notices arrived; billing the city still thinks waits for approval
+      -- counts too, since a failed payment shows PayPal had started billing.
       version.taken_down_at IS NULL AND EXISTS (SELECT 1 FROM ad_subscriptions subscription
         JOIN ad_money_events event ON event.resource_id = subscription.subscription_id
           AND event.paypal_environment = subscription.paypal_environment AND event.event_type = 'BILLING.SUBSCRIPTION.PAYMENT.FAILED'
-        WHERE subscription.version_id = version.id AND subscription.state = 'active'
+        WHERE subscription.version_id = version.id AND subscription.state IN ('approval_pending', 'active')
           AND NOT EXISTS (SELECT 1 FROM ad_sales sale WHERE sale.subscription_id = subscription.subscription_id
-            AND sale.recorded_at > event.recorded_at)) AS payment_failed
+            AND sale.sale_at > COALESCE(event.occurred_at, event.recorded_at))) AS payment_failed
   ) problems ON true
 `
 
@@ -517,16 +573,26 @@ const STATE_FILTER: Readonly<Record<AdListState, string>> = Object.freeze({
   needs_you: `(state = 'waiting for your answer' OR needs)`,
   waiting: `state IN ('waiting for payment', 'paid month not started')`,
   invited: `state = 'invited'`,
-  showing: `state = 'paid'`,
-  ended: `state IN ('closed unanswered', 'declined', 'taken down', 'withdrawn', 'invitation ran out', 'paid month ended')`,
+  showing: 'showing',
+  ended: `(state IN ('closed unanswered', 'declined', 'taken down', 'withdrawn', 'invitation ran out', 'paid month ended')
+    OR (state = 'paid' AND NOT showing))`,
 })
 
-/** The owner's list for one state, newest first. Reading it also deletes what has run out. */
-export async function readAdList(query: AdQuery, state: AdListState): Promise<readonly ListedAd[]> {
+/**
+ * The owner's list for one state, newest first. Reading it also deletes what has run out, paid
+ * records included. environment is the PayPal environment the city uses now (null when PayPal
+ * is not set up, so nothing shows).
+ */
+export async function readAdList(
+  dependencies: Readonly<{ query: AdQuery; transaction: AdTransaction; environment: AdPayPalEnvironmentName | null }>,
+  state: AdListState,
+): Promise<readonly ListedAd[]> {
+  const { query } = dependencies
   await sweep(query)
+  await sweepPaidAdRecords(dependencies.transaction)
   const rows = await query(`
     SELECT * FROM (${LIST_SQL}) listed WHERE ${STATE_FILTER[state]} ORDER BY request_id DESC LIMIT $1::integer
-  `, [AD_REQUESTS_WAITING_MAX * 4, AD_REQUEST_OPEN_DAYS])
+  `, [AD_REQUESTS_WAITING_MAX * 4, AD_REQUEST_OPEN_DAYS, dependencies.environment])
   return Object.freeze(rows.map(listedAd))
 }
 

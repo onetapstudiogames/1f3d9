@@ -15,6 +15,7 @@ import {
   type AdOwedSale,
 } from './ad-money-problems.ts'
 import { founderOnly } from './ad-route-helpers.ts'
+import { sweepPaidAdRecords } from './ad-requests.ts'
 import type { AdRouteDependencies } from './ad-routes.ts'
 
 // Decision 226: founder #1's take-down, withdraw after payment, Refund due by hand and Check
@@ -91,6 +92,8 @@ function mountTakeDownAndWithdraw(app: Hono, dependencies: AdRouteDependencies):
     })
   }))
   app.post('/api/founder/ads/versions/:id/withdraw', c => versionRoute(c, dependencies, async id => {
+    // Decision 226: paid records whose time has come go first, in their own database step.
+    await sweepPaidAdRecords(dependencies.transaction)
     const result = await withdrawOrTakeDownAdVersion(dependencies.transaction, id)
     if (result.outcome === 'not_found') return err(c, 404, notFound(id))
     if (result.outcome === 'not_open') return err(c, 409, `ad version ${id} has no open invitation; it was already withdrawn or ran out`)

@@ -170,7 +170,8 @@ preserved in [archive/2026-08/RESOLVED_QUESTIONS.md](archive/2026-08/RESOLVED_QU
   delivered; a sandbox dispute opened and resolved. Only PayPal can show whether a subscription's
   transaction ids are its sale ids, whether `GET /v1/customer/disputes?disputed_transaction_id=`
   finds a subscription payment's dispute, and how a reversal appears in the transaction list
-  (Check PayPal reads only REFUNDED there; reversals arrive as notices or lost disputes).
+  (Check PayPal settles only REFUNDED there and names any other status for the owner;
+  reversals arrive as notices or lost disputes).
 - [ ] Showing ads (the next ad pull request) must read only `readShowingAd` and
   `listShowingAds` (decision #226) for the spot pick, the picture and the click, and decide
   whether practice-money ads may ever show.

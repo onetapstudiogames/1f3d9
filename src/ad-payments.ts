@@ -104,14 +104,24 @@ export type AdCheckout = Readonly<{
   createdAt: Date
   /** Older than 72 hours: PayPal no longer answers its request id with the same subscription. */
   stale: boolean
+  /** Its invitation was withdrawn or closed, or the ad taken down: no PayPal link is shown (decision 226). */
+  closed: boolean
 }>
+
+/** True when the checkout's invitation was withdrawn or closed, or its ad taken down. */
+const CLOSED_SQL = `EXISTS (
+  SELECT 1 FROM ad_versions version LEFT JOIN ad_invitations invitation ON invitation.version_id = version.id
+  WHERE version.id = attempt.version_id
+    AND (version.taken_down_at IS NOT NULL OR version.status = 'withdrawn' OR invitation.closed_at IS NOT NULL)
+)`
 
 async function readAdCheckout(query: AdQuery, id: number): Promise<AdCheckout | null> {
   const rows = await query(`
     /* ads:checkout-read */
     SELECT attempt.id, attempt.paypal_request_id, attempt.state, attempt.plan_id, attempt.version_id,
       attempt.subscription_id, attempt.approval_url, attempt.created_at, subscription.state AS subscription_state,
-      attempt.created_at < clock_timestamp() - make_interval(hours => $2::integer) AS stale
+      attempt.created_at < clock_timestamp() - make_interval(hours => $2::integer) AS stale,
+      ${CLOSED_SQL} AS closed
     FROM ad_checkout_attempts attempt
     LEFT JOIN ad_subscriptions subscription ON subscription.subscription_id = attempt.subscription_id
     WHERE attempt.id = $1::bigint AND attempt.state IN ('pending', 'created')
@@ -132,6 +142,7 @@ async function readAdCheckout(query: AdQuery, id: number): Promise<AdCheckout | 
     subscriptionState: SUBSCRIPTION_STATES.has(String(row.subscription_state)) ? row.subscription_state as AdSubscriptionState : null,
     createdAt,
     stale: row.stale === true,
+    closed: row.closed === true,
   })
 }
 
@@ -175,6 +186,9 @@ export async function saveAdCheckoutSubscription(
 ): Promise<AdCheckout> {
   if (!PAYPAL_ID.test(subscription.subscriptionId)) throw new TypeError('the PayPal subscription id is invalid')
   return await transaction(async query => {
+    // Decision 226: the ad's turn, as a withdrawal or take-down takes it, so one that happened
+    // while PayPal was making this subscription is seen here.
+    await takeAdVersionTurn(query, checkout.versionId)
     const saved = await query(`
       /* ads:checkout-save */
       UPDATE ad_checkout_attempts SET state = 'created', subscription_id = $2::text, approval_url = $3::text,
@@ -188,6 +202,15 @@ export async function saveAdCheckoutSubscription(
         INSERT INTO ad_subscriptions (subscription_id, version_id, paypal_environment, plan_id, state)
         VALUES ($1::text, $2::bigint, $3::text, $4::text, $5::text)
       `, [subscription.subscriptionId, checkout.versionId, environment, checkout.planId, subscription.state])
+      // Withdrawn or taken down meanwhile: its link is never shown and its billing wants a cancel,
+      // so a payment that still arrives is cancelled and Refund due.
+      await query(`
+        /* ads:subscription-closed */
+        UPDATE ad_subscriptions SET cancel_state = 'wanted', updated_at = clock_timestamp()
+        FROM ad_checkout_attempts attempt
+        WHERE ad_subscriptions.subscription_id = $1::text AND attempt.id = $2::bigint AND ad_subscriptions.cancel_state = 'none'
+          AND ad_subscriptions.state IN ('approval_pending', 'active', 'suspended') AND ${CLOSED_SQL}
+      `, [subscription.subscriptionId, checkout.id])
     }
     const current = await readAdCheckout(query, checkout.id)
     if (!current || current.state !== 'created') throw new TypeError('the ad checkout was not saved')
@@ -286,13 +309,15 @@ export async function readAdCheckoutOutcome(query: AdQuery, checkoutId: string):
     /* ads:checkout-outcome */
     SELECT version.status AS version_status, version.taken_down_at, subscription.cancel_state,
       EXISTS (SELECT 1 FROM ad_sales sale WHERE sale.subscription_id = attempt.subscription_id AND sale.counted) AS paid,
-      owed.counted AS owed_counted, owed.ended_at IS NULL AS owed_open, owed.recorded_at AS owed_recorded_at,
+      -- Null when no payment is owed back, so a normal checkout never gets refund words.
+      CASE WHEN owed.sale_id IS NULL THEN NULL ELSE owed.ended_at IS NULL END AS owed_open,
+      owed.counted AS owed_counted, owed.recorded_at AS owed_recorded_at,
       owed.refund_due_at AS owed_refund_due_at
     FROM ad_checkout_attempts attempt JOIN ad_versions version ON version.id = attempt.version_id
     LEFT JOIN ad_subscriptions subscription ON subscription.subscription_id = attempt.subscription_id
     LEFT JOIN LATERAL (
       -- The payment owed back, the one still owed first.
-      SELECT sale.counted, sale.ended_at, sale.recorded_at, sale.refund_due_at FROM ad_sales sale
+      SELECT sale.sale_id, sale.counted, sale.ended_at, sale.recorded_at, sale.refund_due_at FROM ad_sales sale
       WHERE sale.subscription_id = attempt.subscription_id AND (NOT sale.counted OR sale.refund_due_at IS NOT NULL)
       ORDER BY sale.ended_at IS NULL DESC, sale.recorded_at DESC LIMIT 1
     ) owed ON true

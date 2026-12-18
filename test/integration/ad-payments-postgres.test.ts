@@ -256,7 +256,7 @@ test('PostgreSQL: plans are made once; Accept twice, at once, after a lost answe
     // The database allows one live subscription per version.
     await assert.rejects(database.pool.query(`INSERT INTO ad_subscriptions (subscription_id, version_id, paypal_environment, plan_id)
       VALUES ('I-SECONDLIVE', $1, 'sandbox', 'P-AD3000')`, [first.versionId]), /ad_subscriptions_one_live/u)
-    assert.deepEqual((await readAdList(database.query, 'waiting')).map(ad => ad.version_id).sort(),
+    assert.deepEqual((await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'waiting')).map(ad => ad.version_id).sort(),
       [first.versionId, second.versionId, third.versionId, fourth.versionId, fifth.versionId].sort())
   } finally {
     await database.stop()
@@ -293,7 +293,7 @@ test('PostgreSQL: a sale counts once for one month, and a notice that does not m
     // I3: the second month runs on from the end of the first, to the same day and time a month on.
     assert.equal(sales[1].covered_from.toISOString(), month.to.toISOString())
     assert.equal(sales[1].covered_to.toISOString(), adCoveredMonth(month.to, null).to.toISOString())
-    const listed = (await readAdList(database.query, 'showing'))[0]
+    const listed = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'showing'))[0]
     assert.equal(listed?.paid_through, sales[1].covered_to.toISOString())
     assert.equal(listed?.refund_due, false)
     assert.equal(listed?.state, 'paid')
@@ -366,7 +366,7 @@ test('PostgreSQL: a late first payment is cancelled and Refund due, an early not
       JOIN ad_subscriptions subscription USING (subscription_id) JOIN ad_versions version ON version.id = subscription.version_id
       WHERE sale.sale_id = 'SALE-LATE'`)).rows[0]
     assert.deepEqual(lateRow, { counted: false, covered_to: null, refund_due: true, status: 'invited', cancel_state: 'done', state: 'cancelled' })
-    const needsYou = (await readAdList(database.query, 'needs_you')).find(ad => ad.version_id === late.versionId)
+    const needsYou = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'needs_you')).find(ad => ad.version_id === late.versionId)
     assert.equal(needsYou?.state, 'refund due')
     assert.equal(needsYou?.refund_due, true)
     assert.equal(needsYou?.paid_through, null)
@@ -385,7 +385,7 @@ test('PostgreSQL: a late first payment is cancelled and Refund due, an early not
     assert.deepEqual(await (await pay(await subscriptionOf(database, takenDown.versionId), 'WH-TD', 'SALE-TD', new Date())).json(),
       { received: true, outcome: 'refund_due', billing_cancelled: false })
     paypal.cancelFails = false
-    const failed = (await readAdList(database.query, 'needs_you')).find(ad => ad.version_id === takenDown.versionId)
+    const failed = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'needs_you')).find(ad => ad.version_id === takenDown.versionId)
     assert.match(failed?.billing ?? '', /could not cancel it: cancel it in PayPal/u)
     assert.equal(await count(database, 'SELECT count(*) FROM ad_sales WHERE counted'), 0)
 
@@ -430,7 +430,7 @@ test('PostgreSQL: a late first payment is cancelled and Refund due, an early not
 
     // A version whose PayPal subscription was saved is never deleted with never-paid data.
     await database.pool.query(`UPDATE ad_invitations SET created_at = created_at - interval '60 days', deadline = deadline - interval '60 days'`)
-    await readAdList(database.query, 'ended')
+    await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'ended')
     assert.equal(await count(database, 'SELECT count(*) FROM ad_versions'), 5)
   } finally {
     await database.stop()
@@ -663,8 +663,8 @@ test('PostgreSQL fix round 1: refunds stay in their PayPal setup and count once,
       const at = new Date()
       assert.deepEqual(await refund({ eventId: 'WH-B7-REFUND', saleId: 'SALE-B7', total: '30.00', at: new Date(at.getTime() + 1_000) }), { received: true, outcome: 'held' })
       assert.equal((await pay(ad.subscriptionId, 'WH-B7-SALE', 'SALE-B7', at)).outcome, 'refund_due')
-      assert.ok(!(await readAdList(database.query, 'needs_you')).some(listed => listed.version_id === ad.versionId), 'nothing is owed')
-      const ended = (await readAdList(database.query, 'ended')).find(listed => listed.version_id === ad.versionId)
+      assert.ok(!(await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'needs_you')).some(listed => listed.version_id === ad.versionId), 'nothing is owed')
+      const ended = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'ended')).find(listed => listed.version_id === ad.versionId)
       assert.equal(ended?.state, 'withdrawn')
       assert.equal(ended?.refund_due, false)
       const checkoutId = String((await database.pool.query('SELECT paypal_request_id FROM ad_checkout_attempts WHERE version_id = $1', [ad.versionId])).rows[0].paypal_request_id).slice('ad-checkout-'.length)
@@ -676,10 +676,10 @@ test('PostgreSQL fix round 1: refunds stay in their PayPal setup and count once,
       const start = new Date(Date.now() - hour)
       assert.equal((await pay(ad.subscriptionId, 'WH-B8-SALE-1', 'SALE-B8-1', start)).outcome, 'counted')
       assert.equal((await pay(ad.subscriptionId, 'WH-B8-SALE-2', 'SALE-B8-2', new Date(start.getTime() + 60_000))).outcome, 'counted')
-      assert.ok((await readAdList(database.query, 'showing')).some(listed => listed.version_id === ad.versionId))
+      assert.ok((await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'showing')).some(listed => listed.version_id === ad.versionId))
       await refund({ eventId: 'WH-B8-REFUND', saleId: 'SALE-B8-1', total: '30.00', at: new Date(Date.now() - 60_000) })
-      assert.ok(!(await readAdList(database.query, 'showing')).some(listed => listed.version_id === ad.versionId), 'no paid month covers now')
-      const waiting = (await readAdList(database.query, 'waiting')).find(listed => listed.version_id === ad.versionId)
+      assert.ok(!(await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'showing')).some(listed => listed.version_id === ad.versionId), 'no paid month covers now')
+      const waiting = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'waiting')).find(listed => listed.version_id === ad.versionId)
       assert.equal(waiting?.state, 'paid month not started')
     })
 
@@ -710,7 +710,7 @@ test('PostgreSQL fix round 1: refunds stay in their PayPal setup and count once,
       const answer = await post(failing, saleNotice({ eventId: 'WH-B9-UNSAVED', saleId: 'SALE-B9-UNSAVED', subscriptionId: other.subscriptionId, total: '30.00', at: new Date(otherDeadline.getTime() + 60_000) }))
       assert.equal(answer.status, 200, await answer.clone().text())
       assert.deepEqual(await answer.json(), { received: true, outcome: 'refund_due', billing_cancelled: true })
-      const listed = (await readAdList(database.query, 'needs_you')).find(ad => ad.version_id === other.versionId)
+      const listed = (await readAdList({ query: database.query, transaction: database.transaction, environment: 'sandbox' }, 'needs_you')).find(ad => ad.version_id === other.versionId)
       assert.match(listed?.billing ?? '', /has not confirmed it cancelled this: check PayPal/u)
     })
 

@@ -52,7 +52,7 @@ export const ADVERTISE_RULES: readonly string[] = Object.freeze([
   `<b>Sending.</b> Up to ${AD_REQUESTS_PER_ADDRESS_DAY} requests a day from one connection. When ${AD_REQUESTS_WAITING_MAX} ads are waiting for an answer, try again later.`,
   '<b>Place pages.</b> "Not from this place\'s owner." shows under your ad.',
   '<b>Where ads show.</b> The public window in a browser. Resident tools, city records, the reference, the agent API and the Android app carry none. Tools page listings stay free, and an ad buys no place there.',
-  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is deleted ${AD_PAID_KEEP_DAYS} days after your last payment, and kept longer while a refund or dispute is open or the billing still runs.`,
+  `<b>Privacy.</b> No cookies, browser storage or outside scripts. Daily totals only. Request data is deleted ${AD_UNPAID_KEEP_DAYS} days after a no, a withdrawal or a close. Once PayPal billing is set up for an ad, its data is deleted ${AD_PAID_KEEP_DAYS} days after your last payment (or after the invitation ended or was withdrawn, if you never paid), and kept longer while a refund or dispute is open or the billing still runs.`,
   '<b>Report.</b> Every ad has a Report link beside it.',
 ])
 

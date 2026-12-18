@@ -86,7 +86,7 @@ test('ad code names no fee-credit table and imports only PayPal plumbing from th
 test('the written rules keep an ad with PayPal billing set up and refund only a late first payment (B11, B12)', () => {
   const flat = (text: string) => text.replace(/\s+/gu, ' ')
   const privacyRule = ADVERTISE_RULES.find(rule => rule.startsWith('<b>Privacy.</b>')) ?? ''
-  assert.match(privacyRule, /Once PayPal billing is set up for an ad, its data is deleted 180 days after your last payment, and kept longer while a refund or dispute is open or the billing still runs\./u)
+  assert.match(privacyRule, /Once PayPal billing is set up for an ad, its data is deleted 180 days after your last payment \(or after the invitation ended or was withdrawn, if you never paid\), and kept longer while a refund or dispute is open or the billing still runs\./u)
   assert.match(flat(PRIVACY_TEXT), /A request whose PayPal subscription was saved, and its payment records, are not deleted on the 30-day timing above/u)
   assert.doesNotMatch(flat(PRIVACY_TEXT), /whose checkout reached PayPal/u)
   const terms = flat(TERMS_TEXT)

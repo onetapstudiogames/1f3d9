@@ -359,9 +359,10 @@ WHAT THE CITY STORES
   subscription, its PayPal event id, type, time and subscription id; for each
   dispute, its PayPal dispute id, the payment it names, its state, PayPal's
   outcome and PayPal's last update time; and for any other PayPal notice about ad
-  payments, such as a failed payment, its event id and type and the subscription
-  or dispute id it names. Every one of these records also keeps whether it was
-  made with PayPal practice or live. What the builder's Check PayPal finds in
+  payments, such as a failed payment, its event id and type, the time PayPal
+  gives for it when it gives one, and the subscription or dispute id it names.
+  Every one of these records also keeps whether it was made with PayPal
+  practice or live. What the builder's Check PayPal finds in
   PayPal is kept the same way. PayPal hosts the payment; the city never receives
   the advertiser's PayPal account details, card numbers or security codes. A
   request whose PayPal subscription was saved, and its payment records, are not

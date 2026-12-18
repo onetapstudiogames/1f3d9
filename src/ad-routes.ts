@@ -17,6 +17,7 @@ import {
   readAdPicture,
   readOpenAdInvitation,
   saveAdRequest,
+  sweepPaidAdRecords,
   type AdListState,
   type AdQuery,
   type AdRequestDraft,
@@ -191,7 +192,11 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
     if (!(AD_LIST_STATES as string[]).includes(state)) {
       return err(c, 400, `state must be one of ${AD_LIST_STATES.join(', ')}, or be omitted for needs_you`)
     }
-    const ads = await readAdList(dependencies.query, state as AdListState)
+    const ads = await readAdList({
+      query: dependencies.query,
+      transaction: dependencies.transaction,
+      environment: adPayPalConfig(dependencies.environment)?.environment ?? null,
+    }, state as AdListState)
     // Decision 226: Needs you also lists PayPal notices kept for a payment the city does not know.
     const unmatched = state === 'needs_you' ? { unmatched_notices: await readUnmatchedAdNotices(dependencies.query) } : {}
     return c.json({ note: ADS_UNTRUSTED_NOTE, state, ads, ...unmatched, checklist: ADS_CHECKLIST })
@@ -214,6 +219,8 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
     if (refused) return refused
     const id = idParam(c)
     if (id === null) return err(c, 400, REQUEST_ID_REFUSAL)
+    // Decision 226: paid records whose time has come go first, in their own database step.
+    await sweepPaidAdRecords(dependencies.transaction)
     const approval = await approveAdRequest(dependencies.query, id)
     if (approval.outcome === 'not_found') return err(c, 404, notFound('request', id))
     if (approval.outcome !== 'approved') {
@@ -232,6 +239,7 @@ function mountFounderAdRoutes(app: Hono, dependencies: AdRouteDependencies): voi
     if (refused) return refused
     const id = idParam(c)
     if (id === null) return err(c, 400, REQUEST_ID_REFUSAL)
+    await sweepPaidAdRecords(dependencies.transaction)
     const result = await declineAdRequest(dependencies.query, id)
     if (result === 'not_found') return err(c, 404, notFound('request', id))
     if (result === 'not_open') {
