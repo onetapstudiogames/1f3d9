@@ -325,3 +325,183 @@ export async function cancelAdSubscription(
   await call(config, 'POST', `/v1/billing/subscriptions/${encodeURIComponent(input.subscriptionId)}/cancel`,
     'Cancelling ad billing', fetcher, { body: { reason: input.reason.slice(0, 128) } })
 }
+
+// Decision 226: what Check PayPal and a take-down read from PayPal. Every read is bounded by
+// the same timeout and answer size as the calls above, and only ever reads.
+
+/** PayPal's word on one subscription: its status and when that status last changed. */
+export type AdSubscriptionRead = Readonly<{
+  subscriptionId: string
+  status: string
+  planId: string | null
+  statusUpdatedAt: Date | null
+}>
+
+function paypalTime(value: unknown): Date | null {
+  if (typeof value !== 'string' || value.length > 64) return null
+  const parsed = new Date(value)
+  return Number.isFinite(parsed.getTime()) ? parsed : null
+}
+
+export async function readAdSubscription(
+  config: AdPayPalConfig,
+  subscriptionId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<AdSubscriptionRead> {
+  const answer = await call(config, 'GET', `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    'Reading ad billing', fetcher) ?? {}
+  if (answer.id !== subscriptionId || typeof answer.status !== 'string') {
+    throw new AdPayPalFailure("Reading ad billing: PayPal's answer was not that subscription", false)
+  }
+  return Object.freeze({
+    subscriptionId,
+    status: answer.status,
+    planId: paypalId(answer.plan_id),
+    statusUpdatedAt: paypalTime(answer.status_update_time),
+  })
+}
+
+/**
+ * cancelled: the city cancelled it now; ended_cancelled or ended_expired: PayPal had already
+ * ended it, so no cancel was needed; not_yet: it is still waiting for approval, so nothing bills yet.
+ */
+export type AdBillingStop = 'cancelled' | 'ended_cancelled' | 'ended_expired' | 'not_yet'
+
+/**
+ * Stops an ad's future billing. PayPal cancels only ACTIVE or SUSPENDED billing, so the city
+ * reads the status first: billing already CANCELLED or EXPIRED needs no cancel, and billing still
+ * waiting for approval has nothing to stop yet (the city cancels it if a payment ever arrives).
+ */
+export async function stopAdBilling(
+  config: AdPayPalConfig,
+  input: Readonly<{ subscriptionId: string; reason: string; known?: AdSubscriptionRead | undefined }>,
+  fetcher: typeof fetch = fetch,
+): Promise<AdBillingStop> {
+  const read = input.known ?? await readAdSubscription(config, input.subscriptionId, fetcher)
+  if (read.status === 'CANCELLED') return 'ended_cancelled'
+  if (read.status === 'EXPIRED') return 'ended_expired'
+  if (read.status !== 'ACTIVE' && read.status !== 'SUSPENDED') return 'not_yet'
+  await cancelAdSubscription(config, { subscriptionId: input.subscriptionId, reason: input.reason }, fetcher)
+  return 'cancelled'
+}
+
+/** One payment PayPal lists for a subscription. */
+export type AdTransactionRead = Readonly<{
+  saleId: string
+  status: string
+  amountCents: number | null
+  currency: string | null
+  at: Date | null
+}>
+
+const TRANSACTION_ID = /^[A-Za-z0-9._:-]{3,50}$/u
+/** The most payments read for one subscription in one Check PayPal. */
+export const AD_TRANSACTIONS_READ_MAX = 100
+
+/**
+ * The payments PayPal lists for one subscription between two times. complete is false when
+ * PayPal says there is more than one page or more than the city reads.
+ */
+export async function listAdSubscriptionTransactions(
+  config: AdPayPalConfig,
+  input: Readonly<{ subscriptionId: string; from: Date; to: Date }>,
+  fetcher: typeof fetch = fetch,
+): Promise<Readonly<{ transactions: readonly AdTransactionRead[]; complete: boolean }>> {
+  const query = new URLSearchParams({ start_time: input.from.toISOString(), end_time: input.to.toISOString() })
+  const answer = await call(config, 'GET',
+    `/v1/billing/subscriptions/${encodeURIComponent(input.subscriptionId)}/transactions?${query}`,
+    'Reading ad payments', fetcher) ?? {}
+  const listed = Array.isArray(answer.transactions) ? answer.transactions : []
+  if (answer.transactions !== undefined && !Array.isArray(answer.transactions)) {
+    throw new AdPayPalFailure("Reading ad payments: PayPal's answer had no list", false)
+  }
+  const transactions: AdTransactionRead[] = []
+  for (const item of listed.slice(0, AD_TRANSACTIONS_READ_MAX)) {
+    if (!isObject(item) || typeof item.id !== 'string' || !TRANSACTION_ID.test(item.id) || typeof item.status !== 'string') continue
+    const gross = isObject(item.amount_with_breakdown) && isObject(item.amount_with_breakdown.gross_amount)
+      ? item.amount_with_breakdown.gross_amount
+      : {}
+    transactions.push(Object.freeze({
+      saleId: item.id,
+      status: item.status,
+      amountCents: adPayPalCents(gross.value, 'sale'),
+      currency: typeof gross.currency_code === 'string' ? gross.currency_code : null,
+      at: paypalTime(item.time),
+    }))
+  }
+  const pages = Number.isInteger(answer.total_pages) ? Number(answer.total_pages) : 1
+  return Object.freeze({ transactions: Object.freeze(transactions), complete: pages <= 1 && listed.length <= AD_TRANSACTIONS_READ_MAX })
+}
+
+/** open: not decided; won: decided for the seller or ended by the buyer; lost: decided for the buyer. */
+export type AdDisputeState = 'open' | 'won' | 'lost'
+
+const DISPUTE_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,254}$/u
+const DISPUTE_SALE_ID = /^[A-Za-z0-9._:-]{1,255}$/u
+const DISPUTE_LOST: ReadonlySet<string> = new Set(['RESOLVED_BUYER_FAVOUR', 'ACCEPTED'])
+const DISPUTE_WON: ReadonlySet<string> = new Set(['RESOLVED_SELLER_FAVOUR', 'CANCELED_BY_BUYER', 'DENIED', 'RESOLVED_WITH_PAYOUT'])
+
+/**
+ * A dispute is lost only when PayPal resolved it for the buyer, and won when resolved for the
+ * seller, closed by the buyer, or paid by PayPal's own protection. Anything else, including a
+ * resolution PayPal names in a way the city does not know, stays open for the owner to read.
+ */
+export function adDisputeState(status: string, outcome: string | null): AdDisputeState {
+  if (status !== 'RESOLVED' || outcome === null) return 'open'
+  if (DISPUTE_LOST.has(outcome)) return 'lost'
+  return DISPUTE_WON.has(outcome) ? 'won' : 'open'
+}
+
+export type AdDisputeFacts = Readonly<{
+  disputeId: string
+  saleIds: readonly string[]
+  status: string
+  outcome: string | null
+  state: AdDisputeState
+  updatedAt: Date
+}>
+
+/** The facts the city keeps from one PayPal dispute, or null when one it needs is missing. */
+export function adDisputeFacts(resource: unknown): AdDisputeFacts | null {
+  if (!isObject(resource)) return null
+  const disputeId = typeof resource.dispute_id === 'string' && DISPUTE_ID.test(resource.dispute_id) ? resource.dispute_id : null
+  const status = typeof resource.status === 'string' && /^[A-Z_]{1,64}$/u.test(resource.status) ? resource.status : null
+  const updatedAt = paypalTime(resource.update_time)
+  const listed = Array.isArray(resource.disputed_transactions) ? resource.disputed_transactions.slice(0, 20) : []
+  const saleIds = [...new Set(listed.filter(isObject).map(item => item.seller_transaction_id)
+    .filter((id): id is string => typeof id === 'string' && DISPUTE_SALE_ID.test(id)))].sort()
+  if (disputeId === null || status === null || updatedAt === null || saleIds.length === 0) return null
+  const outcomeCode = isObject(resource.dispute_outcome) ? resource.dispute_outcome.outcome_code : undefined
+  const outcome = typeof outcomeCode === 'string' && /^[A-Z0-9_]{1,64}$/u.test(outcomeCode) ? outcomeCode : null
+  return Object.freeze({ disputeId, saleIds: Object.freeze(saleIds), status, outcome, state: adDisputeState(status, outcome), updatedAt })
+}
+
+/** The ids of disputes PayPal lists for one payment; complete is false past one page. */
+export async function findAdDisputes(
+  config: AdPayPalConfig,
+  saleId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<Readonly<{ disputeIds: readonly string[]; complete: boolean }>> {
+  // PayPal accepts only capital letters, digits and underscores here.
+  if (!/^[0-9A-Z_]{1,255}$/u.test(saleId)) return Object.freeze({ disputeIds: Object.freeze([]), complete: false })
+  const query = new URLSearchParams({ disputed_transaction_id: saleId, page_size: '50' })
+  const answer = await call(config, 'GET', `/v1/customer/disputes?${query}`, 'Reading ad disputes', fetcher) ?? {}
+  const items = Array.isArray(answer.items) ? answer.items : []
+  const disputeIds = items.filter(isObject).map(item => item.dispute_id)
+    .filter((id): id is string => typeof id === 'string' && DISPUTE_ID.test(id))
+  const links = Array.isArray(answer.links) ? answer.links.filter(isObject) : []
+  return Object.freeze({ disputeIds: Object.freeze([...new Set(disputeIds)]), complete: !links.some(link => link.rel === 'next') })
+}
+
+export async function readAdDispute(
+  config: AdPayPalConfig,
+  disputeId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<AdDisputeFacts> {
+  const facts = adDisputeFacts(await call(config, 'GET', `/v1/customer/disputes/${encodeURIComponent(disputeId)}`,
+    'Reading an ad dispute', fetcher))
+  if (facts === null || facts.disputeId !== disputeId) {
+    throw new AdPayPalFailure("Reading an ad dispute: PayPal's answer was not that dispute", false)
+  }
+  return facts
+}

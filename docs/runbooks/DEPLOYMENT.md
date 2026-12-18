@@ -1926,6 +1926,59 @@ PayPal's signature headers answers 401, with and without a Content-Length. The f
 ENVIRONMENT.md; never add `ADS_OPEN` for them. Rollback is merging the previous application;
 never drop the tables while a payment record is kept.
 
+Before switching `ADS_PAYPAL_ENV` from `sandbox` to `live`: An invitation whose Accept made a
+PayPal practice checkout that was never paid keeps that practice billing waiting, so Accept on
+it answers 409 under `live` until the invitation closes. Withdraw those test invitations before
+switching `ADS_PAYPAL_ENV` to `live`.
+
+### Ad money problems prerequisite
+
+Take-down, refunds and Check PayPal (decision 226) need
+`db/migrations/20261218_ad_money_problems.sql` before the change merges: the new code writes and
+reads `ad_sales.refund_due_at`, `ad_sales.found_refunded_at` and `ad_disputes`, and its owner's
+list, return page, sale handling and 180-day deletion read them, while the old code never names
+them. Run it after the ad payments migration on the same target, in release order. It only adds
+those two empty, nullable `ad_sales` columns (no default, so no row is rewritten) and creates
+`ad_disputes` with one index; no table references residents, no fee-credit table is named, and
+no existing row, constraint or index changes. The deployed code keeps working with it: every
+`ad_sales` write names its columns. It runs under a two-second lock limit and a 30-second
+statement limit.
+
+1. Gates: the pull request is open at the reviewer-approved head and the required
+   `checks` job is green on that exact head; record the migration file's SHA-256, byte
+   count and LF-only endings, and `GET /api/official` `deployment_commit` equal to `main`.
+2. Read-only before check on the PR's Preview branch, the shared Preview branch and
+   Production: the five ad payments tables exist, `ad_sales` has neither new column, and
+   `ad_disputes` does not exist.
+3. `npm run migrate:preview:ad-money-problems` on the PR's Preview branch and the shared
+   Preview branch; repeat on each, and the second run must change nothing.
+4. Production, once, from a fresh clone of the reviewed head, with
+   `PRODUCTION_SNAPSHOT_NAME=pre-ad-money-problems-<yyyymmdd>`:
+   `npm run migrate:production:ad-money-problems`. Record any manual snapshots the runner
+   trims under decision 194.
+5. Run the checks below on every target and record the output. Every constraint must
+   have `convalidated = true`; the two new columns must be nullable with no default, and
+   every count must be 0.
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+WHERE table_name = 'ad_sales' AND column_name IN ('refund_due_at', 'found_refunded_at') ORDER BY 1;
+SELECT column_name, data_type, is_nullable FROM information_schema.columns
+WHERE table_name = 'ad_disputes' ORDER BY ordinal_position;
+SELECT conname, convalidated FROM pg_constraint WHERE conrelid = 'ad_disputes'::regclass ORDER BY 1;
+SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'ad_disputes' ORDER BY 1;
+SELECT (SELECT count(*) FROM ad_disputes) AS disputes,
+  (SELECT count(*) FROM ad_sales WHERE refund_due_at IS NOT NULL OR found_refunded_at IS NOT NULL) AS marked_sales;
+```
+
+Record it in `city-ops/fixes/<date>-ad-money-problems-migrate-record.md`. Merge only after
+the record is written, never chained with the migration. After the deploy, read
+`/api/official` `deployment_commit`. Nothing here is scheduled: take-down, Refund due and
+Check PayPal are founder #1's presses (`POST /api/founder/ads/versions/<id>/take-down`,
+`.../refund-due`, `POST /api/founder/ads/check-paypal`), and paid records are deleted by the
+same deletion on use as never-paid ones. Rollback is merging the previous application; never
+drop `ad_disputes` or the two columns while a payment record is kept.
+
 ### When a migration times out
 
 Normal migrations run inside one transaction that the runner starts with

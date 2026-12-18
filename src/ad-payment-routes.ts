@@ -80,6 +80,8 @@ async function acceptToken(c: Context): Promise<string | null> {
 
 /** The PayPal link while approval waits; "approved" only once PayPal billing is active or suspended. */
 function answered(checkout: AdCheckout): AdAcceptAnswer {
+  // Decision 226: withdrawn or taken down while PayPal made it: no link, the invitation is closed.
+  if (checkout.closed) return Object.freeze({ kind: 'closed' })
   if (checkout.subscriptionState === 'approval_pending' && checkout.approvalUrl !== null) {
     return Object.freeze({ kind: 'go', approvalUrl: checkout.approvalUrl })
   }

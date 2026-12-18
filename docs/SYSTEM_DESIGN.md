@@ -2551,7 +2551,7 @@ GET  /advertise             the Advertise page (decision 224): spots, prices and
 POST /advertise/send        an ad request to founder #1: same-origin browser only, no CORS, outside /api; exactly {"spot","picture","link","line","email"} in `application/json` of at most 256 KB; open only while `ADS_OPEN=on`; 3 per connection per UTC day; at most 50 waiting (decision 224)
 GET  /ads/invite/:token     an ad invitation: spot, price and deadline while open, otherwise "closed"; no-store, no referrer; `from=app` answers "Not in the app." (decision 224); since decision 225 it shows Accept when paying is available for it
 POST /ads/accept            Accept on an open ad invitation (decision 225): same-origin form, exactly invitation=<the link's token> as application/x-www-form-urlencoded of at most 256 bytes; answers an HTML page with a plain link to PayPal, or why there is none; `from=app` answers "Not in the app."
-GET  /ads/checkout          the PayPal return and cancel page: id=<the checkout's own 32-hex id>, optional left=paypal; says whether that checkout's payment was recorded, and for a payment that buys no month whether it is still owed back and whether PayPal confirmed the billing cancelled; `from=app` answers "Not in the app." (decision 225)
+GET  /ads/checkout          the PayPal return and cancel page: id=<the checkout's own 32-hex id>, optional left=paypal; says whether that checkout's payment was recorded, and for a payment that buys no month whether it is still owed back and whether PayPal confirmed the billing cancelled; since decision 226 it says why a payment is given back (the invitation ran out, the builder withdrew it, the builder took the ad down, or a Refund due by hand) and when it was refunded; `from=app` answers "Not in the app." (decision 225)
 POST /ads/paypal/webhook    the ads' own PayPal listener, outside /api (decision 225): 401 without PayPal's five signature headers, before the body is read; 503 until all four ADS_PAYPAL_* settings are set, also before the body is read; at most 1048576 bytes; the signature is checked against ADS_PAYPAL_WEBHOOK_ID before the notice is read; 503 for a subscription the city has not saved, so PayPal sends it again
 GET  /changelog             plain-language, dated, categorized notes from the checked-in CHANGELOG.md, as a guide-styled page
 GET  /changelog.txt         the exact same checked-in CHANGELOG.md content, as plain text
@@ -2623,12 +2623,15 @@ POST /api/founder/showing-room/control auth, resident #1 root key only; request_
 GET  /api/internal/showing-room-close CRON_SECRET only; no query options; private recorded result for the due Monday slot
 GET  /api/founder/community-tool-submissions auth, founder #1 root key — read the private pending tool queue
 POST /api/founder/community-tool-submissions/:id/review auth, founder #1 root key — mark one copied-to-code or declined queue item reviewed; `application/json` ≤256 actual bytes
-GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you, which also holds Refund due while a payment that buys no month is not yet returned in full; waiting means a PayPal checkout was made and no payment counted, or the next paid month has not started; showing means a paid month covers now): the private ad list, newest first, at most 200, with the owner's checklist and, since decision 225, each ad's paid_through, refund_due and billing; reading it deletes what has run out (decision 224)
+GET  /api/founder/ads       auth, founder #1 root key, optional state=needs_you|waiting|invited|showing|ended (default needs_you, which also holds Refund due while a payment that buys no month is not yet returned in full; waiting means a PayPal checkout was made and no payment counted, or the next paid month has not started; showing means decision 226's one showing rule shows it now, in the PayPal environment the city uses, and an ad can also be under needs_you): the private ad list, newest first, at most 200, with the owner's checklist and, since decision 225, each ad's paid_through, refund_due and billing; since decision 226 also refunded, taken_down_at and needs_you (plain reasons: Refund due, an open dispute, refunds over the payment, a failed cancel, suspended billing, a failed payment, each of which puts the ad under Needs you), a "taken down" state under Ended, and for needs_you the unmatched_notices list (open disputes and held refunds for payments the city does not know); reading it deletes what has run out, paid records included (decisions 224 and 226)
 POST /api/founder/ads/paypal-plans auth, founder #1 root key, no body: makes any missing monthly plan ($5, $15, $30) for the server's own ADS_PAYPAL_ENV with the server's ADS_PAYPAL_* keys, never changes one in place, and reports each as PayPal reads it back: ACTIVE, USD, 1 MONTH, auto_bill_outstanding false, payment_failure_threshold 1; Accept offers only a plan whose last read-back was ok (decision 225)
 GET  /api/founder/ads/requests/:id/picture auth, founder #1 root key: the rebuilt picture of one request, `default-src 'none'`, nosniff, no-store
 POST /api/founder/ads/requests/:id/approve auth, founder #1 root key, no body: one step makes the ad's version and an invitation open 7 days; answers the invitation link once (only its hash is kept)
 POST /api/founder/ads/requests/:id/decline auth, founder #1 root key, no body: declines a waiting request
-POST /api/founder/ads/versions/:id/withdraw auth, founder #1 root key, no body: closes an open invitation at once
+POST /api/founder/ads/versions/:id/withdraw auth, founder #1 root key, no body: closes an open invitation at once and asks PayPal to stop any billing its checkout started; on an ad that already has a paid month it is a take-down (decision 226)
+POST /api/founder/ads/versions/:id/take-down auth, founder #1 root key, no body: decision 226's take-down in one database step, then PayPal cancels only ACTIVE or SUSPENDED billing; answers refund_due (payment and amount), billing (what PayPal said) and changed (false for a second press, which changes nothing)
+POST /api/founder/ads/versions/:id/refund-due auth, founder #1 root key, no body: marks Refund due on the paid month that began most recently (a spot down 3 days in a row); billing left alone; 409 with no paid month; a second press changes nothing (decision 226)
+POST /api/founder/ads/check-paypal auth, founder #1 root key, no body: Check PayPal (decision 226): reads the ads' billing, payments and disputes from PayPal and settles what notices missed, at most 50 billings (a cancel still owed first, then an open dispute, then the most recently changed), 400 PayPal calls (each sign-in included, checked before each call starts) and 60 seconds a press; billing_read counts only billing PayPal answered for; answers changed, could_not_reach, notes, complete and a summary; 503 and nothing read or changed without the four ADS_PAYPAL_* settings
 POST /api/founder/ads/test-send auth, founder #1 root key: the private test path: the same body as POST /advertise/send, while the shop is closed, with no address count
 GET  /api/founder/free-credit-requests auth, founder #1 root key, no query options — read the waiting free credit requests, newest first, at most 200, with waiting_count, omitted_count and a `more` line (handle the shown ones, then repeat the GET for older ones), the untrusted-link note, the weekly check and a valid issue body example
 GET  /api/founder/free-credit-requests/credited auth, founder #1 root key, optional before_id — requests whose founder issue entry free-credit-request-<id> for that resident was made in the last 7 days, marked or not, for every resident with their links, credited_at from that entry, newest first, 200 a page, next_before_id null at the end ("There are no older credited requests in this seven-day period."); deletes nothing
@@ -2826,6 +2829,63 @@ that buys no month is not yet returned in full, and showing only while a counted
 started and not ended. The never-paid deletion above skips a version whose PayPal subscription
 was saved; a checkout whose PayPal answer was lost is deleted on the usual timing, since its
 link was never shown and nobody can approve it.
+
+Take-down, refunds and Check PayPal (decision 226, `src/ad-money-problems.ts`,
+`src/ad-check-paypal.ts`, `src/ad-money-routes.ts`) are founder #1's presses; nothing is
+scheduled. Every change to one ad version's money (a sale, a take-down, a withdrawal, a Refund
+due by hand, a dispute on one of its payments, saving the subscription an Accept made) first
+takes one advisory turn per version (`ad-version:<id>`), before any row lock, so a take-down
+racing a sale never deadlocks and whichever lands first, the payment is owed back. A
+subscription saved after its invitation was withdrawn or closed or its ad taken down shows no
+PayPal link and is marked `cancel_state = 'wanted'`. A take-down sets `ad_versions.taken_down_at`,
+closes the invitation, sets `ad_sales.refund_due_at` on every counted month whose paid time is
+not yet over (one a full refund or a lost dispute already ended included, so it is owed back if
+PayPal later undoes that end), and marks live billing `cancel_state = 'wanted'`; after the commit the city reads each billing from PayPal and cancels
+it only when ACTIVE or SUSPENDED (`stopAdBilling` in `src/ad-paypal.ts`, which the listener
+uses too): billing PayPal already ended is recorded as done, billing waiting for approval stays
+wanted, and a failed call is recorded as failed for the list and Check PayPal. A payment is owed
+back while it is not counted or has `refund_due_at`, until a full refund, a reversal, a lost
+dispute or Check PayPal's found full refund (`found_refunded_at`) ends it; the end is worked out
+again from everything kept, so a dispute later decided for the seller no longer ends it. The one
+showing rule (`readShowingAd` and `listShowingAds`) is: version accepted, never taken down, and
+a counted payment in the current PayPal environment that covers now and has not ended; the ad
+spots, picture and click addresses read only it, and so does the owner's Showing list (Needs you
+is a separate flag, so a shown ad marked Refund due by hand is in both). Disputes are kept in `ad_disputes` per dispute
+and payment with PayPal's latest word (an older `update_time` never undoes a newer one) and the
+notice's event id once in `ad_money_events`; a dispute before its payment is kept and applies
+when the payment arrives in the same environment. A failed-payment notice, and a subscription
+notice for billing the city never saved, are kept once as other notices with the subscription id
+(200, not 503); a sale for billing not yet linked still answers 503. A failed payment puts the ad
+under Needs you while its billing is waiting for approval or active, until a payment PayPal made
+after it (PayPal's times, in whatever order the notices arrive). Check PayPal reads every
+billing in the current environment that waits for approval, is active or suspended, changed in
+the last 30 days, wants a cancel, or has an open dispute, then its state, its payments
+(`GET /v1/billing/subscriptions/{id}/transactions`) and their disputes
+(`GET /v1/customer/disputes?disputed_transaction_id=`), and every open dispute whose payment
+is unknown; each finding goes through the same step a notice takes, under a `check-` event id
+derived from what was found, so it is kept once and a later notice counts nothing twice. It
+reads billing with a cancel still owed first (the one tried longest ago first), then billing
+with an open dispute, then the most recently changed, and names what it did not read. A
+billing whose PayPal record does not match what the city saved (its plan, say) is named and
+nothing else is read or changed for it. Payments are applied oldest first, so a renewal is
+never taken for a late first payment; when PayPal lists more than one press reads, none is
+applied, and after a payment it cannot place (no usable amount or time) or a status it does not
+settle (a reversal, say, which ends a month only from its notice or a lost dispute), the
+payments the city does not know yet are not applied, and the press says so. A payment PayPal
+lists as REFUNDED is saved and marked `found_refunded_at` in one database step, even when its
+month already ended for another reason, so it is never shown in between and a later dispute
+decided for the seller does not bring it back; one listed PARTIALLY_REFUNDED with no refund
+notice kept is named for the owner. Every dispute the city keeps open is read again by its id,
+however old its payment. Each PayPal call, sign-ins included, is checked against the time and
+call limits before it starts; one that would pass either never reaches PayPal. With PayPal out
+of reach, nothing it did not answer for changes. Paid records go by the same deletion on use as
+never-paid ones (a request sent, the list read, approve, decline or withdraw), in a database
+step of their own: an ad whose subscription was saved, 180 days after its last payment (or
+after its invitation ended when nothing was paid), never while a payment is owed back, a
+dispute is open, or its billing is active or suspended. Each such ad's turn is tried, never
+waited for, and the rule read again in a new statement before anything is deleted, so a notice
+or press for that ad still running keeps its records for the next time. Notices never matched
+to an ad go 180 days after they arrived; a dispute about an unknown payment is kept while open.
 
 Other growing public history and catalog listings are recent-first: 10 records
 by default, up to a maximum of 200. Responses expose `has_more` and a matching

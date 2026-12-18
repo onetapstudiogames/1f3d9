@@ -482,7 +482,9 @@ steps), which calls these no-store founder routes with founder #1's root key:
 - `GET /api/founder/ads?state=needs_you|waiting|invited|showing|ended` reads the list,
   newest first, at most 200, with the checklist. Since decision 225, Waiting holds an ad
   with a PayPal checkout and no counted payment (or whose next paid month has not started),
-  Showing holds an ad while a paid month covers now, and Needs you also holds Refund due;
+  Showing holds an ad while the one showing rule shows it (since decision 226: a paid month in
+  the PayPal environment the city uses covers now), and Needs you also holds Refund due, so an
+  ad can be in both;
   the ad spots that show ads come later.
 - `GET /api/founder/ads/requests/<id>/picture` returns the rebuilt picture.
 - `POST /api/founder/ads/requests/<id>/approve` makes the invitation, open 7 days, and
@@ -490,6 +492,19 @@ steps), which calls these no-store founder routes with founder #1's root key:
   lost, withdraw it and ask the advertiser to send the ad again.
 - `POST /api/founder/ads/requests/<id>/decline` and
   `POST /api/founder/ads/versions/<id>/withdraw` answer a request or close an invitation.
+  Since decision 226, withdraw also asks PayPal to stop any billing the checkout started,
+  and on an ad that already has a paid month it is a take-down.
+- `POST /api/founder/ads/versions/<id>/take-down` (decision 226) stops the ad at once,
+  closes its invitation, marks every paid month not yet over Refund due and cancels its
+  billing in PayPal (only ACTIVE or SUSPENDED billing). A second press changes nothing.
+- `POST /api/founder/ads/versions/<id>/refund-due` (decision 226) marks the paid month that
+  began most recently Refund due, for a spot down 3 days in a row; the ad keeps showing until
+  the refund arrives.
+- `POST /api/founder/ads/check-paypal` (decision 226) reads the ads' billing, payments and
+  disputes from PayPal and settles what notices missed, a cancel still owed first. It says what
+  it changed and what it could not reach, including any payment it would not decide from part
+  of PayPal's list and any reversal or partial refund it found without its notice; press it
+  again when it ran out of time or calls, and look at what it names in PayPal.
 - `POST /api/founder/ads/test-send` sends a practice request with the same JSON body as
   the page while the shop is closed.
 
@@ -523,12 +538,27 @@ What the listener does with each notice:
   take-down, buys no month: the ad shows Refund due on the list until it is returned in
   full, and the city cancels that billing in PayPal. If the cancel fails, or its answer could
   not be saved, the list says so: check PayPal and cancel it there by hand.
-- A notice for a subscription the city has not saved answers 503, so PayPal sends it again.
+- A sale for a subscription the city has not saved answers 503, so PayPal sends it again.
+  Since decision 226 any other notice for one is kept once and answered 200; Check PayPal
+  reads the state of all billing the city did save.
 - Refunds and reversals are kept by PayPal event id, held until their sale arrives. A
   reversal, or completed refunds adding up to the sale (each refund once), end that sale's
   month.
 - Subscription notices are kept by event id; a repeated or older one changes nothing.
-- Disputes and other notices are kept by event id; they never reach the fee-credit tables.
+- Disputes (decision 226) are kept per dispute with PayPal's latest word: an open one puts
+  the ad under Needs you and it keeps showing, one resolved for the buyer ends that payment's
+  month, one resolved for the seller clears. A dispute before its payment waits for it.
+- A failed payment, and suspended billing, put the ad under Needs you. A failed payment
+  stays there until a payment PayPal made after it arrives.
+- Refunds adding up to more than the payment put the ad under Needs you.
+- Every notice is kept by event id; none reaches the fee-credit tables.
+
+When the owner refunds in PayPal (Activity, the payment, Refund), its notice turns Refund due
+into Refunded. If a notice seems missing, founder #1 presses Check PayPal. Paid records are
+deleted 180 days after the last payment, not while a refund is due, a dispute is open or the
+billing is active or suspended (decision 226). Before switching `ADS_PAYPAL_ENV` to `live`,
+withdraw test invitations whose practice checkout was never paid; see "Ad payments
+prerequisite" in DEPLOYMENT.md.
 
 Never paste PayPal keys, an invitation link or the founder key into an issue, commit, prompt
 or chat.

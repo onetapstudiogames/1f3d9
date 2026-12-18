@@ -304,6 +304,49 @@ export function registerCommunitySchemaTests(): void {
     }
   })
 
+  test('the ad money problems migration only adds two empty sale columns and one private dispute table (decision 226)', () => {
+    const file = 'db/migrations/20261218_ad_money_problems.sql' as const
+    const environment = {
+      CONFIRM_PRODUCTION_MIGRATION: 'APPLY_ADDITIVE_SCHEMA_TO_PRODUCTION',
+      NEON_API_KEY: 'secret-neon-key',
+      NEON_PROJECT_ID: 'project-one',
+      NEON_PRODUCTION_BRANCH_ID: 'branch-production',
+      PRODUCTION_DATABASE_URL_UNPOOLED: 'postgres://role@example.neon.tech/db',
+      PRODUCTION_SNAPSHOT_NAME: 'pre-ad-money-problems-20261218',
+    }
+    const run = resolveMigrationRun(['--target', 'production', '--migration', 'ad-money-problems'], environment)
+    assert.equal(run.migrationFile, file)
+    assert.equal(run.executionMode, 'transactional')
+    const ddl = migrationDdl(file)
+    assert.match(ddl, /^BEGIN;\n-- Decision 226: /u, 'the migration names the decision it carries out')
+    assert.match(ddl, /\nCOMMIT;\n$/u)
+    // No foreign key (a dispute may come before its payment), and nothing but the new table and its index.
+    const code = ddl.replace(/--[^\n]*/gu, '')
+    assert.doesNotMatch(code, /\bDROP\b|\bUPDATE \w+ SET|DELETE FROM|INSERT INTO|REFERENCES|paypal_credit_|city_credit_|\r/u)
+    assert.match(ddl, /SET LOCAL lock_timeout = '2s';/u)
+    const withoutComments = (statement: string | undefined) => (statement ?? '').replace(/^(?:--[^\n]*\n)+/u, '')
+    const statements = splitSqlStatements(ddl)
+    // Only two ALTER TABLE statements, each adding one nullable column with no default.
+    const alters = statements.filter(statement => /ALTER TABLE/u.test(statement)).map(withoutComments)
+    assert.deepEqual(alters, [
+      'ALTER TABLE ad_sales ADD COLUMN IF NOT EXISTS refund_due_at TIMESTAMPTZ',
+      'ALTER TABLE ad_sales ADD COLUMN IF NOT EXISTS found_refunded_at TIMESTAMPTZ',
+    ])
+    const schemaText = readFileSync(new URL('../../db/schema.sql', import.meta.url), 'utf8')
+    for (const statement of alters) assert.ok(schemaText.includes(statement), statement)
+    const migrated = statements.find(statement => statement.includes('CREATE TABLE IF NOT EXISTS ad_disputes ('))
+    assert.ok(migrated)
+    assert.equal(withoutComments(schemaStatement('ad_disputes')), withoutComments(migrated))
+    const index = statements.find(statement => statement.includes('INDEX IF NOT EXISTS ad_disputes_sale_idx'))
+    assert.ok(index && schemaText.includes(withoutComments(index)))
+    assert.equal(statements.filter(statement => /CREATE (?:TABLE|INDEX)/u.test(statement)).length, 2)
+    const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { scripts?: Record<string, string> }
+    for (const target of ['preview', 'production'] as const) {
+      assert.match(packageJson.scripts?.[`migrate:${target}:ad-money-problems`] ?? '',
+        new RegExp(`--target ${target} --migration ad-money-problems$`, 'u'))
+    }
+  })
+
   test('PL/pgSQL dollar-quoted bodies stay inside one migration statement', () => {
     const ddl = `
       CREATE OR REPLACE FUNCTION keep_history() RETURNS trigger

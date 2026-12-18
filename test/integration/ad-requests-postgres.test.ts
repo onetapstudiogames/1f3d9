@@ -121,13 +121,13 @@ test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one st
     assert.equal(invitation?.price, '$30 a month')
     assert.equal(invitation?.deadline, approval.deadline)
     assert.equal(await readOpenAdInvitation(query, 'A'.repeat(43)), null)
-    assert.deepEqual((await readAdList(query, 'invited')).map(ad => ad.request_id), [firstId])
+    assert.deepEqual((await readAdList({ query, transaction, environment: null }, 'invited')).map(ad => ad.request_id), [firstId])
 
     // The deadline is judged when read: no job runs, and the page closes on its own.
     await pool.query(`UPDATE ad_invitations SET created_at = created_at - interval '8 days', deadline = deadline - interval '8 days'`)
     assert.equal(await readOpenAdInvitation(query, approval.token), null)
     assert.equal(await withdrawAdVersion(query, approval.versionId), 'not_open')
-    assert.deepEqual((await readAdList(query, 'ended')).map(ad => [ad.request_id, ad.state]), [[firstId, 'invitation ran out']])
+    assert.deepEqual((await readAdList({ query, transaction, environment: null }, 'ended')).map(ad => [ad.request_id, ad.state]), [[firstId, 'invitation ran out']])
 
     // Withdraw closes an open invitation at once.
     const second = await saveAdRequest(transaction, draft('second'), 'test')
@@ -146,18 +146,18 @@ test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one st
     assert.equal(await declineAdRequest(query, thirdId), 'not_open')
     const fourth = await saveAdRequest(transaction, draft('fourth'), 'public')
     const fourthId = fourth.outcome === 'saved' ? fourth.requestId : 0
-    assert.deepEqual((await readAdList(query, 'needs_you')).map(ad => ad.request_id), [fourthId])
+    assert.deepEqual((await readAdList({ query, transaction, environment: null }, 'needs_you')).map(ad => ad.request_id), [fourthId])
     await pool.query(`UPDATE ad_requests SET created_at = created_at - interval '31 days' WHERE id = $1`, [fourthId])
     assert.deepEqual(await approveAdRequest(query, fourthId), { outcome: 'not_waiting' })
     assert.equal(await declineAdRequest(query, fourthId), 'not_open')
-    assert.deepEqual((await readAdList(query, 'needs_you')).map(ad => ad.request_id), [])
-    assert.deepEqual(new Map((await readAdList(query, 'ended')).map(ad => [ad.request_id, ad.state])), new Map([
+    assert.deepEqual((await readAdList({ query, transaction, environment: null }, 'needs_you')).map(ad => ad.request_id), [])
+    assert.deepEqual(new Map((await readAdList({ query, transaction, environment: null }, 'ended')).map(ad => [ad.request_id, ad.state])), new Map([
       [fourthId, 'closed unanswered'], [thirdId, 'declined'], [secondId, 'withdrawn'], [firstId, 'invitation ran out'],
     ]))
 
     // Never-paid data goes 30 days after it ended, on the next read; earlier, it stays.
     await pool.query(`UPDATE ad_requests SET decided_at = decided_at - interval '29 days' WHERE id = $1`, [thirdId])
-    await readAdList(query, 'ended')
+    await readAdList({ query, transaction, environment: null }, 'ended')
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM ad_requests')).rows[0].count, 4)
     await pool.query(`UPDATE ad_requests SET decided_at = decided_at - interval '2 days' WHERE id = $1`, [thirdId])
     await pool.query(`UPDATE ad_requests SET created_at = created_at - interval '30 days' WHERE id = $1`, [fourthId])
@@ -166,7 +166,7 @@ test('PostgreSQL keeps ad requests to 3 a day and 50 waiting, approves in one st
     await pool.query(`UPDATE ad_invitations SET created_at = created_at - interval '30 days', deadline = deadline - interval '30 days'
       WHERE version_id = $1`, [approval.versionId])
     await pool.query(`UPDATE ad_request_daily SET day = day - 1`)
-    await readAdList(query, 'ended')
+    await readAdList({ query, transaction, environment: null }, 'ended')
     for (const table of ['ad_requests', 'ad_versions', 'ad_invitations', 'ad_request_daily']) {
       assert.equal((await pool.query(`SELECT count(*)::integer AS count FROM ${table}`)).rows[0].count, 0, table)
     }

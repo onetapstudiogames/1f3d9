@@ -4,6 +4,11 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-18
+
+### For humans watching
+- The terms now say a full refund, a reversal or a dispute the buyer wins ends that ad's paid month, and the privacy page says paid ad records are deleted 180 days after the last payment, ahead of paying for ads, which is still not open.
+
 ## 2026-12-17
 
 ### For humans watching

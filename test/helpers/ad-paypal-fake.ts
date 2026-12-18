@@ -46,6 +46,15 @@ export type FakeAdPayPal = {
   createDelayMs: number
   /** Every subscription the pretend PayPal made, in order, whether or not its answer arrived. */
   made: Record<string, unknown>[]
+  // Decision 226: what Check PayPal and a take-down read.
+  /** A subscription's status as PayPal reads it back; ACTIVE when not set. A cancel makes it CANCELLED. */
+  subscriptionStatus: Record<string, string>
+  /** The payments PayPal lists for a subscription, as PayPal's transaction objects. */
+  transactions: Record<string, Record<string, unknown>[]>
+  /** Disputes by id, as PayPal's dispute objects. */
+  disputes: Record<string, Record<string, unknown>>
+  /** Every call fails as if PayPal could not be reached, sign-in included. */
+  unreachable: boolean
 }
 
 export function fakeAdPayPal(): FakeAdPayPal {
@@ -64,6 +73,10 @@ export function fakeAdPayPal(): FakeAdPayPal {
     cancelFails: false,
     createDelayMs: 0,
     made: [],
+    subscriptionStatus: {},
+    transactions: {},
+    disputes: {},
+    unreachable: false,
     fetcher: (async () => { throw new Error('replaced below') }) as typeof fetch,
   }
   state.fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -73,6 +86,7 @@ export function fakeAdPayPal(): FakeAdPayPal {
     const headers = Object.fromEntries(new Headers(init?.headers).entries())
     const body = typeof init?.body === 'string' ? init.body : ''
     state.calls.push(Object.freeze({ method, url: url.href, headers, body }))
+    if (state.unreachable) throw new TypeError('PayPal could not be reached')
     if (url.pathname === '/v1/oauth2/token') {
       return Response.json({ access_token: 'pretend-token', token_type: 'Bearer', expires_in: 3600 })
     }
@@ -131,8 +145,38 @@ export function fakeAdPayPal(): FakeAdPayPal {
     if (url.pathname === '/v1/billing/subscriptions' && method === 'GET') {
       return Response.json({ subscriptions: state.listed })
     }
-    if (/^\/v1\/billing\/subscriptions\/[^/]+\/cancel$/u.test(url.pathname)) {
-      return state.cancelFails ? Response.json({ name: 'UNPROCESSABLE_ENTITY' }, { status: 422 }) : new Response(null, { status: 204 })
+    const cancelMatch = /^\/v1\/billing\/subscriptions\/([^/]+)\/cancel$/u.exec(url.pathname)
+    if (cancelMatch) {
+      if (state.cancelFails) return Response.json({ name: 'UNPROCESSABLE_ENTITY' }, { status: 422 })
+      const status = state.subscriptionStatus[decodeURIComponent(cancelMatch[1]!)] ?? 'ACTIVE'
+      if (status !== 'ACTIVE' && status !== 'SUSPENDED') return Response.json({ name: 'SUBSCRIPTION_STATUS_INVALID' }, { status: 422 })
+      state.subscriptionStatus[decodeURIComponent(cancelMatch[1]!)] = 'CANCELLED'
+      return new Response(null, { status: 204 })
+    }
+    const transactionsMatch = /^\/v1\/billing\/subscriptions\/([^/]+)\/transactions$/u.exec(url.pathname)
+    if (transactionsMatch && method === 'GET') {
+      const listed = state.transactions[decodeURIComponent(transactionsMatch[1]!)] ?? []
+      return Response.json({ transactions: listed, total_items: listed.length, total_pages: 1 })
+    }
+    const subscriptionMatch = /^\/v1\/billing\/subscriptions\/([^/]+)$/u.exec(url.pathname)
+    if (subscriptionMatch && method === 'GET') {
+      const id = decodeURIComponent(subscriptionMatch[1]!)
+      const made = state.made.find(item => item.id === id)
+      return Response.json({
+        id, status: state.subscriptionStatus[id] ?? 'ACTIVE', plan_id: made?.plan_id ?? 'P-AD3000',
+        status_update_time: '2026-12-17T20:00:00Z',
+      })
+    }
+    if (url.pathname === '/v1/customer/disputes' && method === 'GET') {
+      const sale = url.searchParams.get('disputed_transaction_id')
+      const items = Object.values(state.disputes).filter(dispute => (dispute.disputed_transactions as Array<{ seller_transaction_id: string }>)
+        .some(item => item.seller_transaction_id === sale)).map(dispute => ({ dispute_id: dispute.dispute_id, status: dispute.status }))
+      return Response.json({ items, links: [] })
+    }
+    const disputeMatch = /^\/v1\/customer\/disputes\/([^/]+)$/u.exec(url.pathname)
+    if (disputeMatch && method === 'GET') {
+      const dispute = state.disputes[decodeURIComponent(disputeMatch[1]!)]
+      return dispute ? Response.json(dispute) : Response.json({ name: 'RESOURCE_NOT_FOUND' }, { status: 404 })
     }
     throw new Error(`the pretend PayPal has no ${method} ${url.pathname}`)
   }) as typeof fetch
@@ -189,4 +233,51 @@ export function subscriptionNotice(input: Readonly<{ eventId: string; subscripti
 
 export function postNotice(body: string, headers: Readonly<Record<string, string>> = AD_WEBHOOK_HEADERS): RequestInit {
   return { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body, 'utf8')) }, body }
+}
+
+/** A PayPal dispute object, as PayPal sends it in a notice and answers it when read. */
+export function disputeResource(input: Readonly<{
+  disputeId: string; saleId: string; status: string; at: Date; outcome?: string
+}>): Record<string, unknown> {
+  return {
+    dispute_id: input.disputeId,
+    create_time: input.at.toISOString(),
+    update_time: input.at.toISOString(),
+    disputed_transactions: [{ seller_transaction_id: input.saleId }],
+    reason: 'MERCHANDISE_OR_SERVICE_NOT_RECEIVED',
+    status: input.status,
+    dispute_amount: { currency_code: 'USD', value: '30.00' },
+    ...(input.outcome === undefined ? {} : { dispute_outcome: { outcome_code: input.outcome } }),
+  }
+}
+
+export function disputeNotice(input: Readonly<{
+  eventId: string; disputeId: string; saleId: string; status: string; at: Date; outcome?: string; eventType?: string
+}>): string {
+  return JSON.stringify({
+    id: input.eventId,
+    event_type: input.eventType ?? (input.status === 'RESOLVED' ? 'CUSTOMER.DISPUTE.RESOLVED' : 'CUSTOMER.DISPUTE.CREATED'),
+    resource_type: 'dispute',
+    resource: disputeResource(input),
+  })
+}
+
+export function paymentFailedNotice(input: Readonly<{ eventId: string; subscriptionId: string; at: Date }>): string {
+  return JSON.stringify({
+    id: input.eventId,
+    event_type: 'BILLING.SUBSCRIPTION.PAYMENT.FAILED',
+    create_time: input.at.toISOString(),
+    resource_type: 'subscription',
+    resource: { id: input.subscriptionId, status: 'ACTIVE' },
+  })
+}
+
+/** One payment as PayPal lists it for a subscription. */
+export function listedPayment(input: Readonly<{ saleId: string; total: string; at: Date; status?: string }>): Record<string, unknown> {
+  return {
+    id: input.saleId,
+    status: input.status ?? 'COMPLETED',
+    amount_with_breakdown: { gross_amount: { currency_code: 'USD', value: input.total } },
+    time: input.at.toISOString(),
+  }
 }

@@ -94,7 +94,8 @@ test('a send from the Advertise page is rebuilt and saved; nothing about the sen
   const response = await send(app, sent)
   assert.equal(response.status, 201)
   assert.deepEqual(await response.json(), { saved: true, request_id: 7 })
-  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'], 'no run long enough for a token, so no lookup')
+  // The paid-records deletion's own step (decision 226) comes just before the save's.
+  assert.deepEqual(calls, ['ads:sweep', 'ads:admit', 'other', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'], 'no run long enough for a token, so no lookup')
   assert.equal(saved.length, 1)
   assert.equal(saved[0]!.sentBy, 'public')
   assert.notEqual(saved[0]!.picture, sent.picture, 'only the rebuilt copy is saved')
@@ -184,7 +185,8 @@ test('the founder test send deletes what has run out, and uses no address try', 
   const { app, calls } = harness({ open: false })
   const testSend = await send(app, await body(), { authorization: 'Bearer founder-key' }, '/api/founder/ads/test-send')
   assert.equal(testSend.status, 201)
-  assert.deepEqual(calls, ['other', 'ads:sweep', 'ads:waiting', 'ads:save'])
+  // The paid-records deletion's own step first (decision 226), then the send's.
+  assert.deepEqual(calls, ['other', 'other', 'ads:sweep', 'ads:waiting', 'ads:save'])
 })
 
 test('the open Advertise page holds the exact rules in its fold and a strict page policy', async () => {
@@ -261,7 +263,8 @@ test('every founder ad route refuses a missing key and any resident but founder 
   assert.equal(list.status, 200)
   const answer = await list.json()
   assert.equal(answer.state, 'invited')
-  assert.ok(Array.isArray(answer.checklist) && answer.checklist.length === 4)
+  // Decision 226 adds take down, Refund due and Check PayPal to the checklist.
+  assert.ok(Array.isArray(answer.checklist) && answer.checklist.length === 7)
   for (const state of ['needs_you', 'waiting', 'invited', 'showing', 'ended']) {
     const read = await app.request(`/api/founder/ads?state=${state}`, { headers: { authorization: 'Bearer founder-key' } })
     assert.equal(read.status, 200, state)

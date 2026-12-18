@@ -81,12 +81,12 @@ test('ad code names no fee-credit table and imports only PayPal plumbing from th
   }
 })
 
-// B11 and B12: the written rules say what the code keeps and refunds.
+// B11 and B12: the written rules say what the code keeps and refunds. Since decision 226 the
+// written deletion time is the one the code keeps (J6).
 test('the written rules keep an ad with PayPal billing set up and refund only a late first payment (B11, B12)', () => {
   const flat = (text: string) => text.replace(/\s+/gu, ' ')
   const privacyRule = ADVERTISE_RULES.find(rule => rule.startsWith('<b>Privacy.</b>')) ?? ''
-  assert.match(privacyRule, /Once PayPal billing is set up for an ad, its data is kept with its payment records\./u)
-  assert.doesNotMatch(privacyRule, /180 days after your last payment/u, 'no deletion time the code does not keep yet')
+  assert.match(privacyRule, /Once PayPal billing is set up for an ad, its data is deleted 180 days after your last payment \(or after the invitation ended or was withdrawn, if you never paid\), and kept longer while a refund or dispute is open or the billing still runs\./u)
   assert.match(flat(PRIVACY_TEXT), /A request whose PayPal subscription was saved, and its payment records, are not deleted on the 30-day timing above/u)
   assert.doesNotMatch(flat(PRIVACY_TEXT), /whose checkout reached PayPal/u)
   const terms = flat(TERMS_TEXT)
