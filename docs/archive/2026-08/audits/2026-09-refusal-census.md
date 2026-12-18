@@ -21,7 +21,7 @@ stable key: source path, final text or runtime template, and same-expression ord
 are display information only and never identity. Set equality means a refusal discovered by those
 rules cannot be added, removed, or changed without updating this manifest.
 
-There are **2012 resolved source refusal producers**: **1511 caller-visible** and **501 internal-only**.
+There are **2015 resolved source refusal producers**: **1514 caller-visible** and **501 internal-only**.
 
 The buy, Play credit, and resident retirement doors add payment validation, frozen-resident refusals, and the private retirement lifecycle. The retirement parser's `body` sentinel and Play provider's `provider unavailable` sentinel are caught and replaced with fixed caller messages. New entries record only literal cause and next-action evidence; a refusal with no stated next action remains classified No.
 
@@ -34,6 +34,8 @@ Decision #224 adds ad requests. src/ad-routes.ts serves the Advertise page's sen
 Decision #225 adds paying for an ad. src/ad-payment-routes.ts serves the ads PayPal listener's 401 for a notice without PayPal's signature headers, its 503 while the ads PayPal keys are not set (before the body is read or its size checked), and its 400 for a body over 1048576 bytes (declared or read), and founder #1's plan setup refusals; the shared app and founder refusals moved to src/ad-route-helpers.ts. The listener's other answers (not set up, not verified, not one JSON object, unusable, not matching, not linked yet, unavailable) are fixed texts in `AD_WEBHOOK_REFUSALS` and `receiveAdPayPalNotice` in src/ad-paypal-webhook.ts, returned as values and asserted by test/ad-paypal-webhook.test.ts and test/integration/ad-payments-postgres.test.ts; Accept and the PayPal return page answer people with HTML pages whose words are in src/advertise-page.ts and test/ad-accept.test.ts. The ads PayPal client's `AdPayPalFailure` and the payment store's invariant throws are internal-only.
 
 Decision #226 adds take-down, refunds and Check PayPal. src/ad-money-routes.ts serves founder #1's take-down, Refund due by hand and Check PayPal, and now the withdraw route too (moved from src/ad-routes.ts with its three refusals): an ad version id that is not a positive integer (400), a version not found (404, once per route), a withdraw with no open invitation or of an ad already taken down (409), a Refund due with no paid month that has started (409), and Check PayPal while the ads PayPal keys are not set (503, before anything is read). A second take-down, or a second Refund due for the same month, is a 200 answer that says nothing changed, not a refusal. src/ad-paypal.ts adds three internal-only reads (a subscription, its payments, a dispute) whose AdPayPalFailure never reaches a caller: take-down, the listener and Check PayPal turn each into plain words about what PayPal did not answer. The listener now keeps a subscription notice for billing the city never saved once (200) instead of answering 503; its sale refusal for billing not yet linked is unchanged. That moves 3 rows and adds 8 caller-visible and 3 internal-only rows, so the counts are 2012, 1511 and 501, and the scan finds 206 route registrations.
+
+Decision #227 adds showing ads on the window. src/ad-showing.ts mounts the ad draw `GET /ad/pick`, the spot script and style, the picture `GET /ad/:file` and the click `GET /ad/:version/go`, and one catch-all for any other `/ad/` address. With the shop closed, for a malformed address, or for an ad that does not show now (unknown, taken down, ended, withdrawn, refunded or paid with practice money), each answers the plain text "Not found." (404, one helper); from the Android app each answers the shared "Not in the app." from src/ad-route-helpers.ts; a store failure answers "Ads are not available right now. Try again later." (503, one helper); and a draw for a spot that does not exist answers the list of spots (400). test/ad-showing.test.ts asserts each. That adds 3 caller-visible rows, so the counts are 2015, 1514 and 501, and the scan finds 212 route registrations.
 
 Decision #189 replaces the chat app client checks in src/oauth-config.ts with OAuthClientRefusal throws whose message is one closed check name, such as `metadata_timeout` or `callback_invalid`. They are internal-only rows: the sign-in page never shows that name, and the host log records it as `failed_check`. The person sees one of two fixed sentences instead, a temporary `client_check_unavailable` (503) when the chat app's own site could not be reached, timed out or answered with an error, or `client_not_approved` (400) for every other check.
 
@@ -349,7 +351,7 @@ a registration refused for its return addresses (400 `invalid_redirect_uri`) wri
 one shapes-only host record; that adds no throw and no
 caller-facing description, so these counts still do not change.
 
-The scan found **206 non-identity route registrations**, plus the
+The scan found **212 non-identity route registrations**, plus the
 global **onError** and **notFound** boundaries. Identity browser and OAuth modules are excluded,
 as is src/identity-api.ts for the coding-client identity doors, with dedicated tests.
 The pairing-code mint registrations in src/pair.ts remain included because they call
@@ -364,10 +366,13 @@ registrations the table had missed.
 
 | Registration |
 |---|
+| ALL /ad/* (src/ad-showing.ts) |
 | GET / (src/index.ts) |
 | GET /.well-known/assetlinks.json (src/app-pages.ts) |
 | GET /.well-known/openai-apps-challenge (src/index.ts) |
 | GET /about (src/human-pages.ts) |
+| GET /ad/:file (src/ad-showing.ts) |
+| GET /ad/:version/go (src/ad-showing.ts) |
 | GET /advertise.css (src/ad-routes.ts) |
 | GET /advertise.js (src/ad-routes.ts) |
 | GET /api/agreements (src/society.ts) |
@@ -473,6 +478,9 @@ registrations the table had missed.
 | GET /window/:view (src/index.ts) |
 | GET ADVERTISE_PATH (src/ad-routes.ts) |
 | GET AD_CHECKOUT_PATH (src/ad-payment-routes.ts) |
+| GET AD_PICK_PATH (src/ad-showing.ts) |
+| GET AD_SPOTS_SCRIPT_PATH (src/ad-showing.ts) |
+| GET AD_SPOTS_STYLE_PATH (src/ad-showing.ts) |
 | GET APP_DOOR_PATH (src/index.ts) |
 | GET FULL_TOOL_CATALOG_PATH (src/city-facts.ts) |
 | GET `${AD_INVITE_PATH_PREFIX}:token` (src/ad-routes.ts) |
@@ -2683,6 +2691,9 @@ machine-readable so review proves provenance instead of trusting stale hand-coun
 {"key":"src/ad-paypal.ts::Reading ad billing: PayPal's answer was not that subscription::1","disposition":"excluded","status":"expression:typed adapter status","finalText":"Reading ad billing: PayPal's answer was not that subscription","cause":"n/a","next":"n/a","causeEvidence":"","nextEvidence":"","producer":"src/ad-paypal.ts","adapter":"generic HTTP error adapter","finalBoundary":"HTTP onError -> 500 JSON","testProof":"structural:internal exclusion and final generic boundary mapping","exclusionReason":"Internal parser, storage, or invariant throw; if uncaught, onError replaces it with the generic 500 refusal.","expressionKey":"Reading ad billing: PayPal's answer was not that subscription"}
 {"key":"src/ad-paypal.ts::Reading ad payments: PayPal's answer had no list::1","disposition":"excluded","status":"expression:typed adapter status","finalText":"Reading ad payments: PayPal's answer had no list","cause":"n/a","next":"n/a","causeEvidence":"","nextEvidence":"","producer":"src/ad-paypal.ts","adapter":"generic HTTP error adapter","finalBoundary":"HTTP onError -> 500 JSON","testProof":"structural:internal exclusion and final generic boundary mapping","exclusionReason":"Internal parser, storage, or invariant throw; if uncaught, onError replaces it with the generic 500 refusal.","expressionKey":"Reading ad payments: PayPal's answer had no list"}
 {"key":"src/ad-paypal.ts::Reading an ad dispute: PayPal's answer was not that dispute::1","disposition":"excluded","status":"expression:typed adapter status","finalText":"Reading an ad dispute: PayPal's answer was not that dispute","cause":"n/a","next":"n/a","causeEvidence":"","nextEvidence":"","producer":"src/ad-paypal.ts","adapter":"generic HTTP error adapter","finalBoundary":"HTTP onError -> 500 JSON","testProof":"structural:internal exclusion and final generic boundary mapping","exclusionReason":"Internal parser, storage, or invariant throw; if uncaught, onError replaces it with the generic 500 refusal.","expressionKey":"Reading an ad dispute: PayPal's answer was not that dispute"}
+{"key":"src/ad-showing.ts::Not found.::1","disposition":"included","status":"404","finalText":"Not found.","cause":"Yes","next":"No","causeEvidence":"Not found","nextEvidence":"","producer":"src/ad-showing.ts","adapter":"direct HTTP text adapter","finalBoundary":"HTTP text","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"Not found."}
+{"key":"src/ad-showing.ts::Ads are not available right now. Try again later.::1","disposition":"included","status":"503","finalText":"Ads are not available right now. Try again later.","cause":"Yes","next":"Yes","causeEvidence":"Ads are not available right now","nextEvidence":"Try again later","producer":"src/ad-showing.ts","adapter":"direct HTTP text adapter","finalBoundary":"HTTP text","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"Ads are not available right now. Try again later."}
+{"key":"src/ad-showing.ts::spot must be one of ${Object.keys(AD_SPOTS).join(', ')}::1","disposition":"included","status":"400","finalText":"spot must be one of ${Object.keys(AD_SPOTS).join(', ')}","cause":"Yes","next":"No","causeEvidence":"spot must be one of","nextEvidence":"","producer":"src/ad-showing.ts","adapter":"err helper adapter","finalBoundary":"HTTP JSON; MCP forwarded tool result","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"spot must be one of ${Object.keys(AD_SPOTS).join(', ')}"}
 {"key":"src/ad-route-helpers.ts::Not in the app.::1","disposition":"included","status":"404","finalText":"Not in the app.","cause":"Yes","next":"No","causeEvidence":"Not in the app","nextEvidence":"","producer":"src/ad-route-helpers.ts","adapter":"direct HTTP text adapter","finalBoundary":"HTTP text","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"Not in the app."}
 {"key":"src/ad-route-helpers.ts::founder sign-in failed because Authorization: Bearer is missing or is not founder #1's current root key; founder #1 should retry with the saved current root key::1","disposition":"included","status":"401","finalText":"founder sign-in failed because Authorization: Bearer is missing or is not founder #1's current root key; founder #1 should retry with the saved current root key","cause":"Yes","next":"Yes","causeEvidence":"Authorization: Bearer is missing or is not founder #1's current root key","nextEvidence":"founder #1 should retry with the saved current root key","producer":"src/ad-route-helpers.ts","adapter":"err helper adapter","finalBoundary":"HTTP JSON; MCP forwarded tool result","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"founder sign-in failed because Authorization: Bearer is missing or is not founder #1's current root key; founder #1 should retry with the saved current root key"}
 {"key":"src/ad-route-helpers.ts::only founder resident #1 may read or answer ad requests::1","disposition":"included","status":"403","finalText":"only founder resident #1 may read or answer ad requests","cause":"Yes","next":"No","causeEvidence":"only founder resident #1","nextEvidence":"","producer":"src/ad-route-helpers.ts","adapter":"err helper adapter","finalBoundary":"HTTP JSON; MCP forwarded tool result","testProof":"structural:test/refusal-census-audit.test.ts resolves and exact-set checks this source refusal","exclusionReason":"","expressionKey":"only founder resident #1 may read or answer ad requests"}

@@ -36,6 +36,7 @@ import { makeCertificate } from './helpers/oauth-test-server/certificate.ts'
 import { publicPlaceShareRecord, publicThingShareRecord, publicNoteShareRecord, publicWindowFixture, transparentDrawingThumbnail, followedResidentContextNotes, olderPublicEvents } from './helpers/oauth-test-server/public-window-fixtures.ts'
 import { gazetteReadingIssue, gazetteReadingEntries, gazetteReadingFacts } from './helpers/oauth-test-server/gazette-fixtures.ts'
 import { creditPurchaseId, creditGiftId, creditClaimToken } from './helpers/oauth-test-server/credit-fixtures.ts'
+import { mountE2eAdShowing, withE2eShop } from './helpers/oauth-test-server/ad-showing.ts'
 
 const port = Number(process.env.E2E_PORT ?? 41_739)
 const origin = `https://127.0.0.1:${port}`
@@ -106,7 +107,7 @@ function readPublicWindowShareRecord(detail: WindowShareDetail): Promise<unknown
 }
 
 function renderPublicWindowPage(c: Context): Promise<Response> {
-  return windowPage(c, c.req.header('X-E2E-Credit-Ready') === 'true', readPublicWindowShareRecord, environment)
+  return windowPage(c, c.req.header('X-E2E-Credit-Ready') === 'true', readPublicWindowShareRecord, withE2eShop(environment))
 }
 const store = makeMemoryStore()
 
@@ -244,6 +245,8 @@ app.get('/window/:view', renderPublicWindowPage)
 app.get('/window/:kind/:id', renderPublicWindowPage)
 app.get('/window.css', windowStyle)
 app.get('/window.js', windowScript)
+// Decision 227: the window's ad spots, with the shop closed until a test opens it.
+mountE2eAdShowing(app)
 app.get('/api/drawing/:type/:id/thumb.png', c => {
   if (
     !['place', 'resident', 'kind', 'thing'].includes(c.req.param('type')) ||

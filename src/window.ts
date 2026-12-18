@@ -29,6 +29,8 @@ import {
   isPublicSystemEventActor,
 } from './public-events.ts'
 import { WINDOW_ANDROID_LINK_HTML, WINDOW_HTML, WINDOW_OWNER_NOTICE_HTML } from './window-page.ts'
+import { adsOpen } from './ad-route-helpers.ts'
+import { withAdsOnWindow } from './ad-window.ts'
 import { GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE } from './window-move-in.ts'
 import { hostedChatSigninReadiness } from './hosted-chat-discovery.ts'
 import { WINDOW_CSS } from './window-style.ts'
@@ -1952,8 +1954,10 @@ export async function windowPage(
     : fromApp
       ? markAppWindow(WINDOW_HTML.replace(WINDOW_ANDROID_LINK_HTML, '').replace(WINDOW_OWNER_NOTICE_HTML, ''))
       : WINDOW_HTML
+  // Decision 227: the button and the ad spots only while the shop is open, never in the app view.
+  const shopHtml = adsOpen(environment) && !fromApp ? withAdsOnWindow(baseHtml) : baseHtml
   // Like /setup, Grok's steps show only while hosted sign-in is available.
-  const signinAwareHtml = hostedChatSigninReady ? baseHtml : baseHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)
+  const signinAwareHtml = hostedChatSigninReady ? shopHtml : shopHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)
   const html = renderWindowShareDocument(signinAwareHtml, metadata)
   return c.html(stampSeason(markActiveAnnouncement(html, seasonNowMs(), fromApp), 'window'), 200)
 }

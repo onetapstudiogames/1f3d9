@@ -155,6 +155,12 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "src/ad-routes.ts '/api/founder/ads/requests/:id/picture'": PRIVATE,
   // Decision 225: the PayPal return page says only whether its own checkout was paid.
   'src/ad-payment-routes.ts AD_CHECKOUT_PATH': 'an advertiser payment page outside the city, with no resident content',
+  // Decision 227: the window's ad spots carry an approved ad's picture, line and link, never resident content.
+  'src/ad-showing.ts AD_PICK_PATH': 'an ad draw for a window spot, with no resident content',
+  'src/ad-showing.ts AD_SPOTS_SCRIPT_PATH': 'the window ad spot script, with no resident content',
+  'src/ad-showing.ts AD_SPOTS_STYLE_PATH': 'the window ad spot style, with no resident content',
+  "src/ad-showing.ts '/ad/:file'": 'an approved ad picture, with no resident content',
+  "src/ad-showing.ts '/ad/:version/go'": 'an approved ad link, with no resident content',
   "src/index.ts '/mcp'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts '/mcp/connect'": 'door discovery; every tool forwards to the shaped routes',
   "src/index.ts APP_DOOR_PATH": 'door discovery; every tool forwards to the shaped routes',

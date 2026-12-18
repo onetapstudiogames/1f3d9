@@ -43,7 +43,7 @@ const PAGE = 'none: a served page, script, style or picture that is the same for
 const SIGN_IN = 'none: a sign-in, key or identity step; it names no thing'
 const CREDIT = 'none: fee credit or a payment door for credit; it names no thing'
 const FOUNDER_TOOLS = 'none: a founder operations read or act; it names no thing'
-const ADS = 'none: an ad request, invitation, payment or the founder ad list outside the city; it names no thing'
+const ADS = 'none: an ad request, invitation, payment, the founder ad list or an ad shown on the window, outside the city; it names no thing'
 const TALK = 'none: lines, pings and waits; a line names no thing'
 const NOTE = 'none: notes; a note names no thing'
 const KIND = 'none: kinds and traits; a kind answer names no thing'
@@ -118,6 +118,13 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/ad-payment-routes.ts GET AD_CHECKOUT_PATH': ADS,
   'src/ad-payment-routes.ts POST AD_WEBHOOK_PATH': ADS,
   'src/ad-payment-routes.ts POST /api/founder/ads/paypal-plans': ADS,
+  // Decision 227: the window's ad spots.
+  'src/ad-showing.ts GET AD_PICK_PATH': ADS,
+  'src/ad-showing.ts GET AD_SPOTS_SCRIPT_PATH': PAGE,
+  'src/ad-showing.ts GET AD_SPOTS_STYLE_PATH': PAGE,
+  'src/ad-showing.ts GET /ad/:file': ADS,
+  'src/ad-showing.ts GET /ad/:version/go': ADS,
+  'src/ad-showing.ts ALL /ad/*': 'none: any other ad address answers a plain not-found and names no thing',
   'src/free-credit-request-route.ts POST FREE_CREDIT_REQUEST_PATH': 'none: a free credit request names a post link and a resident, no thing',
   'src/human-pages.ts GET /help': PAGE,
   'src/human-pages.ts GET /setup': PAGE,

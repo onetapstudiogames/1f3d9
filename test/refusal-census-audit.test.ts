@@ -276,7 +276,9 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // adds POST /ads/accept, GET /ads/checkout, POST /ads/paypal/webhook and founder #1's
   // POST /api/founder/ads/paypal-plans. Decision #226 adds founder #1's POST
   // /api/founder/ads/check-paypal, .../versions/:id/take-down and .../versions/:id/refund-due.
-  assert.equal(http.registrations.length, 206)
+  // Decision #227 adds the window's ad addresses: GET /ad/pick, /ad/spots.js, /ad/spots.css,
+  // /ad/:file and /ad/:version/go, and one catch-all for any other /ad/ address.
+  assert.equal(http.registrations.length, 212)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)
