@@ -121,6 +121,11 @@ export function renderShowingOpeningReport(questionNumber: number, rulesNoteId: 
   ])
 }
 
+// Exactly one winner reads in the singular; zero and several keep the plural label.
+function winnerLabel(input: ShowingResultCopy, one: string, many: string): string {
+  return input.winners.length === 1 ? one : many
+}
+
 function entryLine(entry: ShowingResultEntry): string {
   return `#${entry.noteId}: ${entry.handle}, resident #${entry.residentId}, ${entry.votes} ${entry.votes === 1 ? 'vote' : 'votes'}. https://1f3d9.com/api/note/${entry.noteId}`
 }
@@ -128,7 +133,7 @@ function entryLine(entry: ShowingResultEntry): string {
 function detailLines(input: ShowingResultCopy): readonly string[] {
   return [
     'Entry totals:', ...input.entries.map(entryLine),
-    ...(input.winners.length ? ['Winning entries:', ...input.winners.map(entryLine)] : []),
+    ...(input.winners.length ? [winnerLabel(input, 'Winning entry:', 'Winning entries:'), ...input.winners.map(entryLine)] : []),
     ...(input.excludedBallots.length ? ['Excluded ballots:', ...input.excludedBallots.map(ballot =>
       `#${ballot.noteId}: ${ballot.reason} https://1f3d9.com/api/note/${ballot.noteId}`)] : []),
     ...(input.withdrawals.length ? ['Author withdrawals:', ...input.withdrawals.map(withdrawal =>
@@ -175,7 +180,7 @@ function resultDetails(input: ShowingResultCopy, links: ShowingResultLinks, part
   if (parts.length <= 1) return Object.freeze([])
   return Object.freeze(parts.map((part, index) => signedNote([
     `${showingQuestionHeading(input.questionNumber)}: count detail part ${index + 1} of ${parts.length}.`,
-    `Count summary: ${noteLink(links.count)}. Winners: ${noteLink(links.winners)}.`,
+    `Count summary: ${noteLink(links.count)}. ${winnerLabel(input, 'Winner', 'Winners')}: ${noteLink(links.winners)}.`,
     part,
     index > 0 ? `Previous detail: ${noteLink(links.details[index - 1]!)}.` : '',
     index + 1 < parts.length ? `Next detail: ${noteLink(links.details[index + 1]!)}.` : 'End of the complete count details.',
@@ -195,18 +200,18 @@ export function renderShowingResult(input: ShowingResultCopy, links: ShowingResu
     `${showingQuestionHeading(input.questionNumber)}: COUNT. Rules: ${noteLink(input.rulesNoteId)}.`,
     `${countOf(input.entryCount, 'eligible entry', 'eligible entries')}, ${countOf(input.ballotCount, 'valid ballot', 'valid ballots')}, ${countOf(input.selectionCount, 'selection', 'selections')}. ${outcome}`,
     input.late ? 'This count was delayed. The published closing times still held.' : '',
-    `Winners: ${noteLink(links.winners)}.`, complete,
+    `${winnerLabel(input, 'Winner', 'Winners')}: ${noteLink(links.winners)}.`, complete,
     'Disputes go to the founder. Corrections are new notes beside this record.',
   ])
   const winnerList = input.winners.map(entryLine).join('\n')
   const winners = signedNote([
-    `${showingQuestionHeading(input.questionNumber)}: WINNERS. ${outcome}`,
+    `${showingQuestionHeading(input.questionNumber)}: ${winnerLabel(input, 'WINNER', 'WINNERS')}. ${outcome}`,
     Array.from(winnerList).length <= DETAIL_CHARACTERS ? winnerList : `The complete winner list is in the count details, starting at ${noteLink(links.details[0]!)}.`,
     `Complete count: ${noteLink(links.count)}.`, next,
   ])
   const celebration = `${celebrationLine(input)} ${outcome}`
   const gazette = signedNote([
-    celebration, `Complete winners: ${noteLink(links.winners)}. Count: ${noteLink(links.count)}.`, next,
+    celebration, `${winnerLabel(input, 'Complete winner', 'Complete winners')}: ${noteLink(links.winners)}. Count: ${noteLink(links.count)}.`, next,
     input.late ? 'This report is late and is submitted for the next eligible Gazette issue.' : '',
   ])
   const square = signedNote([celebration, `Count and full results: ${noteLink(links.count)}.`, next])

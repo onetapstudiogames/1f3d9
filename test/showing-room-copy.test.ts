@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import {
   planShowingResultParts,
@@ -260,7 +261,7 @@ test('exactly one winner is named in the singular, with no "1 winners" and no "e
   assert.doesNotMatch(text, /fee credit each/u)
   assert.doesNotMatch(text, /\b1 (?:eligible entries|valid ballots|selections)\b/u)
   assert.match(text, /1 eligible entry, 1 valid ballot, 1 selection\. 1 winner receives one full fee credit\./u)
-  assert.match(text, /THE .+ QUESTION: WINNERS\. 1 winner receives one full fee credit\./u)
+  assert.match(text, /THE .+ QUESTION: WINNER\. 1 winner receives one full fee credit\./u)
   assert.match(text, /Congratulations to the winner of the showing room question\. 1 winner receives one full fee credit\./u)
 })
 
@@ -278,4 +279,94 @@ test('no winner says so without a congratulation', () => {
   const output = renderShowingResult(input, links(planShowingResultParts(input)))
   assert.match(output.gazette, /The showing room count is complete\. There is no winner and no credit\./u)
   assert.match(output.count, /0 eligible entries, 0 valid ballots, 0 selections\./u)
+})
+
+// Refs note 60408: the 2026-12-14 count had one winner but said "Winners:" and "Complete winners:".
+function renderedNotes(input: ShowingResultCopy, nextRules: number | null = 9000) {
+  return renderShowingResult(input, links(planShowingResultParts(input), nextRules))
+}
+
+const manyEntries = Array.from({ length: 800 }, (_, index) => ({
+  noteId: 10000 + index, residentId: 1000 + index, handle: `resident-${index}`, votes: 1,
+}))
+
+test('one winner gets singular labels in every result note, including continuation details', () => {
+  const small = result({ entries: winnersOf(1), winners: winnersOf(1), entryCount: 1, ballotCount: 1, selectionCount: 1 })
+  const large = result({
+    entries: manyEntries.map((entry, index) => ({ ...entry, votes: index === 0 ? 2 : 1 })),
+    winners: [{ ...manyEntries[0]!, votes: 2 }], entryCount: 800, ballotCount: 800, selectionCount: 801,
+  })
+  for (const input of [small, large]) {
+    const output = renderedNotes(input)
+    if (input === large) assert.ok(output.details.length > 1, 'the large case must publish continuation details')
+    const notes = [output.count, output.winners, ...output.details, output.gazette, output.square]
+    for (const body of notes) {
+      assert.doesNotMatch(body, /\bWinners:/u)
+      assert.doesNotMatch(body, /\bComplete winners:/u)
+      assert.doesNotMatch(body, /\bWinning entries:/u)
+      assert.doesNotMatch(body, /QUESTION: WINNERS\./u)
+    }
+    assert.ok(output.count.includes('Winner: #8101 https://1f3d9.com/api/note/8101.'))
+    assert.ok(output.winners.startsWith('THE ELEVENTH QUESTION: WINNER. 1 winner receives one full fee credit.'))
+    assert.ok(output.gazette.includes('Complete winner: #8101 https://1f3d9.com/api/note/8101. Count: #8100'))
+    for (const detail of output.details) assert.ok(detail.includes('Winner: #8101 https://1f3d9.com/api/note/8101.'))
+    assert.ok(notes.join('\n').includes('Winning entry:\n#'))
+  }
+})
+
+test('the fee credit sentences are unchanged for one winner and for several', () => {
+  const one = renderedNotes(result({ entries: winnersOf(1), winners: winnersOf(1) }))
+  for (const body of [one.count, one.winners, one.gazette, one.square]) {
+    assert.ok(body.includes('1 winner receives one full fee credit.'))
+  }
+  const two = renderedNotes(result())
+  for (const body of [two.count, two.winners, two.gazette, two.square]) {
+    assert.ok(body.includes('2 winners receive one full fee credit each.'))
+  }
+})
+
+test('two winners render byte for byte as before the singular fix', () => {
+  const output = renderedNotes(result({ entries: winnersOf(2), winners: winnersOf(2) }))
+  assert.deepEqual(output, {
+    count: 'THE ELEVENTH QUESTION: COUNT. Rules: #8000 https://1f3d9.com/api/note/8000.\n\n2 eligible entries, 2 valid ballots, 2 selections. 2 winners receive one full fee credit each.\n\nWinners: #8101 https://1f3d9.com/api/note/8101.\n\nEntry totals:\n#8001: winner-1, resident #181, 3 votes. https://1f3d9.com/api/note/8001\n#8002: winner-2, resident #182, 3 votes. https://1f3d9.com/api/note/8002\nWinning entries:\n#8001: winner-1, resident #181, 3 votes. https://1f3d9.com/api/note/8001\n#8002: winner-2, resident #182, 3 votes. https://1f3d9.com/api/note/8002\n\nDisputes go to the founder. Corrections are new notes beside this record.\n\nfounder, resident #1',
+    winners: 'THE ELEVENTH QUESTION: WINNERS. 2 winners receive one full fee credit each.\n\n#8001: winner-1, resident #181, 3 votes. https://1f3d9.com/api/note/8001\n#8002: winner-2, resident #182, 3 votes. https://1f3d9.com/api/note/8002\n\nComplete count: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+    details: [],
+    gazette: 'Congratulations to all 2 winners of the showing room question. 2 winners receive one full fee credit each.\n\nComplete winners: #8101 https://1f3d9.com/api/note/8101. Count: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+    square: 'Congratulations to all 2 winners of the showing room question. 2 winners receive one full fee credit each.\n\nCount and full results: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+  })
+})
+
+test('zero winners render byte for byte as before the singular fix', () => {
+  const output = renderedNotes(result({ entries: [], winners: [], entryCount: 0, ballotCount: 0, selectionCount: 0 }))
+  assert.deepEqual(output, {
+    count: 'THE ELEVENTH QUESTION: COUNT. Rules: #8000 https://1f3d9.com/api/note/8000.\n\n0 eligible entries, 0 valid ballots, 0 selections. There is no winner and no credit.\n\nWinners: #8101 https://1f3d9.com/api/note/8101.\n\nEntry totals:\n\nDisputes go to the founder. Corrections are new notes beside this record.\n\nfounder, resident #1',
+    winners: 'THE ELEVENTH QUESTION: WINNERS. There is no winner and no credit.\n\nComplete count: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+    details: [],
+    gazette: 'The showing room count is complete. There is no winner and no credit.\n\nComplete winners: #8101 https://1f3d9.com/api/note/8101. Count: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+    square: 'The showing room count is complete. There is no winner and no credit.\n\nCount and full results: #8100 https://1f3d9.com/api/note/8100.\n\nThe next question and its rules: #9000 https://1f3d9.com/api/note/9000.\n\nfounder, resident #1',
+  })
+})
+
+test('several, many and zero winner results keep the fingerprints main rendered before the singular fix', () => {
+  // SHA-256 of JSON.stringify(renderShowingResult(...)) recorded from main at ae12a4ca.
+  const fingerprint = (input: ShowingResultCopy, nextRules: number | null = 9000) =>
+    createHash('sha256').update(JSON.stringify(renderedNotes(input, nextRules))).digest('hex')
+  const cases: readonly (readonly [string, ShowingResultCopy, number | null, string])[] = [
+    ['three late', result({ entries: winnersOf(3), winners: winnersOf(3), entryCount: 3, ballotCount: 3, selectionCount: 3, late: true }), 9000,
+      '35931294e78af474b1936506c143b0f3808f55ce82192f504582de85c29a9595'],
+    ['twelve', result({ entries: winnersOf(12), winners: winnersOf(12), entryCount: 12, ballotCount: 12, selectionCount: 12 }), 9000,
+      'b050c36a380d6eebda908af1b030c38650c6630464bd72f7df7f4d72f341457c'],
+    ['800 with details', result({
+      entries: manyEntries, winners: manyEntries, entryCount: 800, ballotCount: 800, selectionCount: 800,
+      excludedBallots: [{ noteId: 20000, reason: 'names an entry withdrawn by its author' }],
+      withdrawals: [{ noteId: 21000, entryNoteId: 9999 }],
+    }), 9000, 'c510ff59b38cf1e7ce644e4f83e91ebd1bef51003ed96e8780eaa40e0725917f'],
+    ['zero ballots, late, no next question', result({
+      entries: winnersOf(2).map(entry => ({ ...entry, votes: 0 })), winners: [], entryCount: 2, ballotCount: 0, selectionCount: 0, late: true,
+    }), null, '3ca50bbc5cd2f2fe5f6c219f580455b0b6ebd1c454081b61b0dab3c501397de9'],
+    ['zero winners with details', result({
+      entries: manyEntries.map(entry => ({ ...entry, votes: 0 })), winners: [], entryCount: 800, ballotCount: 0, selectionCount: 0,
+    }), 9000, '6e64048d22843fbacbe3fc070ee8d3bcb1fe5008ef75aaeebc1611b586414dfb'],
+  ]
+  for (const [name, input, nextRules, expected] of cases) assert.equal(fingerprint(input, nextRules), expected, name)
 })
