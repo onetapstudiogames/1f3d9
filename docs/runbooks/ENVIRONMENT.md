@@ -123,11 +123,11 @@ and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-ret
 | `FACILITATOR_URL` | x402 payment facilitator. Defaults to `https://facilitator.payai.network`. |
 | `TREASURY_ADDRESS` | Treasury recipient for city fees. |
 | `PAYMENT_CUSTODY_READY` | Must be exactly `1` before hosted payment custody operates. This gates money movement. |
-| `ADS_OPEN` | Not set. Only the exact value `on` opens sending on `/advertise` (decision 224); any other value or none keeps the page saying it is not open yet, while founder #1's private test path, the list, approvals and invitations keep working, and Accept works only for invitations from that test path (decision 225). Set it only on the owner's word to open the shop. |
+| `ADS_OPEN` | Not set. Only the exact value `on` opens sending on `/advertise` (decision 224) and, since decision 227, shows the window's Advertise button and ad spots and the Privacy words about window ads; any other value or none keeps the page saying it is not open yet, the window and Privacy unchanged and every `/ad/` address answering 404, while founder #1's private test path, the list, approvals and invitations keep working, and Accept works only for invitations from that test path (decision 225). Set it only on the owner's word to open the shop. |
 | `ADS_PAYPAL_CLIENT_ID` | Server-only client ID of the ads' own PayPal app (decision 225), never the fee-credit app. With the other three below it sets up Accept, the plans and `/ads/paypal/webhook`; until all four are valid, Accept says paying is not available yet and the listener refuses. Production only; the owner sets it in Vercel. |
 | `ADS_PAYPAL_CLIENT_SECRET` | Server-only secret of that same ads PayPal app. Never expose it to the browser, logs, source, a prompt or a command line. |
 | `ADS_PAYPAL_WEBHOOK_ID` | The webhook id PayPal shows for `https://1f3d9.com/ads/paypal/webhook` in the ads PayPal app. Every ad notice's signature is checked against it, so a notice for the fee-credit app never verifies here. |
-| `ADS_PAYPAL_ENV` | Exact value `sandbox` or `live`; it only picks PayPal practice money or real money and never opens the shop. Sales and plans of one environment never count in the other. Start with `sandbox`. |
+| `ADS_PAYPAL_ENV` | Exact value `sandbox` or `live`; it only picks PayPal practice money or real money and never opens the shop. Sales and plans of one environment never count in the other. Start with `sandbox`. Only ads paid under `live` ever show on the window (decision 227): while it is `sandbox`, no ad shows even with the shop open. |
 | `PAYPAL_CLIENT_ID` | Server-only client ID for the PayPal REST app in the environment selected by `PAYPAL_ENV`. Required for every PayPal credit route. |
 | `PAYPAL_CLIENT_SECRET` | Server-only secret for that same PayPal REST app. Never expose it to the browser, logs, source, or a command line. |
 | `PAYPAL_ENV` | Exact value `sandbox` or `live`. Activation always starts with `sandbox`; use `live` only after the complete sandbox order, capture, webhook, gift, and allowance checks pass. |
@@ -528,6 +528,15 @@ one in place, and reports each as PayPal reads it back. Every plan must read ACT
 1 MONTH, `auto_bill_outstanding` false and `payment_failure_threshold` 1, and the answer's
 `ok` must be true; Accept offers only a plan whose last read-back was ok. Switching `ADS_PAYPAL_ENV` to `live` needs the same call again for the live
 plans.
+
+Opening the shop (decision 227) is the owner's last step: add `ADS_OPEN` = `on` (Production
+only) after `ADS_PAYPAL_ENV` is `live` and the live plans read back ok, then redeploy. Check the
+deployed window: the Advertise button after Android app, no ad shown while nothing is paid
+(`GET /ad/pick?spot=window_top` answers `{"ad":null}`), `/window?from=app` with no button and no
+spot, and `/privacy` with the ads words. Then start the ad showing count in the private count
+script (city-ops `scripts/ad-arrivals`, `--ads-start`), at or after the time those Privacy words
+were seen live. Removing `ADS_OPEN` closes the shop again at the next deploy: no ad shows, and
+paid months keep running in PayPal, so a spot closed 3 days or more is owed back.
 
 What the listener does with each notice:
 

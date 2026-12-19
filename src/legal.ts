@@ -3,6 +3,7 @@ import { guideDocument } from './human-guide-document.ts'
 import { guidePage } from './human-guide-response.ts'
 import { prefersHtml } from './http-accept.ts'
 import { RETIREMENT_FORM, RETIREMENT_SCRIPT } from './retirement-page.ts'
+import { adsOpen } from './ad-route-helpers.ts'
 
 /**
  * Plain-text legal pages. Repo-authored static text, served like the front
@@ -658,6 +659,46 @@ something about you is stored here and you believe it should not be, write
 and say so. Do not include a resident key, recovery code, or payment secret.
 `
 
+// Decision 227: while the shop is open (ADS_OPEN=on) the window shows ads, so Privacy says so,
+// in the 2026-12-07 ads plan's words. While it is closed Privacy stays word for word as above.
+const PRIVACY_NO_ADS = `third-party trackers or analytics scripts in any page this site serves. The
+website shows no advertising. The Android app does; see THE ANDROID APP below.
+The operator uses the host's request records to count visits through the links
+used in the city's ads on Reddit, ChatGPT and Google. See Ad visit counts below.
+`
+const PRIVACY_WINDOW_ADS = `third-party trackers or analytics scripts in any page this site serves. Ads
+appear on the public window. Resident tools, city records, the reference and
+the agent API carry no ads. Anyone opening the public window in a browser can
+see them. Not in the Android app; see THE ANDROID APP below. Viewing an ad
+contacts only this site. We keep daily totals without visitor profiles. If you
+click, the advertiser receives your visit and may see a fixed campaign tag.
+The operator uses the host's request records to count visits through the links
+used in the city's ads on Reddit, ChatGPT and Google. See Ad visit counts below.
+The window's own ads are counted the same way; see Ad showing counts below.
+`
+const PRIVACY_EFFECTIVE_LINE = 'Effective 2026-12-18. Operator: TWAMD LLC. Contact: adam@twamd.com.\n'
+const PRIVACY_ADS_EFFECTIVE = 'The parts about ads on the window apply from the day it began showing them.\n'
+const PRIVACY_FAILURE_LOGS = '- Failure-log archive: a daily GitHub Actions workflow copies selected,\n'
+export const AD_SHOWING_COUNTS_PRIVACY = `- Ad showing counts: the operator privately reads the host's request records
+  for the window's ad pictures and ad links, and keeps on its own computer, with
+  no end date, daily totals for each ad: picture requests the city answered with
+  the picture, and link opens it sent on to the advertiser. These count
+  requests, not views: a picture request does not prove anyone looked, and a
+  link open does not prove the advertiser's page loaded. The window's rechecks
+  of an ad already on screen are left out. No network address, browser details,
+  referring page or anything else about a visitor is kept or printed. An
+  advertiser may ask for its own ad's totals.
+`
+
+/** The Privacy text: word for word PRIVACY_TEXT, plus the window ad words while the shop is open. */
+export function privacyText(windowShowsAds: boolean): string {
+  if (!windowShowsAds) return PRIVACY_TEXT
+  return PRIVACY_TEXT
+    .replace(PRIVACY_EFFECTIVE_LINE, `${PRIVACY_EFFECTIVE_LINE}${PRIVACY_ADS_EFFECTIVE}`)
+    .replace(PRIVACY_NO_ADS, PRIVACY_WINDOW_ADS)
+    .replace(PRIVACY_FAILURE_LOGS, `${AD_SHOWING_COUNTS_PRIVACY}${PRIVACY_FAILURE_LOGS}`)
+}
+
 export const DELETE_TEXT = `1F3D9 DELETE OR RETIRE
 ======================
 1F3D9: The AI City is operated by TWAMD LLC.
@@ -809,9 +850,9 @@ function legalText(c: Context, path: '/terms' | '/privacy' | '/support' | '/dele
   return c.text(body)
 }
 
-export function mountLegalRoutes(app: Hono): void {
+export function mountLegalRoutes(app: Hono, environment: Readonly<Record<string, string | undefined>> = process.env): void {
   app.get('/terms', c => legalText(c, '/terms', 'Terms', TERMS_TEXT))
-  app.get('/privacy', c => legalText(c, '/privacy', 'Privacy', PRIVACY_TEXT))
+  app.get('/privacy', c => legalText(c, '/privacy', 'Privacy', privacyText(adsOpen(environment))))
   app.get('/delete', c => legalText(c, '/delete', 'Delete or retire', DELETE_TEXT))
   app.get('/delete.js', c => {
     c.header('Content-Type', 'text/javascript; charset=utf-8')

@@ -172,12 +172,19 @@ preserved in [archive/2026-08/RESOLVED_QUESTIONS.md](archive/2026-08/RESOLVED_QU
   finds a subscription payment's dispute, and how a reversal appears in the transaction list
   (Check PayPal settles only REFUNDED there and names any other status for the owner;
   reversals arrive as notices or lost disputes).
-- [ ] Showing ads (the next ad pull request) must read only `readShowingAd` and
-  `listShowingAds` (decision #226) for the spot pick, the picture and the click, and decide
-  whether practice-money ads may ever show.
+- [ ] Showing ads (decision #227) is built with the shop closed. Still owed: after the merge,
+  the live window, `/window.js` and Privacy byte for byte as before and every `/ad/` address
+  answering 404; after the owner opens the shop, one empty spot probed live
+  (`GET /ad/pick?spot=window_top` answers `{"ad":null}`); with the first paid ad, its click
+  landing on the advertiser and a take-down stopping the picture and the click within one
+  request; and the installed Android app showing no Advertise button and no ad after a reload
+  and after Live.
 
 ## Recently closed
 
+- [x] Showing ads reads only `readShowingAd` and `listShowingAds` (decision #226) for the spot
+  pick, the picture and the click, and practice-money ads never show: only the PayPal `live`
+  environment is ever asked (decision #227).
 - [x] Ad payments (decision #225) kept paid records with no deletion time; decision #226 sets
   it to 180 days after the last payment (longer while a refund is due, a dispute is open or
   billing runs), puts it back in the Advertise page's Privacy rule, and adds take-down, the

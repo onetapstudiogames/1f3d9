@@ -98,6 +98,7 @@ const OPEN_BODY = `      <p class="lead">Your picture and link on the public win
       <input class="text" id="link" type="url" maxlength="${AD_REQUEST_LIMITS.linkCharacters}" autocomplete="off" placeholder="https://">
       <label class="field" for="alt">One line about the picture</label>
       <input class="text" id="alt" maxlength="${AD_REQUEST_LIMITS.lineCharacters}" autocomplete="off">
+      <p class="hint">Everyone sees this line with your picture. Leave out your link and your email.</p>
       <label class="field" for="mail">Your email</label>
       <input class="text" id="mail" type="email" maxlength="${AD_REQUEST_LIMITS.emailCharacters}" autocomplete="email">
       <button class="btn wide" type="button" id="send">Send my ad</button>

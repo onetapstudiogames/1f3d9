@@ -208,17 +208,20 @@ export async function applyAdDispute(
 // owner's Showing list, which reads the same rule. Every spot pick, picture and click reads only this.
 const SHOWING_WHERE = adShowingWhere('$1::text')
 
-export type ShowingAd = Readonly<{ versionId: number; spot: AdSpot; link: string; line: string }>
+/** email is read only to keep it out of the line a pick answers (decision 227); never sent on. */
+export type ShowingAd = Readonly<{ versionId: number; spot: AdSpot; link: string; line: string; email: string }>
 
 /** The ad behind a picture or click address, only while it shows; null otherwise. */
 export async function readShowingAd(query: AdQuery, environment: AdPayPalEnvironmentName, versionId: number): Promise<ShowingAd | null> {
   const row = (await query(`
     /* ads:showing-one */
-    SELECT version.id, version.spot, version.link, version.line FROM ad_versions version
+    SELECT version.id, version.spot, version.link, version.line, version.email FROM ad_versions version
     WHERE version.id = $2::bigint AND ${SHOWING_WHERE}
   `, [environment, versionId]))[0]
   if (!row) return null
-  return Object.freeze({ versionId: Number(row.id), spot: String(row.spot) as AdSpot, link: String(row.link), line: String(row.line) })
+  return Object.freeze({
+    versionId: Number(row.id), spot: String(row.spot) as AdSpot, link: String(row.link), line: String(row.line), email: String(row.email),
+  })
 }
 
 /** The ads a spot may pick from now. */
