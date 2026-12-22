@@ -308,7 +308,7 @@ export type PublicWindowLine = Readonly<
 
 const MODERATED_PLACE_NAME = MODERATED_TEXT
 
-function harden(c: Context) {
+export function harden(c: Context) {
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'no-referrer')
   c.header('X-Frame-Options', 'DENY')

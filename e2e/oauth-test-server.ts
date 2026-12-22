@@ -30,6 +30,7 @@ import { mountSeasonRoutes } from '../src/season/routes.ts'
 import { stampSeason } from '../src/season/stamp.ts'
 import { windowPage, windowScript, windowShareImage, windowStyle } from '../src/window.ts'
 import type { WindowShareDetail } from '../src/window-sharing.ts'
+import { mountE2ePostcards } from './helpers/oauth-test-server/postcards.ts'
 import { makeMemoryStore } from './helpers/oauth-test-server/memory-store.ts'
 import { makeIdentityStore } from './helpers/oauth-test-server/identity-store.ts'
 import { makeCertificate } from './helpers/oauth-test-server/certificate.ts'
@@ -162,6 +163,8 @@ const E2E_SEASON_DATE = '2026-07-08'
 let seasonDate = E2E_SEASON_DATE
 setSeasonClockForTests(() => Date.parse(`${seasonDate}T12:00:00Z`))
 mountSeasonRoutes(app)
+// Every other /postcards/ route goes before this one, as in src/index.ts.
+mountE2ePostcards(app)
 app.post('/__e2e/season-date', async c => {
   const body = await c.req.json() as { date?: unknown }
   if (body.date !== null && !isDay(body.date)) return c.json({ ok: false }, 400)

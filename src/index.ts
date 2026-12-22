@@ -121,6 +121,7 @@ import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
 import { seasonNowMs } from './season/clock.ts'
 import { mountSeasonRoutes } from './season/routes.ts'
 import { mountPostcardAssetRoutes } from './postcards/asset-routes.ts'
+import { mountPostcardPageRoutes } from './postcards/routes.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   CHANGELOG_ENTRIES,
@@ -845,6 +846,8 @@ mountLegalRoutes(app)
 mountAppPages(app)
 mountSeasonRoutes(app)
 mountPostcardAssetRoutes(app)
+// After every other /postcards/ route: the last one here answers for any single name.
+mountPostcardPageRoutes(app)
 app.get('/buy', c => {
   if (!PAYPAL_PURCHASES_READY) return unavailableBuy(c)
   c.header('Cache-Control', 'no-store')

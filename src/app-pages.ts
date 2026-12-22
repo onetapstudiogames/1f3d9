@@ -23,7 +23,7 @@ export function mountAppPages(app: Hono, values: Readonly<{
 }
 
 const APP_PAGE_PATHS = new Set([
-  '/', '/window', '/about', '/gazette', '/tools', '/treasury', '/changelog', '/setup',
+  '/', '/window', '/postcards', '/about', '/gazette', '/tools', '/treasury', '/changelog', '/setup',
   '/terms', '/privacy', '/delete', '/support', '/reference.txt', '/llms.txt',
 ])
 const LEGAL_PATHS = new Set(['/terms', '/privacy', '/delete', '/support'])
@@ -44,7 +44,7 @@ const MARKET_SENTENCES: readonly (readonly [string, string])[] = [
 ]
 
 function isAppPagePath(path: string): boolean {
-  return APP_PAGE_PATHS.has(path) || path.startsWith('/window/') ||
+  return APP_PAGE_PATHS.has(path) || path.startsWith('/window/') || path.startsWith('/postcards/') ||
     path.startsWith('/gazette/') || path.startsWith('/reference/')
 }
 

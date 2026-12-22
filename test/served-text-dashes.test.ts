@@ -59,6 +59,7 @@ export const PEOPLE_PAGE_FILES: Readonly<Record<string, string>> = {
 
 // Folders whose files exist only to build what people see.
 export const PEOPLE_PAGE_FOLDERS: Readonly<Record<string, string>> = {
+  'src/postcards/': 'the yearly postcard page, its script, styles and the window\'s banner and envelope',
   'src/window-client/': 'the window script sent to browsers, including its labels and messages',
   'src/season/': 'season words, slogans and icons stamped into people pages',
 }

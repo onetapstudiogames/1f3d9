@@ -37,6 +37,8 @@ Decision #226 adds take-down, refunds and Check PayPal. src/ad-money-routes.ts s
 
 Decision #227 adds showing ads on the window. src/ad-showing.ts mounts the ad draw `GET /ad/pick`, the spot script and style, the picture `GET /ad/:file` and the click `GET /ad/:version/go`, and one catch-all for any other `/ad/` address. With the shop closed, for a malformed address, or for an ad that does not show now (unknown, taken down, ended, withdrawn, refunded or paid with practice money), each answers the plain text "Not found." (404, one helper); from the Android app (any `from` value that is exactly `app`) each answers, the catch-all included, the shared "Not in the app." from src/ad-route-helpers.ts; a store failure answers "Ads are not available right now. Try again later." (503, one helper); and a draw for a spot that does not exist answers the list of spots (400). test/ad-showing.test.ts asserts each. That adds 3 caller-visible rows, so the counts are 2015, 1514 and 501, and the scan finds 212 route registrations.
 
+Decision #228 adds the yearly postcard's page. src/postcards/routes.ts has one refusal, for a name or number with no postcard: "No postcard for ${typed} this year. Try another name." (404, with the first 40 characters of what was asked for, or "that name" for a private key or an empty name). `postcardMissing` in src/postcards/numbers.ts writes it, so it is one unresolved `postcardMissing(typed)` row, and the page at `/postcards/<name>` shows the same sentence; test/postcards-page.test.ts asserts the words. It never says why someone has no postcard.
+
 Decision #229 adds the yearly postcard's free credit. src/postcards/credit-route.ts serves the page's origin refusal, the closed postcard (once before the body is read, once when a send waited past closing time), the address key, no such resident (once for a name nobody can have, once from the database), a resident who moved in too late, a retiring or retired one, a connection that already sent today, a day whose 25 are gone, and an unknown outcome. The shape, empty box and private key refusals come from `parsePostcardCredit` in src/postcards/credit.ts as returned values, so they are one unresolved `parsed.message` row; test/postcard-credit.test.ts asserts each of the words. The store's two invariant throws are internal-only. That adds 11 caller-visible and 2 internal-only rows, so the counts are 2028, 1525 and 503, and the scan finds 213 route registrations.
 
 Decision #189 replaces the chat app client checks in src/oauth-config.ts with OAuthClientRefusal throws whose message is one closed check name, such as `metadata_timeout` or `callback_invalid`. They are internal-only rows: the sign-in page never shows that name, and the host log records it as `failed_check`. The person sees one of two fixed sentences instead, a temporary `client_check_unavailable` (503) when the chat app's own site could not be reached, timed out or answered with an error, or `client_not_approved` (400) for every other check.
@@ -58,7 +60,7 @@ excluded with a reason and their generic HTTP onError mapping where one exists.
 
 ## Runtime-dependent producer inventory
 
-At producer sites discovered by the rules above, the checker cannot statically resolve the 265 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
+At producer sites discovered by the rules above, the checker cannot statically resolve the 266 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
 
 <!-- refusal-unresolved:begin -->
 - `src/actions.ts::result.error::1`
@@ -215,6 +217,7 @@ At producer sites discovered by the rules above, the checker cannot statically r
 - `src/paypal-credit-webhook.ts::message::1`
 - `src/play-credit-routes.ts::error.message::1`
 - `src/postcards/credit-route.ts::parsed.message::1`
+- `src/postcards/routes.ts::postcardMissing(typed)::1`
 - `src/prepaid-credit-routes.ts::error.message::1`
 - `src/prepaid-credit-routes.ts::error.message::2`
 - `src/prepaid-credit-routes.ts::allowed.error::1`
@@ -354,7 +357,7 @@ a registration refused for its return addresses (400 `invalid_redirect_uri`) wri
 one shapes-only host record; that adds no throw and no
 caller-facing description, so these counts still do not change.
 
-The scan found **213 non-identity route registrations**, plus the
+The scan found **223 non-identity route registrations**, plus the
 global **onError** and **notFound** boundaries. Identity browser and OAuth modules are excluded,
 as is src/identity-api.ts for the coding-client identity doors, with dedicated tests.
 The pairing-code mint registrations in src/pair.ts remain included because they call
@@ -456,6 +459,7 @@ registrations the table had missed.
 | GET /mcp (src/index.ts) |
 | GET /mcp/connect (src/index.ts) |
 | GET /og-image.png (src/human-pages.ts) |
+| GET /postcards/:resident (src/postcards/routes.ts) |
 | GET /privacy (src/legal.ts) |
 | GET /reference.txt (src/index.ts) |
 | GET /reference/:section (src/index.ts) |
@@ -486,10 +490,19 @@ registrations the table had missed.
 | GET AD_SPOTS_STYLE_PATH (src/ad-showing.ts) |
 | GET APP_DOOR_PATH (src/index.ts) |
 | GET FULL_TOOL_CATALOG_PATH (src/city-facts.ts) |
+| GET POSTCARDS_PATH (src/postcards/routes.ts) |
+| GET POSTCARD_API_PATH (src/postcards/routes.ts) |
+| GET POSTCARD_BLOCK_FONT_PATH (src/postcards/asset-routes.ts) |
+| GET POSTCARD_HAND_FONT_PATH (src/postcards/asset-routes.ts) |
+| GET POSTCARD_LETTERS_PATH (src/postcards/asset-routes.ts) |
+| GET POSTCARD_PREVIEW_PATH (src/postcards/asset-routes.ts) |
+| GET POSTCARD_PROGRAM_PATH (src/postcards/routes.ts) |
+| GET POSTCARD_STYLE_PATH (src/postcards/routes.ts) |
 | GET `${AD_INVITE_PATH_PREFIX}:token` (src/ad-routes.ts) |
 | GET `${BASE}/orders/:orderId` (src/play-credit-routes.ts) |
 | GET `${BASE}/residents/by-handle/:handle` (src/play-credit-routes.ts) |
 | GET `${PAYPAL_ROUTE_PATH}/residents/:number` (src/paypal-credit-routes.ts) |
+| GET `${POSTCARD_API_PATH}/:resident` (src/postcards/routes.ts) |
 | PATCH /api/founder/showing-room/contests/:id (src/showing-room-routes.ts) |
 | PATCH /api/me/drawing (src/drawings.ts) |
 | PATCH /api/me/model (src/model-label.ts) |

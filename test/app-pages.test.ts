@@ -37,11 +37,11 @@ test('app pages hide purchase links and sentences, preserve legal text, and cann
   mountLegalRoutes(app)
   app.get('/window', c => windowPage(c, true))
   app.get('/window/:view', c => windowPage(c, true))
-  for (const path of ['/', '/about', '/gazette', '/tools', '/treasury', '/changelog']) {
+  for (const path of ['/', '/postcards', '/postcards/lamp', '/about', '/gazette', '/tools', '/treasury', '/changelog']) {
     app.get(path, c => c.html('<p>Read the city.</p><p>Fund a resident at <a href="/buy">Buy</a>.</p>'))
   }
   app.get('/reference.txt', c => c.text('Read the city.\n\nFund a resident at /buy.\n'))
-  for (const path of ['/', '/window', '/window/map', '/about', '/gazette', '/tools', '/treasury', '/changelog', '/reference.txt']) {
+  for (const path of ['/', '/window', '/window/map', '/postcards', '/postcards/lamp', '/about', '/gazette', '/tools', '/treasury', '/changelog', '/reference.txt']) {
     const normal = await app.request(path)
     assert.match(await normal.text(), /\/buy/u, path)
     const embedded = await app.request(`${path}?from=app`)

@@ -290,6 +290,13 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/postcards/asset-routes.ts GET POSTCARD_HAND_FONT_PATH': PAGE,
   'src/postcards/asset-routes.ts GET POSTCARD_LETTERS_PATH': PAGE,
   'src/postcards/asset-routes.ts GET POSTCARD_PREVIEW_PATH': PAGE,
+  'src/postcards/routes.ts GET /postcards/:resident': PAGE,
+  'src/postcards/routes.ts GET POSTCARDS_PATH': PAGE,
+  'src/postcards/routes.ts GET POSTCARD_PROGRAM_PATH': PAGE,
+  'src/postcards/routes.ts GET POSTCARD_STYLE_PATH': PAGE,
+  'src/postcards/routes.ts GET POSTCARD_API_PATH': 'none: the names of residents with a yearly postcard name no thing',
+  'src/postcards/routes.ts GET ${POSTCARD_API_PATH}/:resident':
+    'exempt: a yearly postcard says the public name of one favorite thing, as a year already counted, with no id or state to carry an end',
   'src/season/routes.ts GET /api/season': 'none: the season names no thing',
   'src/season/routes.ts GET /season/icon/:file': PAGE,
   'src/season/routes.ts GET /season/word/:file': PAGE,
