@@ -170,7 +170,9 @@ const WINDOW_PART = `  const SEEN_KEY = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KE
   const anotherDialogIsOpen = () => document.querySelector('dialog[open], #announcement:not([hidden])') !== null
 
   function openMail() {
-    if (anotherDialogIsOpen()) return
+    // Looked up again here: another tab may have shown it since this page loaded, and the
+    // Back button can bring back a page that was still waiting.
+    if (seenIds().includes(SEEN_ID) || anotherDialogIsOpen()) return
     putCover(mail.querySelector('.ecard'))
     mail.showModal()
     // Showing it once is enough: a visitor who leaves without a press does not get it again.
