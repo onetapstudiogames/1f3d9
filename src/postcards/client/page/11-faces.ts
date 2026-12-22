@@ -4,7 +4,7 @@ export const POSTCARD_PAGE_PART_11_FACES = `  const HOUSE = ['........', '...rr.
   const HOUSE_COLORS = { r: '#ad3f25', w: '#15231d', y: '#f0c95f', s: '#fff9e8' }
 
   function face(name) {
-    const c = el('', undefined, 'canvas'), g = c.getContext('2d'), art = who && Object.hasOwn(who.art, name) ? who.art[name] : null
+    const c = el('', undefined, 'canvas'), g = brush(c), art = who && Object.hasOwn(who.art, name) ? who.art[name] : null
     const dot = (color, x, y) => { g.fillStyle = color; g.fillRect(x, y, 1, 1) }
     c.width = c.height = 8
     c.setAttribute('aria-hidden', 'true')

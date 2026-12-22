@@ -12,7 +12,7 @@ export const POSTCARD_PART_02_SKYLINE = `  const SKY = {
   function skyline(seed, sky, o = {}) {
     const c = el('bg', undefined, 'canvas')
     const W = c.width = o.w || 100, H = c.height = o.h || 140
-    const g = c.getContext('2d'), r = rand(seed), [a, b, near, far, lamp] = SKY[sky]
+    const g = brush(c), r = rand(seed), [a, b, near, far, lamp] = SKY[sky]
     c.setAttribute('aria-hidden', 'true')
     if (!o.clear) for (let y = 0; y < H; y += 4) {
       g.fillStyle = mix(a, b, Math.min(1, y / (H * .82)))

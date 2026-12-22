@@ -36,7 +36,7 @@ export const POSTCARD_PART_04_LIGHTS_AND_SNOW = `  function svgEl(tag, attribute
 
   function snow(c, showing = () => true) {
     if (calm) return
-    const g = c.getContext('2d')
+    const g = brush(c)
     let flakes = []
     const fit = () => {
       c.width = (c.clientWidth || innerWidth) / 3 | 0

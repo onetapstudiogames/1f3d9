@@ -20,6 +20,10 @@ export const POSTCARD_PART_01_HELPERS = `  let calm = matchMedia('(prefers-reduc
     return e
   }
 
+  // Draws without the graphics chip. On Android that chip can stall on these small pictures for
+  // ten seconds, and every picture it holds is lost when the browser has to restart it.
+  const brush = canvas => canvas.getContext('2d', { willReadFrequently: true })
+
   // The same seed always draws the same city.
   const rand = seed => () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296
 

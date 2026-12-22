@@ -29,6 +29,10 @@ function watch(page: Page): readonly string[] {
   return problems
 }
 
+/** Every small picture on the page keeps away from the graphics chip, which stalls and forgets them on Android. */
+const chipDrawn = (page: Page) => page.evaluate(() =>
+  [...document.querySelectorAll('canvas')].filter(canvas => !canvas.getContext('2d')!.getContextAttributes().willReadFrequently).length)
+
 const heading = (page: Page) => page.locator('#table .card:not(.gone) h2')
 const credit = (page: Page) => page.getByRole('heading', { name: 'One left. Who gets it?' })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -260,6 +264,18 @@ test('the shared picture keeps the hardest names on the card', async ({ page }) 
       await page.keyboard.press('ArrowRight')
     }
     expect(await page.evaluate(() => (window as unknown as { over: string[] }).over), handle).toEqual([])
+  }
+})
+
+test('no card is drawn with the graphics chip, which stalls and forgets pictures on Android', async ({ page }) => {
+  const busiest = (await everyName(page)).find(({ handle }) => handle === 'ferro')!
+  await openWithCity(page, busiest.handle)
+  const total = await page.locator('#bars i').count()
+  for (let card = 1; card <= total; card += 1) {
+    await expect(page.locator('#bars i.on')).toHaveCount(card)
+    expect(await page.locator('canvas').count()).toBeGreaterThan(1)
+    expect(await chipDrawn(page), `card ${card}`).toBe(0)
+    await page.keyboard.press('ArrowRight')
   }
 })
 

@@ -5,7 +5,7 @@ export const POSTCARD_PAGE_PART_12_SCENES = `  function scene(paint) {
     c.width = 100
     c.height = 140
     c.setAttribute('aria-hidden', 'true')
-    const g = c.getContext('2d')
+    const g = brush(c)
     paint(g, (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h) }, c)
     return c
   }
@@ -129,7 +129,7 @@ export const POSTCARD_PAGE_PART_12_SCENES = `  function scene(paint) {
   }
 
   function mailbox() {
-    const c = el('box', undefined, 'canvas'), g = c.getContext('2d')
+    const c = el('box', undefined, 'canvas'), g = brush(c)
     c.width = 30
     c.height = 34
     c.setAttribute('aria-hidden', 'true')

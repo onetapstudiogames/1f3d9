@@ -71,6 +71,17 @@ test('focus goes back to where it was before the envelope came', async ({ page }
   await expect(page.locator('#directory-search')).toBeFocused()
 })
 
+test('the banner and the envelope are not drawn with the graphics chip, which stalls and forgets pictures on Android', async ({ page }) => {
+  await page.goto('/window')
+  await expect(mail(page)).toBeVisible()
+  for (const place of [banner(page), page.locator(MAIL)]) {
+    const chips = await place.evaluate(element => [...element.querySelectorAll('canvas')]
+      .map(canvas => canvas.getContext('2d')!.getContextAttributes().willReadFrequently))
+    expect(chips.length).toBeGreaterThan(0)
+    expect(chips).not.toContain(false)
+  }
+})
+
 test('Later closes it and joins the list of closed announcements', async ({ page }) => {
   await page.addInitScript(([key]) => { if (!localStorage.getItem(key!)) localStorage.setItem(key!, '["older"]') }, [ANNOUNCEMENT_STORAGE_KEY])
   await page.goto('/window')
