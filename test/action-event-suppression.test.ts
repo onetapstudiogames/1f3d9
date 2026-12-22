@@ -254,7 +254,10 @@ for (const [brick, typedEvent, recipe] of [
 
     assert.equal(result.status, 'applied')
     assert.ok(calls.some(call => call.text.includes(typedEvent)), `${brick} wrote its own record`)
-    assert.equal(actionResolution(calls).values.at(-1), true)
+    const resolution = actionResolution(calls)
+    assert.equal(resolution.values.at(-1), true)
+    // The change counts on the typed record, so this one's list is empty.
+    assert.deepEqual(JSON.parse(String(resolution.values.at(-2))).applied_public_activity, [])
   })
 }
 

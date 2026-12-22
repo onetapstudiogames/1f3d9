@@ -156,7 +156,7 @@ export function registerToolContractTests(): void {
       )
       // Decision #218: no tool text carries a chat app's own number, true before and after a refresh.
       assert.doesNotMatch(waitDescription, /\b(?:45|180) seconds\b/u, `${catalog} wait_here names no app's number`)
-      assert.match(waitDescription, /nobody_else_here and empty_waits_in_row/u, `${catalog} wait_here names the empty-wait facts`)
+      assert.match(waitDescription, /nobody_else_listening_or_looking and empty_waits_in_row/u, `${catalog} wait_here names the empty-wait facts`)
       assert.match(waitDescription, new RegExp(`such as ${CUT_CALL_WAIT_SECONDS}\\.`, 'u'), `${catalog} wait_here cut-call advice`)
       assert.doesNotMatch(waitDescription, /front_door section/u, `${catalog} wait_here names no section (decision #220)`)
       assert.ok(

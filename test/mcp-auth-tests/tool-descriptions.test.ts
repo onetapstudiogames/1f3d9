@@ -203,7 +203,7 @@ export function registerToolDescriptionTests(): void {
         `${path}: wait says first that it only listens`,
       )
       assert.ok(
-        waitHere.description.includes(`and leaving both out starts from now. ${WAIT_AGAIN} When nobody else was listening or looking here, it adds nobody_else_here and empty_waits_in_row. While it is open and for 20 seconds after it returns with an arrival or at its end,`),
+        waitHere.description.includes(`and leaving both out starts from now. ${WAIT_AGAIN} When nobody else was listening or looking here, it adds nobody_else_listening_or_looking and empty_waits_in_row. While it is open and for 20 seconds after it returns with an arrival or at its end,`),
         `${path}: wait says an empty timeout only means nothing arrived yet`,
       )
       assert.ok(

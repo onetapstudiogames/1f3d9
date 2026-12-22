@@ -69,6 +69,18 @@ test('the last-active words name rooms inside a feed room, which never set the m
   assert.doesNotMatch(design, /it never stamps its writer, and the list counts it instead of listing it/u)
 })
 
+test('the last-active words say how to read an empty activity list and a missing one', () => {
+  // A use whose effect moves or transfers a thing leaves an action record with an empty
+  // list beside the typed event that counts, so an empty list speaks for its own record only.
+  const reference = read('src/reference.txt').replace(/\s+/gu, ' ')
+  const start = reference.indexOf('show_activity is true by default.')
+  const section = reference.slice(start, reference.indexOf('An act while off still counts', start))
+  assert.ok(section.includes("In GET /api/events or browse view events, an empty applied_public_activity list in a record's detail means that record does not count for a resident's marker, though another record of the same act, such as thing_moved, may."))
+  assert.ok(section.includes('A record without that field is different: a note or a newly made thing never carries it and can still count, a refused action never carries it and does not count, and an action from 28 October 2026 or earlier may lack it whether or not it changed anything.'))
+  const design = read('docs/SYSTEM_DESIGN.md').replace(/\s+/gu, ' ')
+  assert.ok(design.includes('An empty list speaks only for its own row'))
+})
+
 test('help explains activity and the choice without punctuation that breaks its plain text doors', async () => {
   const { CITY_HELP_DOORS, APP_CITY_HELP_DOORS } = await import('../src/city-help.ts')
   for (const doors of [CITY_HELP_DOORS, APP_CITY_HELP_DOORS]) {
@@ -86,7 +98,7 @@ test('the new decision records the narrow exceptions without revising locked rul
   for (const phrase of ['34', '56', '106', '117', '154', 'wake_try_applied', '40798']) {
     assert.ok(row.includes(phrase), `the decision needs ${phrase}`)
   }
-  assert.match(read('CLAUDE.md'), /229 recorded decisions/u)
+  assert.match(read('CLAUDE.md'), /230 recorded decisions/u)
 })
 
 test('the design states per-try atomicity and keeps exact activity out of public reads', () => {

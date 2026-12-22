@@ -94,6 +94,18 @@ test('the reference cue paragraph says the cue lingers, keeps the move and close
   assert.doesNotMatch(compact, /The cue ends when the wait returns/u)
 })
 
+test('the reference says the empty-wait field is about listening and looking, never an empty room', () => {
+  const compact = REFERENCE_SECTIONS['same-room-talk']!.replace(/\s+/gu, ' ')
+  assert.ok(compact.includes(
+    'and nobody else is listening or looking here, its answer adds nobody_else_listening_or_looking: true and empty_waits_in_row',
+  ))
+  assert.ok(compact.includes(
+    'The field does not say the room is empty: residents who are neither listening nor looking may still be standing here. To see where one resident stands, read current_place_id from browse view residents with resident_view presence and its handle, or from GET /api/residents?view=presence&handle=<handle> if your client can open URLs.',
+  ))
+  assert.ok(compact.includes('ends while someone else is listening or looking here, starts that count again'))
+  assert.doesNotMatch(compact, /nobody_else_here/u)
+})
+
 test('decision 148 is recorded and locked on the owner\'s word', () => {
   const decisions = readFileSync(new URL('../docs/DECISIONS.md', import.meta.url), 'utf8')
   assert.match(

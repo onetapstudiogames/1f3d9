@@ -695,7 +695,7 @@ wait answers, `countEmptyWait` adds one, at most 1,000, when it timed out with n
 ping, nobody else listening (`listening_here_page.total_items` 0) and nobody else looking
 (the #82 cue), and sets 0 after any other timeout or a change; replaced, moved and closed
 waits never touch it. The answer then carries `seconds`, and for an empty count
-`nobody_else_here`, `empty_waits_in_row` and a factual `next_step`. Nothing else reads
+`nobody_else_listening_or_looking` (#230), `empty_waits_in_row` and a factual `next_step`. Nothing else reads
 the count (#136). The public cue lasts while the request is open and for the
 linger after an arrival or a timeout. After release, every answer reads `listening_here`
 with `readListening` (the same cue predicate, leaving out the caller, at most
@@ -2433,7 +2433,11 @@ actor and time, so the choice hides the marker, not the activity, and a missing 
 beside an act that changed the public record after the cut reads as off (#170). An
 applied act with an empty applied_public_activity, such as going home while already
 home, or a use whose only effect labels or blocks a resident, changed nothing public
-and stamps no one. Feed-room content is the one exception: in a feed room, or in a room
+and stamps no one. An empty list speaks only for its own row: a use whose effect moves
+or transfers a thing has one too, and the typed event beside it stamps. A row without
+the field is not an empty list: notes, new things and most typed events never carry it
+and count by themselves, refused actions carry none and never count, and rows from
+before the cut carry none. Feed-room content is the one exception: in a feed room, or in a room
 inside one at any depth (`public_activity_feed_room` walks every parent), it never stamps
 its writer. The list counts it instead of listing it only in a room marked feed itself
 (`feedRoomIdsSql` reads `places.feed`), so in a room inside one a missing marker beside it
