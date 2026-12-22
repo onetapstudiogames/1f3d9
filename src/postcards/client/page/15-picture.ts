@@ -220,7 +220,7 @@ export const POSTCARD_PAGE_PART_15_PICTURE = `  const LEFT = 36, TOP = 36, WIDE 
   }
 
   function picture(p, build) {
-    const card = finished(build), c = el('', undefined, 'canvas'), g = c.getContext('2d'), ink = pen(g)
+    const card = finished(build), c = el('', undefined, 'canvas'), g = brush(c), ink = pen(g)
     c.width = 1080
     c.height = 1620
     drawBackdrop(g, card, p)
