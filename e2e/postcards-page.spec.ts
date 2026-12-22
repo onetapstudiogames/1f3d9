@@ -380,6 +380,28 @@ test('a send that answers after the visitor moved on says so, and changes no oth
   waiting.at(-1)!()
   await expect(page.getByRole('heading', { name: 'On its way!' })).toBeVisible()
   await expect(mailbox).toHaveCount(0)
+
+  // Away and back while the mailbox is still there: the card is dealt once and keeps the focus.
+  await openWithCity(page, first!.handle)
+  await startSending()
+  waiting.at(-1)!()
+  await expect(mailbox).toHaveCount(1)
+  const gone = page.waitForTimeout(1600)
+  await button(page, 'Next').click()
+  await button(page, 'Back').click()
+  const dealt = await page.locator('#table .card:not(.gone)').elementHandle()
+  await gone
+  expect(await dealt!.evaluate(card => card.isConnected && !card.classList.contains('gone'))).toBe(true)
+  await expect(button(page, 'Back')).toBeFocused()
+
+  // A refusal that comes late says what it is about.
+  await page.route('**/api/postcards/credit', route => new Promise<void>(answer => { waiting.push(answer) })
+    .then(() => route.fulfill({ status: 404, json: { error: 'No resident called nobody. Check the name and try again.' } })))
+  await openWithCity(page, first!.handle)
+  await startSending()
+  await button(page, 'Next').click()
+  waiting.at(-1)!()
+  await expect(news).toHaveText('About the free credit: No resident called nobody. Check the name and try again.')
   expect(errors).toEqual([])
 })
 

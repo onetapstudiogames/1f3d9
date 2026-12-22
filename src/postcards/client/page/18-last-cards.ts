@@ -63,20 +63,19 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
   // gone on to another card, or another postcard (cards is the one it was sent from), by then.
   function mailCard(cards, i, name) {
     cards[i] = () => onItsWay(name)
-    const here = () => deck === cards && now === i
-    if (!here()) { toast(name + ' gets one free credit.'); return }
-    const land = () => {
-      if (!here()) return
+    if (deck !== cards || now !== i) { toast(name + ' gets one free credit.'); return }
+    const deal = () => {
       $('table').replaceChildren()
       show(i, 1)
       $('next').focus({ preventScroll: true })
     }
-    if (calm) { land(); return }
-    const card = $('table').querySelector('.card:not(.gone)')
+    if (calm) { deal(); return }
+    const card = $('table').querySelector('.card:not(.gone)'), box = mailbox()
     card.classList.remove('in')
     card.classList.add('fly')
-    $('table').append(mailbox())
-    setTimeout(land, 1500)
+    $('table').append(box)
+    // A box that has been cleared away means the visitor has already moved on.
+    setTimeout(() => { if (box.matches('#table > :not(.gone)')) deal() }, 1500)
   }
 
   function freeCredit() {
@@ -97,7 +96,10 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
       send.disabled = true
       const { sentTo, refusal } = await sendCredit(input.value)
       send.disabled = false
-      if (refusal) toast(refusal, readable(refusal))
+      if (refusal) {
+        const said = deck === cards && now === i ? refusal : 'About the free credit: ' + refusal
+        toast(said, readable(said))
+      }
       else mailCard(cards, i, sentTo)
     })
     return paper(postage('', 'DEC 25', '?'), form)
