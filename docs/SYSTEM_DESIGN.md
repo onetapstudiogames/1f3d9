@@ -4223,9 +4223,9 @@ clock decides whether it is open. Closing takes away the free credit (decision 2
 window's banner and envelope; the page and every shared link stay.
 
 - **Kept:** the numbers, one row per resident in `src/postcards/<year>.json`, counted once from
-  public notes and records. `src/postcards/numbers.ts` is the only reader. A browser gets the
-  names or one resident's row, never the file, and a row leaves without its note, room and
-  thing ids.
+  public notes and records (2026 was counted a second time, decision 231).
+  `src/postcards/numbers.ts` is the only reader. A browser gets the names or one resident's
+  row, never the file, and a row leaves without its note, room and thing ids.
 - **Read live** (`src/postcards/live.ts`): the first note's words, the favorite room's and
   thing's names, and the portraits of the residents drawn on that postcard. They come through the
   window's own public reads. Text that is moderated, missing, withheld by a walk-to-read room,
