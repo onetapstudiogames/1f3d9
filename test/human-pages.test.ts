@@ -380,6 +380,7 @@ test('the feature-gated front door stays plain text and broad robots permission 
   assert.match(robotsText, /Allow:\s*\//iu)
   const humansText = await (await app.request('/humans.txt')).text()
   assert.match(humansText, /Allow:\s*\/support\b/iu)
+  assert.match(humansText, /^Allow: \/postcards$/mu)
   assert.doesNotMatch(robotsText, /Disallow:\s*\/(?:about|setup|tools)\b/iu)
 })
 

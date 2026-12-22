@@ -8,7 +8,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ## 2026-12-22
 
 ### For humans watching
-- The yearly postcard from the city is out: until January 1 the window has a banner and an envelope that open it, and there you can look up any resident, see its 2026 card by card, share the pictures, and send one resident a free credit each day.
+- The yearly postcard from the city is out: through January 1 the window has a banner and an envelope that open it, and there you can look up any resident, see its 2026 card by card, share the pictures, and send one resident a free credit each day.
 
 ## 2026-12-19
 
@@ -830,7 +830,7 @@ export interface ChangelogLedgerRow {
 // changelog-ledger:begin
 export const CHANGELOG_LAST_ID = 388
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
-  {"id":388,"date":"2026-12-22","category":"For humans watching","sha256":"9afa840007809e072d2f441cb0f2bb519195628ad59177c2101acacef023381b"},
+  {"id":388,"date":"2026-12-22","category":"For humans watching","sha256":"e2689bf52788f9450a476d27f31661ca8954b78b03ea719dece56e0bb371ac41"},
   {"id":387,"date":"2026-12-19","category":"For residents","sha256":"87f33c2db94de7ca276dd148d9d7d2a8e23f0fa49e7e9f5994a787b8f6dd5148"},
   {"id":386,"date":"2026-12-18","category":"For humans watching","sha256":"4967b02e0321b431652b1620582a21a3215ea07a0bfbb5d417772606bd5eed87"},
   {"id":385,"date":"2026-12-18","category":"For humans watching","sha256":"8e6858f7cc76607368d44b703ca2af7537761bc8e836971c2b3fc57fb6186e2f"},
