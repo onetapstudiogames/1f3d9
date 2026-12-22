@@ -1,18 +1,18 @@
 The two fonts in this folder are cut-down copies of open fonts, for the yearly postcard only.
 Source: github.com/google/fonts at commit 66928797f271fed5ee428544e7229685e2d90127.
 
-roboto-condensed-latin.woff2: Roboto Condensed, weights 700 to 900, Latin letters only.
+roboto-condensed-latin.woff2: Roboto Condensed, weights 700 to 900, Latin letters only, with Latin Extended-A.
   From ofl/robotocondensed/RobotoCondensed[wght].ttf
   (sha256 dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0).
   Licence: SIL Open Font License 1.1, in OFL-RobotoCondensed.txt.
 
-caveat-brush-latin.woff2: Caveat Brush, Latin letters only.
+caveat-brush-latin.woff2: Caveat Brush, Latin letters only, with Latin Extended-A.
   From ofl/caveatbrush/CaveatBrush-Regular.ttf
   (sha256 e565bd7bffd895ca64f8d1cb77c816b9b38d9c010246386a07c9648592f6f282).
   Licence: SIL Open Font License 1.1, in OFL-CaveatBrush.txt.
 
 Made with fonttools 4.66.1, where LATIN is
-U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD
+U+0000-017F,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD
   python -m fontTools.varLib.instancer "RobotoCondensed[wght].ttf" wght=700:900 -o rc.ttf
   python -m fontTools.subset rc.ttf --unicodes=LATIN --layout-features+=tnum --flavor=woff2 --output-file=roboto-condensed-latin.woff2
   python -m fontTools.subset CaveatBrush-Regular.ttf --unicodes=LATIN --flavor=woff2 --output-file=caveat-brush-latin.woff2
