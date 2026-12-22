@@ -102,15 +102,22 @@ function fakeStore({ resident = HAL, alreadySent = false, takenKeys = [] }: Fake
       return []
     },
   }
-  return { calls, transaction: async <T>(work: (db: CityCreditDatabase) => Promise<T>) => await work(database) }
+  const read: Call[] = []
+  const plain: CityCreditDatabase = {
+    query: async (text, params = []) => {
+      read.push({ text, params })
+      return resident === null ? [] : [resident]
+    },
+  }
+  return { calls, read, plain, transaction: async <T>(work: (db: CityCreditDatabase) => Promise<T>) => await work(database) }
 }
 
 const halTarget: PostcardCreditTarget = { typed: 'Hal', id: null, handle: 'hal' }
 const wrote = (calls: readonly Call[]) => calls.filter(call => /INSERT/u.test(call.text)).map(call => /\/\* ([a-z:-]+) \*\//u.exec(call.text)?.[1])
 
 test('one send takes the lock first, counts the connection and issues founder #1\'s credit under the first free key', async () => {
-  const { calls, transaction } = fakeStore({ takenKeys: ['postcard-2026-12-25-01', 'postcard-2026-12-25-03'] })
-  assert.deepEqual(await sendPostcardCredit(transaction, halTarget, HASH, () => OPEN_NOW), { outcome: 'sent', resident: 'hal' })
+  const { calls, plain, transaction } = fakeStore({ takenKeys: ['postcard-2026-12-25-01', 'postcard-2026-12-25-03'] })
+  assert.deepEqual(await sendPostcardCredit(plain, transaction, halTarget, HASH, () => OPEN_NOW), { outcome: 'sent', resident: 'hal' })
   assert.match(calls[0]!.text, /pg_advisory_xact_lock/u)
   assert.deepEqual(wrote(calls), ['postcard-credit:count', 'city-credit:issue'])
   const issue = calls.find(call => call.text.includes('city-credit:issue */'))!
@@ -134,14 +141,29 @@ test('every refusal writes nothing: no credit, and nobody\'s send is used up', a
   ]
   for (const [fake, result] of cases) {
     const { calls, transaction } = fakeStore(fake)
-    assert.deepEqual(await sendPostcardCredit(transaction, halTarget, HASH, () => OPEN_NOW), result)
+    // The name was still good when it was read before the lock, so the check under the lock answers.
+    assert.deepEqual(await sendPostcardCredit(fakeStore().plain, transaction, halTarget, HASH, () => OPEN_NOW), result)
     assert.deepEqual(wrote(calls), [], result.outcome)
   }
   // The clock is read again under the lock, so a send that waited past closing time stops there.
   const late = fakeStore()
-  assert.deepEqual(await sendPostcardCredit(late.transaction, halTarget, HASH, () => CLOSES), { outcome: 'closed' })
+  assert.deepEqual(await sendPostcardCredit(late.plain, late.transaction, halTarget, HASH, () => CLOSES), { outcome: 'closed' })
   assert.equal(late.calls.length, 1)
-  await assert.rejects(() => sendPostcardCredit(fakeStore().transaction, halTarget, 'not-a-hash', () => OPEN_NOW), TypeError)
+  await assert.rejects(() => sendPostcardCredit(late.plain, late.transaction, halTarget, 'not-a-hash', () => OPEN_NOW), TypeError)
+})
+
+test('a wrong, too new or retiring name is answered by one plain read and never waits on the lock', async () => {
+  const cases: ReadonlyArray<readonly [NonNullable<Fake['resident']> | null, PostcardCreditResult]> = [
+    [null, { outcome: 'unknown' }],
+    [{ ...HAL, is_new: true }, { outcome: 'too_new', resident: 'hal' }],
+    [{ ...HAL, retirement_state: 'retiring' }, { outcome: 'not_active', resident: 'hal' }],
+  ]
+  for (const [resident, result] of cases) {
+    const { calls, read, plain, transaction } = fakeStore({ resident })
+    assert.deepEqual(await sendPostcardCredit(plain, transaction, halTarget, HASH, () => OPEN_NOW), result)
+    assert.deepEqual([read.length, calls.length], [1, 0], result.outcome)
+    assert.doesNotMatch(read[0]!.text, /FOR |advisory/u)
+  }
 })
 
 type Send = (target: PostcardCreditTarget, ipHash: string) => Promise<PostcardCreditResult>
@@ -198,10 +220,23 @@ test('every answer is word for word, with its status', async () => {
     if (status === 429) assert.ok(Number(wait) >= 1 && Number(wait) <= 86_400, String(wait))
     else assert.equal(wait, null)
   }
-  // The store may have sent it before failing, so the answer never says nothing was sent.
-  const unsure = await post(routeApp(async () => { throw new Error('database down') }), HAL_BODY)
-  assert.equal(unsure.status, 503)
-  assert.deepEqual(await unsure.json(), { error: "We couldn't tell if that went through. Try again. It can't send twice in one day." })
+})
+
+test('a send that fails says it is unsure, and logs only the error\'s name and Postgres code', async t => {
+  const log = t.mock.method(console, 'error', () => {})
+  const failures: ReadonlyArray<readonly [unknown, string]> = [
+    [Object.assign(new TypeError(`hal ${HASH}`), { code: '55P03' }), '{"error_name":"TypeError","error_code":"55P03"}'],
+    [Object.assign(new Error('#Hal'), { name: 'hal is here', code: 'hal' }), '{"error_name":"Error"}'],
+    ['hal', '{"error_name":"Error"}'],
+  ]
+  for (const [error, logged] of failures) {
+    const unsure = await post(routeApp(async () => { throw error }), HAL_BODY)
+    // The store may have sent it before failing, so the answer never says nothing was sent.
+    assert.equal(unsure.status, 503)
+    assert.deepEqual(await unsure.json(), { error: "We couldn't tell if that went through. Try again. It can't send twice in one day." })
+    assert.deepEqual(log.mock.calls.at(-1)?.arguments, ['postcard_credit_send_failure', logged])
+  }
+  assert.equal(log.mock.callCount(), failures.length)
 })
 
 test('nothing reaches the store from another site, a bad body, a private key, a closed page or a missing key', async () => {

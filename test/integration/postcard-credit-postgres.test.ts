@@ -33,13 +33,16 @@ function typed(resident: string) {
   return parsed.value
 }
 
-async function withCity(run: (pool: Pool, transaction: PostcardCreditTransaction) => Promise<void>): Promise<void> {
+type Send = (name: string, ipHash: string, nowMs?: () => number) => ReturnType<typeof sendPostcardCredit>
+
+async function withCity(run: (pool: Pool, send: Send) => Promise<void>): Promise<void> {
   const name = `city-postcard-credit-${process.pid}-${randomBytes(4).toString('hex')}`
   const password = randomBytes(24).toString('hex')
   docker(['run', '--detach', '--rm', '--name', name, '-p', '127.0.0.1::5432', '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17'])
   const port = Number(docker(['port', name, '5432/tcp']).match(/:(\d+)$/u)?.[1])
   // Room for 26 sends at once plus the session that holds them at the door.
   const pool = new Pool({ host: '127.0.0.1', port, user: 'postgres', password, database: 'postgres', max: 40 })
+  const plain: CityCreditDatabase = { query: async (text, params = []) => (await pool.query(text, [...params])).rows }
   const transaction: PostcardCreditTransaction = async work => {
     const client = await pool.connect()
     const database: CityCreditDatabase = { query: async (text, params = []) => (await client.query(text, [...params])).rows }
@@ -70,7 +73,7 @@ async function withCity(run: (pool: Pool, transaction: PostcardCreditTransaction
     await pool.query('ALTER TABLE residents DISABLE TRIGGER USER')
     await pool.query(`UPDATE residents SET retirement_state='retired',retirement_requested_at=clock_timestamp() - interval '31 days',retired_at=clock_timestamp() WHERE id=11`)
     await pool.query('ALTER TABLE residents ENABLE TRIGGER USER')
-    await run(pool, transaction)
+    await run(pool, (name, ipHash, nowMs = OPEN_NOW) => sendPostcardCredit(plain, transaction, typed(name), ipHash, nowMs))
   } finally {
     await pool.end()
     docker(['stop', '--time', '0', name])
@@ -107,9 +110,9 @@ const outcomes = (settled: readonly PromiseSettledResult<{ outcome: string }>[])
   settled.map(entry => entry.status === 'fulfilled' ? entry.value.outcome : 'threw').sort()
 
 test('PostgreSQL: 26 sends at the same moment from 26 connections give exactly 25 credits', { timeout: 120_000 }, async () => {
-  await withCity(async (pool, transaction) => {
+  await withCity(async (pool, sendTo) => {
     const settled = await atTheSameMoment(pool, Array.from({ length: 26 }, (_, index) =>
-      () => sendPostcardCredit(transaction, typed('Hal'), connection(index + 1), OPEN_NOW)))
+      () => sendTo('Hal', connection(index + 1))))
     assert.deepEqual(outcomes(settled), ['day_empty', ...Array.from({ length: 25 }, () => 'sent')])
     assert.deepEqual([await credits(pool), await counted(pool), await balance(pool, 7)], [25, 25, 25])
 
@@ -128,24 +131,24 @@ test('PostgreSQL: 26 sends at the same moment from 26 connections give exactly 2
     await pool.query(`ALTER TABLE city_credit_entries DISABLE TRIGGER USER`)
     await pool.query(`UPDATE city_credit_entries SET source_key = 'postcard-2020-01-01' || right(source_key, 3)`)
     await pool.query(`ALTER TABLE city_credit_entries ENABLE TRIGGER USER`)
-    assert.deepEqual(await sendPostcardCredit(transaction, typed('#8'), refused[0]!, OPEN_NOW), { outcome: 'sent', resident: 'last-one-in' })
+    assert.deepEqual(await sendTo('#8', refused[0]!), { outcome: 'sent', resident: 'last-one-in' })
     assert.deepEqual((await pool.query('SELECT ip_hash, used FROM free_credit_request_limits')).rows, [{ ip_hash: refused[0], used: 1 }])
     assert.equal(await balance(pool, 8), 1)
   })
 })
 
 test('PostgreSQL: two sends at once from one connection give exactly one credit', { timeout: 120_000 }, async () => {
-  await withCity(async (pool, transaction) => {
+  await withCity(async (pool, sendTo) => {
     const settled = await atTheSameMoment(pool, ['hal', '8'].map(name =>
-      () => sendPostcardCredit(transaction, typed(name), connection(1), OPEN_NOW)))
+      () => sendTo(name, connection(1))))
     assert.deepEqual(outcomes(settled), ['already_sent', 'sent'])
     assert.deepEqual([await credits(pool), await counted(pool), await balance(pool, 7) + await balance(pool, 8)], [1, 1, 1])
   })
 })
 
 test('PostgreSQL: a wrong name, a new or leaving resident, a closed page and a failed credit use up nobody\'s send', { timeout: 120_000 }, async () => {
-  await withCity(async (pool, transaction) => {
-    const send = (name: string, now = OPEN_NOW) => sendPostcardCredit(transaction, typed(name), connection(1), now)
+  await withCity(async (pool, sendTo) => {
+    const send = (name: string, now = OPEN_NOW) => sendTo(name, connection(1), now)
     assert.deepEqual(await send('no-such-name'), { outcome: 'unknown' })
     assert.deepEqual(await send('#404'), { outcome: 'unknown' })
     assert.deepEqual(await send('Just-Late'), { outcome: 'too_new', resident: 'just-late' })
@@ -167,10 +170,30 @@ test('PostgreSQL: a wrong name, a new or leaving resident, a closed page and a f
     assert.deepEqual([await credits(pool), await counted(pool), await balance(pool, 8)], [1, 1, 1])
 
     // Another connection may give the same resident another one, and Free Credits! keeps its own three.
-    assert.deepEqual(await sendPostcardCredit(transaction, typed('8'), connection(2), OPEN_NOW), { outcome: 'sent', resident: 'last-one-in' })
+    assert.deepEqual(await sendTo('8', connection(2)), { outcome: 'sent', resident: 'last-one-in' })
     assert.equal(await balance(pool, 8), 2)
     const query = async (text: string, params: readonly unknown[]) => (await pool.query(text, [...params])).rows
     assert.deepEqual(await submitFreeCreditRequest(query, { postUrl: 'https://example.com/post', residentHandle: 'hal' }, connection(3)), { outcome: 'queued' })
     assert.equal(await counted(pool), 3)
+  })
+})
+
+test('PostgreSQL: wrong names are answered while another send holds the lock', { timeout: 120_000 }, async () => {
+  await withCity(async (pool, sendTo) => {
+    const holder = await pool.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(`SELECT pg_advisory_xact_lock(hashtext('postcard-credit'))`)
+      const names = [...Array.from({ length: 60 }, () => 'no-such-name'), 'just-late', 'leaving-soon', 'long-gone']
+      const answers = await Promise.race([
+        Promise.all(names.map((name, index) => sendTo(name, connection(index + 1)))),
+        delay(10_000, null, { ref: false }),
+      ])
+      assert.deepEqual(answers?.map(answer => answer.outcome), [...Array.from({ length: 60 }, () => 'unknown'), 'too_new', 'not_active', 'not_active'])
+    } finally {
+      await holder.query('ROLLBACK')
+      holder.release()
+    }
+    assert.deepEqual([await credits(pool), await counted(pool)], [0, 0])
   })
 })

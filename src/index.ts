@@ -826,7 +826,7 @@ mountPostcardCreditRoute(app, {
   environment: process.env,
   nowMs: seasonNowMs,
   send: async (target, ipHash) =>
-    await sendPostcardCredit(work => runtimeDatabase.transaction(work), target, ipHash, seasonNowMs),
+    await sendPostcardCredit(runtimeDatabase, work => runtimeDatabase.transaction(work), target, ipHash, seasonNowMs),
 })
 mountAdRoutes(app, {
   publicOrigin: configuredPublicDomain().domain,

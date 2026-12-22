@@ -1,5 +1,6 @@
 import type { Hono } from 'hono'
 import { trustedBrowserForm } from '../browser-form.ts'
+import { postgresErrorCode } from '../core-primitives.ts'
 import { err } from '../core.ts'
 import { requestBody, secondsToNextUtcDay } from '../free-credit-request-route.ts'
 import { addressHashKeyReady, postcardCreditAddressHash } from '../human-pages.ts'
@@ -23,6 +24,16 @@ export interface PostcardCreditRouteOptions {
   send: (target: PostcardCreditTarget, ipHash: string) => Promise<PostcardCreditResult>
 }
 
+/** One line about a send that failed: what kind of error, never the typed name or the hash. */
+function reportSendFailure(error: unknown): void {
+  const name = error instanceof Error && /^[A-Za-z]{1,64}$/u.test(error.name) ? error.name : 'Error'
+  const code = postgresErrorCode(error)
+  console.error('postcard_credit_send_failure', JSON.stringify({
+    error_name: name,
+    ...(code && /^[0-9A-Z]{5}$/u.test(code) ? { error_code: code } : {}),
+  }))
+}
+
 /** The yearly postcard's last card: one free credit to any resident the sender picks (decision 229). */
 export function mountPostcardCreditRoute(app: Hono, options: PostcardCreditRouteOptions): void {
   app.post(POSTCARD_CREDIT_PATH, async c => {
@@ -36,7 +47,8 @@ export function mountPostcardCreditRoute(app: Hono, options: PostcardCreditRoute
     let result: PostcardCreditResult
     try {
       result = await options.send(target, postcardCreditAddressHash(c, options.environment))
-    } catch {
+    } catch (error) {
+      reportSendFailure(error)
       // The credit may have gone out before the failure, so never say nothing was sent here.
       return err(c, 503, POSTCARD_CREDIT_REFUSALS.unsure)
     }

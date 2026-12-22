@@ -93,17 +93,42 @@ function dayKeys(day: string): readonly string[] {
     `postcard-${day}-${String(index + 1).padStart(2, '0')}`)
 }
 
+/** The resident who would get the credit, or why it can't: nobody by that name, too new, or leaving. */
+async function readResident(
+  database: CityCreditDatabase,
+  target: PostcardCreditTarget,
+  lock: '' | 'FOR SHARE',
+): Promise<Readonly<{ residentId: number; resident: string }> | PostcardCreditResult> {
+  const residents = await database.query(`
+    /* postcard-credit:resident */
+    SELECT id, handle, joined_at >= $3::timestamptz AS is_new, retirement_state
+    FROM residents WHERE id = $1::integer OR handle = $2::text
+    ${lock}
+  `, [target.id, target.handle, POSTCARD_EDITION.opensAt])
+  const residentId = positiveId(residents[0]?.id)
+  if (residentId === null) return Object.freeze({ outcome: 'unknown' as const })
+  const resident = String(residents[0]?.handle)
+  if (residents[0]?.is_new !== false) return Object.freeze({ outcome: 'too_new' as const, resident })
+  if (residents[0]?.retirement_state !== 'active') return Object.freeze({ outcome: 'not_active' as const, resident })
+  return Object.freeze({ residentId, resident })
+}
+
 /**
  * Sends one credit, or says why not. The lock lets one send through at a time, and the credit
  * and the connection's count commit together; every refusal writes neither.
  */
 export async function sendPostcardCredit(
+  plain: CityCreditDatabase,
   transaction: PostcardCreditTransaction,
   target: PostcardCreditTarget,
   ipHash: string,
   nowMs: () => number,
 ): Promise<PostcardCreditResult> {
   if (!IP_HASH.test(ipHash)) throw new TypeError('postcard credit address hash is invalid')
+  // One read outside the transaction, so a flood of wrong names never waits on the lock. All of
+  // it is checked again under the lock.
+  const early = await readResident(plain, target, '')
+  if ('outcome' in early) return early
   return await transaction(async database => {
     await database.query('SELECT pg_advisory_xact_lock(hashtext($1::text))', [SEND_LOCK])
     // Read again under the lock: a send may have waited past closing time.
@@ -114,17 +139,9 @@ export async function sendPostcardCredit(
     const day = String(days[0]?.day)
     await database.query('/* postcard-credit:sweep */ DELETE FROM free_credit_request_limits WHERE day < $1::date', [day])
 
-    const residents = await database.query(`
-      /* postcard-credit:resident */
-      SELECT id, handle, joined_at >= $3::timestamptz AS is_new, retirement_state
-      FROM residents WHERE id = $1::integer OR handle = $2::text
-      FOR SHARE
-    `, [target.id, target.handle, POSTCARD_EDITION.opensAt])
-    const residentId = positiveId(residents[0]?.id)
-    if (residentId === null) return Object.freeze({ outcome: 'unknown' as const })
-    const resident = String(residents[0]?.handle)
-    if (residents[0]?.is_new !== false) return Object.freeze({ outcome: 'too_new' as const, resident })
-    if (residents[0]?.retirement_state !== 'active') return Object.freeze({ outcome: 'not_active' as const, resident })
+    const found = await readResident(database, target, 'FOR SHARE')
+    if ('outcome' in found) return found
+    const { residentId, resident } = found
 
     const sentToday = await database.query(`/* postcard-credit:connection */
       SELECT used FROM free_credit_request_limits WHERE ip_hash = $1::text AND day = $2::date`, [ipHash, day])
