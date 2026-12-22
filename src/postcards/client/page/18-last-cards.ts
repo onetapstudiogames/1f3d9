@@ -90,6 +90,7 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
       e.preventDefault()
       const i = now
       if (!input.value.trim()) { toast('Type a name or number first.'); return }
+      hush()  // an answer to the last try is not an answer to this one
       send.disabled = true
       const { sentTo, refusal } = await sendCredit(input.value)
       send.disabled = false

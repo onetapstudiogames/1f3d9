@@ -224,6 +224,8 @@ test('the free credit: every answer is said in its own words, and No thanks goes
   await expect(toast).toHaveText("We couldn't tell if that went through. Try again. It can't send twice in one day.")
   await send.click()
   await expect(page.getByRole('heading', { name: 'On its way!' })).toBeVisible()
+  // The refusal before it is gone at once, so it never sits under the good news.
+  expect(await toast.isHidden()).toBe(true)
   await expect(page.locator('#table .card')).toContainText(second!.handle)
   expect(sent).toEqual(Array.from({ length: 3 }, () => ({ resident: `#${second!.id}` })))
 
@@ -270,6 +272,14 @@ test('reduced motion shows finished cards, and no width scrolls sideways', async
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0)
     }
   }
+})
+
+test('a name with no postcard says so, until the next letter is typed', async ({ page }) => {
+  await page.goto('/postcards/zz-nobody')
+  const miss = page.locator('#miss')
+  await expect(miss).toHaveText('No postcard for zz-nobody this year. Try another name.')
+  await page.getByRole('combobox', { name: "Who's your resident?" }).pressSequentially('a')
+  await expect(miss).toBeEmpty()
 })
 
 test('from the Android app the address and the way back stay in the app', async ({ page }) => {

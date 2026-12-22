@@ -11,6 +11,7 @@ export const POSTCARD_PAGE_PART_20_START = `  // While the postcard is open, the
     if (document.activeElement === $('who')) drawNames()
   }).catch(() => {})  // Without the list a typed name still opens.
 
+  $('who').addEventListener('input', () => { $('miss').textContent = '' })
   $('form').addEventListener('submit', e => { e.preventDefault(); openPostcard($('who').value) })
   $('next').addEventListener('click', () => { if (now === deck.length - 1) another(); else show(now + 1, 1) })
   $('prev').addEventListener('click', back)

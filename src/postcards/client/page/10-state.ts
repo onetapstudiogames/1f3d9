@@ -40,11 +40,15 @@ export const POSTCARD_PAGE_PART_10_STATE = `  const YEAR = ${POSTCARD_EDITION.ye
   }
 
   let toastTimer = 0
+  function hush() {
+    clearTimeout(toastTimer)
+    $('toast').hidden = true
+  }
   function toast(text, ms = 2600) {
+    hush()
     $('toast').textContent = text
     $('toast').hidden = false
-    clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => { $('toast').hidden = true }, ms)
+    toastTimer = setTimeout(hush, ms)
   }
 
   // A longer sentence stays up longer.

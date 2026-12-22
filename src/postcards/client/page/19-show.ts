@@ -32,6 +32,7 @@ export const POSTCARD_PAGE_PART_19_SHOW = `  const NAMES = '/api/postcards/' + Y
     if (i < 0 || i >= deck.length) return
     const held = document.activeElement, losesFocus = $('table').contains(held) || (held === $('share') && i >= home)
     now = i
+    hush()
     clearTable(dir)
     const card = deck[i]()
     card.classList.add('in')
