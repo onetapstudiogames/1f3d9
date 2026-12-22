@@ -120,6 +120,7 @@ import { prefersHtml } from './http-accept.ts'
 import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
 import { seasonNowMs } from './season/clock.ts'
 import { mountSeasonRoutes } from './season/routes.ts'
+import { mountPostcardAssetRoutes } from './postcards/asset-routes.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   CHANGELOG_ENTRIES,
@@ -843,6 +844,7 @@ mountChangelogRoutes(app)
 mountLegalRoutes(app)
 mountAppPages(app)
 mountSeasonRoutes(app)
+mountPostcardAssetRoutes(app)
 app.get('/buy', c => {
   if (!PAYPAL_PURCHASES_READY) return unavailableBuy(c)
   c.header('Cache-Control', 'no-store')
