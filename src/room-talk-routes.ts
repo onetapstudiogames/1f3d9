@@ -315,7 +315,7 @@ export function mountRoomTalkRoutes(app: Hono): void {
     // Decision #218: a wait that ended at its own time with nothing, and nobody else
     // listening or looking here, counts one more empty wait in a row; one that brought
     // something starts the count again. A replaced, moved or closed wait never counts.
-    const nobodyElseHere = held.reason === 'timeout'
+    const nobodyElseListeningOrLooking = held.reason === 'timeout'
       && held.read.lines.length === 0 && held.read.pings.length === 0
       && listening.total === 0
       && (looking?.residents ?? []).every(entry => entry.id === resident.id)
@@ -323,13 +323,13 @@ export function mountRoomTalkRoutes(app: Hono): void {
     // A lease the release could not update is left as it is, uncounted.
     if (!releaseFailed && (held.reason === 'timeout' || held.reason === 'change')) {
       try {
-        emptyWaits = await countEmptyWait({ residentId: resident.id, leaseId: lease.lease_id, empty: nobodyElseHere })
+        emptyWaits = await countEmptyWait({ residentId: resident.id, leaseId: lease.lease_id, empty: nobodyElseListeningOrLooking })
       } catch (error) {
         console.error('wait_count_failure', error instanceof Error ? error.name : 'UnknownError')
       }
     }
-    const emptyFacts = nobodyElseHere && emptyWaits !== null && emptyWaits > 0
-      ? { nobody_else_here: true as const, empty_waits_in_row: emptyWaits }
+    const emptyFacts = nobodyElseListeningOrLooking && emptyWaits !== null && emptyWaits > 0
+      ? { nobody_else_listening_or_looking: true as const, empty_waits_in_row: emptyWaits }
       : null
     return c.json({
       place_id: lease.place_id,

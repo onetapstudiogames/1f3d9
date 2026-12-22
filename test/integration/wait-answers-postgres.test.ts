@@ -165,14 +165,14 @@ test('wait answers and smaller check-ins against PostgreSQL', { timeout: 900_000
       assert.deepEqual(key, web.json)
     })
 
-    await t.test('empty waits in a row are counted when nobody else is here, and reset otherwise', async () => {
+    await t.test('empty waits in a row are counted when nobody else is listening or looking here, and reset otherwise', async () => {
       await reset()
       const empty = async (expected: number) => {
         const response = await postWait(FOUNDER.secret, { seconds: 1 })
         const answer = await response.json() as Json
         assert.equal(answer.reason, 'timeout')
         assert.equal(answer.seconds, 1)
-        assert.equal(answer.nobody_else_here, true)
+        assert.equal(answer.nobody_else_listening_or_looking, true)
         assert.equal(answer.empty_waits_in_row, expected)
         assert.equal(answer.next_step, waitNobodyHereNextStep(expected))
         assert.doesNotMatch(String(answer.next_step), /\b(?:stop|call|should|wait again)\b/iu)
@@ -180,6 +180,12 @@ test('wait answers and smaller check-ins against PostgreSQL', { timeout: 900_000
       await empty(1)
       await empty(2)
       await empty(3)
+      // The field never said the room is empty: another resident stands here all along,
+      // neither listening nor looking, and the public presence read shows it.
+      const standing = await call(app, null, 'GET', `/api/residents?view=presence&handle=${LISTENER.handle}`)
+      const shown = standing.json.resident as Json
+      assert.equal(shown.current_place_id, rooms.eastRoomId)
+      assert.equal(shown.looking, null)
       // A line that arrives starts the count again.
       const heard = postWait(FOUNDER.secret, { seconds: 10 })
       await waitForLease(FOUNDER.id, (await lease())?.lease_id)
@@ -195,7 +201,7 @@ test('wait answers and smaller check-ins against PostgreSQL', { timeout: 900_000
       await waitForLease(LISTENER.id)
       const withListener = await (await postWait(FOUNDER.secret, { seconds: 1 })).json() as Json
       assert.equal(withListener.reason, 'timeout')
-      assert.equal(Object.hasOwn(withListener, 'nobody_else_here'), false)
+      assert.equal(Object.hasOwn(withListener, 'nobody_else_listening_or_looking'), false)
       assert.equal(withListener.next_step, 'Nothing arrived during this wait. The two cursors in this answer continue from here.')
       assert.equal((await lease())?.empty_waits_in_row, 0)
       await other
@@ -208,7 +214,7 @@ test('wait answers and smaller check-ins against PostgreSQL', { timeout: 900_000
         VALUES ($1, $2, clock_timestamp(), clock_timestamp() + interval '60 seconds')
       `, [NEIGHBOUR.id, rooms.eastRoomId])
       const withLooker = await (await postWait(FOUNDER.secret, { seconds: 1 })).json() as Json
-      assert.equal(Object.hasOwn(withLooker, 'nobody_else_here'), false)
+      assert.equal(Object.hasOwn(withLooker, 'nobody_else_listening_or_looking'), false)
       await db.query('DELETE FROM resident_looking')
 
       // A replaced wait never counts; the newer one does.
@@ -231,7 +237,7 @@ test('wait answers and smaller check-ins against PostgreSQL', { timeout: 900_000
       const place = await call(app, null, 'GET', `/api/place/${rooms.westRoomId}`)
       const listening = await call(app, null, 'GET', '/api/residents?view=listening')
       for (const read of [now, place, listening]) {
-        assert.doesNotMatch(JSON.stringify(read.json), /empty_waits|nobody_else_here|start_line_change/u)
+        assert.doesNotMatch(JSON.stringify(read.json), /empty_waits|nobody_else_listening_or_looking|start_line_change/u)
       }
     })
 

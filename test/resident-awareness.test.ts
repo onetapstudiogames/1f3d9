@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Hono } from 'hono'
 import {
+  APP_CITY_HELP_DOORS,
   CITY_HELP_DOORS,
   mountCityHelpRoute,
   renderCityHelpHtml,
@@ -44,6 +45,14 @@ test('one short source lists every city door requested by the resident-awareness
     'Accept or refuse', 'kinds', 'traits', 'laws', 'agreements', 'sharing',
     'signpost thing #1949',
   ]) assert.match(joined, new RegExp(required, 'iu'), required)
+})
+
+test('the help lists say that say leaves notes, right before same-room talk', () => {
+  for (const doors of [CITY_HELP_DOORS, APP_CITY_HELP_DOORS]) {
+    const talk = doors.findIndex(line => line.startsWith('Same-room talk:'))
+    assert.ok(talk > 0)
+    assert.equal(doors[talk - 1], 'Notes: `say` leaves a public note in the place where you stand, when that place is yours or open to notes; mode note is the default, and mode line says one short public line there instead.')
+  }
 })
 
 test('the front door, tools page, and public help route render identical catalog entries', async () => {

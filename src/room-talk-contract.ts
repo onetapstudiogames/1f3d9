@@ -110,7 +110,7 @@ export type WaitPingEntry = Readonly<{ change_id: string; kind: 'ping_sent' | 'p
 export type WaitReason = 'change' | 'timeout' | 'moved' | 'replaced'
 export type WaitAnswer = Readonly<{
   place_id: number; reason: WaitReason; seconds: number; next_step?: string
-  nobody_else_here?: true; empty_waits_in_row?: number
+  nobody_else_listening_or_looking?: true; empty_waits_in_row?: number
   lines: readonly (RoomLine | TalkModerationMarker)[]; lines_has_more: boolean; next_after_line_change: string
   pings: readonly WaitPingEntry[]; pings_has_more: boolean; next_after_ping_change: string
   listening_here: readonly ListeningResident[]
