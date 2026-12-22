@@ -1,8 +1,10 @@
 // The first screen, the buttons, keys and swipes, and what happens when the page opens.
 export const POSTCARD_PAGE_PART_20_START = `  // While the postcard is open, the city's own list of names comes along for the free credit.
-  const cityResidents = OPEN
-    ? read('/api/window?view=directory', 8000).then(city => city.residents.filter(resident => !resident.retirement_state)).catch(() => null)
-    : Promise.resolve(null)
+  // The postcard never waits for it.
+  if (OPEN) read('/api/window?view=directory', 8000).then(({ residents }) => {
+    city = residents.filter(resident => !resident.retirement_state)
+    addCredit()
+  }).catch(() => {})  // Without it there is no credit card.
 
   let names = []
   const drawNames = picker($('who'), () => names, openPostcard)
@@ -26,15 +28,17 @@ export const POSTCARD_PAGE_PART_20_START = `  // While the postcard is open, the
     if (e.key === 'ArrowLeft') back()
   })
 
-  // A swipe turns the card. So does a tap: the left side goes back, the rest goes on.
+  // A swipe turns the card. So does a tap: the left side goes back, the rest goes on. On the
+  // credit card a tap on the paper only puts a phone's keyboard away.
   let from = null
   $('table').addEventListener('pointerdown', e => { from = e.target.closest('button, form') ? null : e.clientX })
   $('table').addEventListener('pointercancel', () => { from = null })
   $('table').addEventListener('pointerup', e => {
     if (from === null) return
-    const moved = e.clientX - from, { left, width } = $('table').getBoundingClientRect()
+    const moved = e.clientX - from, isSwipe = Math.abs(moved) > 40, { left, width } = $('table').getBoundingClientRect()
     from = null
-    const dir = Math.abs(moved) > 40 ? (moved < 0 ? 1 : -1) : e.clientX - left < width * .28 ? -1 : 1
+    if (!isSwipe && deck[now] === freeCredit) return
+    const dir = isSwipe ? (moved < 0 ? 1 : -1) : e.clientX - left < width * .28 ? -1 : 1
     show(now + dir, dir)
   })
 

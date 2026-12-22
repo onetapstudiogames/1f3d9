@@ -273,6 +273,11 @@ test('only this page may load the city\'s fonts and its own pictures; nothing is
   assert.deepEqual([...new Set(POSTCARD_PAGE_JS.replaceAll('http://www.w3.org/2000/svg', '').match(/https?:\/\/[^'"/]+/gu))], ['https://1f3d9.com'])
 })
 
+test('the back of the card that turns over keeps its postmark to itself in Firefox and Safari', () => {
+  // Without this both draw the back's postmark, backwards, over the front. CI's Chromium never did.
+  assert.match(POSTCARD_PAGE_CSS, /^\.turn \.side \{ isolation: isolate; \}$/mu)
+})
+
 test('the whole numbers file is never served, and the page\'s own files carry no resident', async () => {
   for (const path of ['/postcards/2026.json', '/src/postcards/2026.json', `${NAMES}.json`]) {
     const response = await site.request(path)

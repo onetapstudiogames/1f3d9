@@ -46,6 +46,7 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
         cache: 'no-store',
         redirect: 'error',
         referrerPolicy: 'same-origin',
+        referrer: '/postcards',  // not whose postcard was open
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ resident }),
       })
@@ -74,15 +75,14 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
     setTimeout(land, 1500)
   }
 
-  // residents is everyone in the city who is not retiring or retired, for the names as you type.
-  function freeCredit(residents) {
+  function freeCredit() {
     const form = el('give', undefined, 'form'), input = el('', undefined, 'input'), wrap = el('pickwrap')
     const send = el('btn', 'Send a free credit', 'button'), skip = el('nah', 'No thanks', 'button')
     const card = paper(postage('', 'DEC 25', '?'), form)
     Object.assign(input, { id: 'gift', placeholder: 'Name or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 80 })
     input.setAttribute('aria-label', 'Resident who gets the credit, name or number')
     wrap.append(input)
-    picker(input, () => residents)
+    picker(input, () => city)
     skip.type = 'button'
     skip.addEventListener('click', () => show(now + 1, 1))
     form.append(heading('note', 'One left. Who gets it?'), wrap, send, skip, el('fine', 'You can send one a day. 25 go out a day in total.', 'p'))
@@ -101,10 +101,19 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
   }
 
   // Every card for this resident, in order. Without a list of the city there is no credit card.
-  function layOut(p, residents) {
+  function layOut(p) {
     const cards = statCards(p)
     home = cards.length
-    deck = [...cards, () => hiFrom(p), ...(residents ? [() => freeCredit(residents)] : []), () => goodbye(p)]
+    deck = [...cards, () => hiFrom(p), ...(city ? [freeCredit] : []), () => goodbye(p)]
+  }
+
+  // When the city's list comes after the postcard has opened, the credit card still goes in
+  // before the last card, unless the visitor is already on that one.
+  function addCredit() {
+    const last = deck.length - 1
+    if (now >= last) return
+    deck.splice(last, 0, freeCredit)
+    $('bars').append(el('', undefined, 'i'))
   }
 
 `

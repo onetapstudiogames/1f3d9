@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 // The names, first notes and portraits are pretend (e2e/helpers/oauth-test-server/postcards.ts).
 
 const NAMES_PATH = '/api/postcards/2026'
+const CITY_LIST = /\/api\/window\?view=directory$/u
 const EVERY_CARD_MS = 240_000
 
 type Name = Readonly<{ id: number; handle: string }>
@@ -32,6 +33,14 @@ const heading = (page: Page) => page.locator('#table .card:not(.gone) h2')
 const credit = (page: Page) => page.getByRole('heading', { name: 'One left. Who gets it?' })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
+/** Opens a shared link and waits for the city's own list too, which brings the credit card. */
+async function openWithCity(page: Page, handle: string): Promise<void> {
+  const city = page.waitForResponse(CITY_LIST)
+  await page.goto(`/postcards/${handle}`)
+  await city
+  await expect(heading(page)).toBeVisible()
+}
+
 async function goToCredit(page: Page): Promise<void> {
   for (let i = 0; i < 25 && !await credit(page).isVisible(); i += 1) await page.keyboard.press('ArrowRight')
   await expect(credit(page)).toBeVisible()
@@ -40,7 +49,7 @@ async function goToCredit(page: Page): Promise<void> {
 test.beforeEach(async ({ page }) => {
   await serverDay(page, '2026-12-23')
   const names = await everyName(page)
-  await page.route(/\/api\/window\?view=directory$/u, route => route.fulfill({
+  await page.route(CITY_LIST, route => route.fulfill({
     json: { places: [], residents: names.map(({ id, handle }) => ({ type: 'resident', id, handle })) },
   }))
   await page.addInitScript(() => {
@@ -58,13 +67,28 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => { await serverDay(page, null) })
 
+/** Holds what matches back until the returned function lets it through. */
+async function hold(page: Page, what: RegExp): Promise<() => void> {
+  let release = () => {}
+  const held = new Promise<void>(done => { release = done })
+  await page.route(what, async route => {
+    await held
+    await route.fallback()
+  })
+  return release
+}
+
 for (const [width, height] of [[390, 780], [320, 640]] as const) {
   test(`every card of every resident has a heading and fits at ${width} wide`, async ({ page }) => {
     test.setTimeout(EVERY_CARD_MS)
     await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const names = await everyName(page)
+    const city = page.waitForResponse(CITY_LIST)
     await page.goto('/postcards')
+    await city
+    expect(await page.evaluate(() => [...document.querySelectorAll('#start *')]
+      .filter(part => part.getBoundingClientRect().right > innerWidth).map(part => part.id || part.tagName))).toEqual([])
     await page.evaluate(() => Promise.all(['900 40px "Postcard Block"', '700 40px "Postcard Block"', '400 40px "Postcard Hand"'].map(font => document.fonts.load(font))))
     const { cards, problems } = await page.evaluate(async handles => {
       const TEXT = '.h,.k,.s,.n,.big,.ll,.sg,.bz,.neon,.tag,.note,.facts div,.receipt,.lane b,.lane small,.house em,.plate,.strip,.floor,.by,.say1,.fine,.btn,.nah,.month,.stamp'
@@ -158,6 +182,49 @@ test('a visit: a name from the list, the keys, a picture shared from a tap, and 
   expect(problems).toEqual([])
 })
 
+for (const [width, height] of [[844, 390], [390, 664]] as const) {
+  test(`the share sheet says what it did where it can be read, and closes, at ${width} by ${height}`, async ({ page }) => {
+    const [first] = await everyName(page)
+    await page.setViewportSize({ width, height })
+    await page.goto(`/postcards/${first!.handle}`)
+    await button(page, 'Share').click()
+    const sheet = page.getByRole('dialog', { name: 'Share this postcard' })
+    await sheet.getByRole('button', { name: 'Copy link', exact: true }).click()
+    await expect(page.locator('#toast')).toHaveText('Link copied.')
+    expect(await page.evaluate(() => {
+      const toast = document.querySelector('#toast')!, { left, right, top, bottom } = toast.getBoundingClientRect()
+      const isOnTop = document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === toast
+      const covered = [...document.querySelectorAll('#sheet button')].filter(under => {
+        const box = under.getBoundingClientRect()
+        return box.left < right && box.right > left && box.top < bottom && box.bottom > top
+      })
+      return { isOnTop, covered: covered.map(under => under.textContent) }
+    })).toEqual({ isOnTop: true, covered: [] })
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(sheet).toBeHidden()
+  })
+}
+
+test('the city\'s two fonts draw every Latin Extended-A letter themselves', async ({ page }) => {
+  await page.goto('/postcards')
+  expect(await page.evaluate(async () => {
+    const pen = document.createElement('canvas').getContext('2d')!
+    const missing: string[] = []
+    for (const font of ['900 40px "Postcard Block"', '400 40px "Postcard Hand"']) {
+      await document.fonts.load(font)
+      const wide = (letter: string, fallback: string) => {
+        pen.font = `${font}, ${fallback}`
+        return pen.measureText(letter).width
+      }
+      for (let code = 0x100; code < 0x17f; code += 1) {
+        const letter = String.fromCharCode(code)
+        if (wide(letter, 'monospace') !== wide(letter, 'serif')) missing.push(`${font} ${letter}`)
+      }
+    }
+    return missing
+  })).toEqual([])
+})
+
 test('the shared picture keeps the hardest names on the card', async ({ page }) => {
   test.setTimeout(EVERY_CARD_MS)
   const byRoom = new Map<string, string>()
@@ -208,8 +275,7 @@ test('the free credit: every answer is said in its own words, and No thanks goes
     await route.fulfill(answers[sent.length - 1]!)
   })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto(`/postcards/${first!.handle}`)
-  await expect(heading(page)).toBeVisible()
+  await openWithCity(page, first!.handle)
   await goToCredit(page)
 
   const send = button(page, 'Send a free credit')
@@ -229,19 +295,53 @@ test('the free credit: every answer is said in its own words, and No thanks goes
   await expect(page.locator('#table .card')).toContainText(second!.handle)
   expect(sent).toEqual(Array.from({ length: 3 }, () => ({ resident: `#${second!.id}` })))
 
-  await page.reload()
-  await expect(heading(page)).toBeVisible()
+  await openWithCity(page, first!.handle)
   await goToCredit(page)
   await button(page, 'No thanks').click()
+  await expect(page.getByRole('heading', { name: `That was ${first!.handle}'s 2026` })).toBeVisible()
+})
+
+test('a send reaches the city without saying whose postcard was open', async ({ page }) => {
+  const [first, second] = await everyName(page)
+  await openWithCity(page, first!.handle)
+  await goToCredit(page)
+  await page.locator('#gift').fill(second!.handle)
+  await page.keyboard.press('Escape')
+  const [request] = await Promise.all([page.waitForRequest('**/api/postcards/credit'), button(page, 'Send a free credit').click()])
+  // The real route answers here, so its own check of where the send came from has passed.
+  await expect(page.getByRole('heading', { name: 'On its way!' })).toBeVisible()
+  const origin = new URL(page.url()).origin
+  const { referer, origin: from } = await request.allHeaders()
+  expect({ referer, from }).toEqual({ referer: `${origin}/postcards`, from: origin })
+})
+
+test('a tap on the credit card\'s empty paper only puts the keyboard away; a swipe still goes on', async ({ page }) => {
+  const [first] = await everyName(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openWithCity(page, first!.handle)
+  await goToCredit(page)
+  await page.locator('#gift').click()
+  const { x, y, width, height } = (await page.locator('#table .card').boundingBox())!
+  for (const side of [.1, .4]) {
+    await page.mouse.click(x + width * side, y + height * .1)
+    await expect(credit(page)).toBeVisible()
+    await expect(page.locator('#gift')).not.toBeFocused()
+  }
+  await page.mouse.move(x + width * .6, y + height * .1)
+  await page.mouse.down()
+  await page.mouse.move(x + width * .2, y + height * .1)
+  await page.mouse.up()
   await expect(page.getByRole('heading', { name: `That was ${first!.handle}'s 2026` })).toBeVisible()
 })
 
 test('without the city\'s list, or after closing day, the credit card is left out and the end card stays', async ({ page }) => {
   const [first] = await everyName(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const headings = async () => {
+  const headings = async (open = async () => {
     await page.goto(`/postcards/${first!.handle}`)
     await expect(heading(page)).toBeVisible()
+  }) => {
+    await open()
     const seen: (string | null)[] = []
     for (let i = await page.locator('#bars i').count(); i > 0; i -= 1) {
       seen.push(await heading(page).textContent())
@@ -249,15 +349,77 @@ test('without the city\'s list, or after closing day, the credit card is left ou
     }
     return seen
   }
-  const open = await headings()
+  const open = await headings(() => openWithCity(page, first!.handle))
   expect(open.slice(-3)).toEqual(['Hi from', 'One left. Who gets it?', `That was ${first!.handle}'s 2026`])
   const closed = open.filter(text => text !== 'One left. Who gets it?')
 
   await serverDay(page, '2027-01-02')
   expect(await headings()).toEqual(closed)
   await serverDay(page, '2026-12-23')
-  await page.route(/\/api\/window\?view=directory$/u, route => route.abort())
+  await page.route(CITY_LIST, route => route.abort())
   expect(await headings()).toEqual(closed)
+})
+
+test('a shared link shows the cover, then the postcard, and never waits for the city\'s list', async ({ page }) => {
+  const [first] = await everyName(page)
+  const bars = page.locator('#bars i')
+  const theEnd = page.getByRole('heading', { name: `That was ${first!.handle}'s 2026` })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const isAtTheEnd of [false, true]) {
+    const sendNumbers = await hold(page, new RegExp(`${NAMES_PATH}/${first!.handle}$`, 'u'))
+    const sendCity = await hold(page, CITY_LIST)
+    await page.goto(`/postcards/${first!.handle}`)
+    await expect(page.locator('#hero .bg')).toBeVisible()
+    for (const part of ['#close', '#form', '.how', '#show']) await expect(page.locator(part)).toBeHidden()
+
+    sendNumbers()
+    await expect(heading(page)).toHaveText('Greetings from')
+    await expect(page.locator('#hero')).toBeHidden()
+    const cards = await bars.count()
+    if (isAtTheEnd) for (let i = 1; i < cards; i += 1) await page.keyboard.press('ArrowRight')
+    const city = page.waitForResponse(CITY_LIST)
+    sendCity()
+    await (await city).finished()
+    if (isAtTheEnd) {
+      // Too late: the last card stays the last card.
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await expect(theEnd).toBeVisible()
+      await expect(button(page, 'Another')).toBeVisible()
+      await expect(bars).toHaveCount(cards)
+      return
+    }
+    await expect(bars).toHaveCount(cards + 1)
+    await goToCredit(page)
+    await page.keyboard.press('ArrowRight')
+    await expect(theEnd).toBeVisible()
+    await expect(page.locator('#bars i.on')).toHaveCount(cards + 1)
+  }
+})
+
+test('a shared link that does not load keeps its name, so Open and a reload both try it again', async ({ page }) => {
+  const [first] = await everyName(page)
+  const path = `/postcards/${first!.handle}`
+  let isDown = true
+  await page.route(`**${NAMES_PATH}/${first!.handle}`, route => isDown ? route.fulfill({ status: 500, body: 'no answer' }) : route.continue())
+  for (const again of [() => button(page, 'Open').click(), () => page.reload()]) {
+    isDown = true
+    await page.goto(path)
+    await expect(page.locator('#miss')).toHaveText("That didn't load. Try again.")
+    await expect(page.getByRole('combobox', { name: "Who's your resident?" })).toHaveValue(first!.handle)
+    expect(new URL(page.url()).pathname).toBe(path)
+    isDown = false
+    await again()
+    await expect(heading(page)).toHaveText('Greetings from')
+  }
+})
+
+test('How it works never slides the postcard over Close on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/postcards')
+  await page.locator('.how summary').click()
+  await expect(page.getByRole('link', { name: 'Leave my resident out' })).toBeVisible()
+  await page.getByRole('link', { name: 'Close', exact: true }).click({ trial: true, timeout: 5_000 })
 })
 
 test('reduced motion shows finished cards, and no width scrolls sideways', async ({ page }) => {

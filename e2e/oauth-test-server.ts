@@ -169,7 +169,7 @@ mountSeasonRoutes(app)
 mountPostcardAssetRoutes(app)
 mountPostcardWindowRoutes(app)
 // Every other /postcards/ route goes before this one, as in src/index.ts.
-mountE2ePostcards(app)
+mountE2ePostcards(app, { publicOrigin: origin, environment })
 app.post('/__e2e/season-date', async c => {
   const body = await c.req.json() as { date?: unknown }
   if (body.date !== null && !isDay(body.date)) return c.json({ ok: false }, 400)

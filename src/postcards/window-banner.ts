@@ -58,17 +58,18 @@ export function withPostcardOnWindow(html: string, fromApp: boolean): string {
 export const POSTCARD_WINDOW_CSS = `${POSTCARD_SHARED_CSS}
 /* The banner. Its row reaches past the sign on both sides, as the row of buttons under it does. */
 .yprow { grid-column: 1 / -1; margin-inline: calc(-1rem - 4px); padding: 6px 12px 26px; background: var(--night); }
-.yp { position: relative; container-type: inline-size; height: 252px; border: 4px solid var(--edge); outline: 3px solid var(--signal); box-shadow: 9px 9px 0 rgba(0,0,0,.5); background: var(--night); }
+.yp { position: relative; container-type: inline-size; min-height: 252px; border: 4px solid var(--edge); outline: 3px solid var(--signal); box-shadow: 9px 9px 0 rgba(0,0,0,.5); background: var(--night); }
 .yp > canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .ypsnow { z-index: 2; pointer-events: none; }
-.yptext { position: absolute; z-index: 3; left: 16px; top: 38px; }
+/* In the flow, so that the banner grows with large text. */
+.yptext { position: relative; z-index: 3; width: fit-content; margin: 38px 0 4px 16px; }
 .ypk { margin: 0 0 10px; font: 400 24px/1.05 var(--hand); color: var(--signal); rotate: -2deg; white-space: nowrap; text-shadow: 2px 2px 0 var(--edge); }
 .yph { margin: 0 0 16px; max-width: 165px; font: 900 35px/.9 var(--block); letter-spacing: -.03em; text-transform: uppercase; color: var(--paper); text-shadow: 3px 3px 0 var(--edge); }
-.yptext .btn, .mbtn .btn { display: inline-block; text-decoration: none; }
+.yptext .btn, .mbtn .btn { display: inline-block; vertical-align: top; text-decoration: none; }
 .ypcard { position: absolute; z-index: 2; right: 4px; top: 92px; width: min(47%, 210px); aspect-ratio: 3/2; rotate: 6deg; }
 @container (max-width: 330px) { .yph { font-size: 28px; } .ypcard { width: 43%; } }
 @container (min-width: 700px) {
-  .yptext { left: 34px; top: 46px; }
+  .yptext { margin: 46px 0 4px 34px; }
   .ypk { font-size: 32px; }
   .yph { max-width: 340px; font-size: 46px; margin-bottom: 22px; }
   .ypcard { width: 286px; right: 46px; top: 30px; }

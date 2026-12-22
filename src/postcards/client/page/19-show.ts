@@ -49,11 +49,15 @@ export const POSTCARD_PAGE_PART_19_SHOW = `  const NAMES = '/api/postcards/' + Y
     if (i === home - 1) setTimeout(() => { if (now === i) shot(home).catch(() => {}) }, 900)
   }
 
-  function firstScreen(message) {
+  // A name that didn't load stays in the box, and the address stays as it was, so that Open and
+  // a reload both try it again.
+  function firstScreen(message, unloaded = '') {
     $('show').hidden = true
     $('start').hidden = false
+    $('start').classList.remove('cover')
     $('miss').textContent = message
-    place(null)
+    if (unloaded) $('who').value = unloaded
+    else place(null)
   }
 
   function another() {
@@ -74,12 +78,12 @@ export const POSTCARD_PAGE_PART_19_SHOW = `  const NAMES = '/api/postcards/' + Y
     if (!typed) { $('miss').textContent = 'Type a name or number first.'; return }
     $('open').disabled = true
     try {
-      const [postcard, residents] = await Promise.all([read(NAMES + '/' + encodeURIComponent(typed), 15000), cityResidents])
+      const postcard = await read(NAMES + '/' + encodeURIComponent(typed), 15000)
       if (own !== opening) return
       const usedForm = $('start').contains(document.activeElement)
       forgetShots()
       who = postcard
-      layOut(postcard, residents)
+      layOut(postcard)
       $('miss').textContent = ''
       $('bars').replaceChildren(...deck.map(() => el('', undefined, 'i')))
       $('table').replaceChildren()
@@ -89,7 +93,9 @@ export const POSTCARD_PAGE_PART_19_SHOW = `  const NAMES = '/api/postcards/' + Y
       show(0, 1)
       if (usedForm) $('next').focus({ preventScroll: true })
     } catch (error) {
-      if (own === opening) firstScreen(error.status === 404 ? missing(typed) : "That didn't load. Try again.")
+      if (own !== opening) return
+      if (error.status === 404) firstScreen(missing(typed))
+      else firstScreen("That didn't load. Try again.", typed)
     } finally {
       if (own === opening) $('open').disabled = false
     }

@@ -176,14 +176,25 @@ test('nothing runs off the page or over the postcard at any width, with the ad s
       const words = document.createRange()
       words.selectNodeContents(document.querySelector('.yph')!)
       return {
+        height: box('.yp').height,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         gap: box('.ypcard').left - words.getBoundingClientRect().right,
         buttonInside: box('.yp').bottom - box('#postcard-open').bottom,
         cardInside: box('.yp').bottom - box('.ypcard').bottom,
       }
     })
+    expect(layout.height, String(width)).toBeCloseTo(252, 1)
     expect(layout.sideways, String(width)).toBeLessThanOrEqual(0)
     for (const room of [layout.gap, layout.buttonInside, layout.cardInside]) expect(room, `${width} ${JSON.stringify(layout)}`).toBeGreaterThan(0)
+
+    // With text alone at twice its size the banner grows, so its words stay off the buttons under it.
+    const room = await page.evaluate(() => {
+      const parts = [...document.querySelectorAll<HTMLElement>('.yptext *')]
+      const sizes = parts.map(part => parseFloat(getComputedStyle(part).fontSize))
+      parts.forEach((part, i) => { part.style.fontSize = `${sizes[i]! * 2}px` })
+      return document.querySelector('.yp')!.getBoundingClientRect().bottom - document.querySelector('#postcard-open')!.getBoundingClientRect().bottom
+    })
+    expect(room, `${width}, large text`).toBeGreaterThan(0)
   }
 })
 

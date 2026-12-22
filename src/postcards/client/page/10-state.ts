@@ -13,6 +13,7 @@ export const POSTCARD_PAGE_PART_10_STATE = `  const YEAR = ${POSTCARD_EDITION.ye
   let deck = []   // its cards, each a function that builds one, so its motion plays every time
   let home = 0    // where the "Hi from" card sits in the deck
   let now = 0     // the card on the table
+  let city = null // everyone who can get the free credit, once that list is here
 
   const num = n => n.toLocaleString('en-US')
   const plural = (n, one) => num(n) + ' ' + one + (n === 1 ? '' : 's')

@@ -28,16 +28,18 @@ a.btn { text-decoration: none; }
 .list span { overflow-wrap: anywhere; }
 .list small { font: 700 12px/1 var(--mono); color: var(--muted); }
 .fine { padding: 2.4cqw 0 0; margin: 0; font: 700 3.7cqw/1.3 var(--mono); color: var(--muted); }
-#close { position: absolute; right: 16px; top: 16px; padding: 9px 14px; font-size: 15px; }
+#close { position: absolute; z-index: 1; right: 16px; top: 16px; padding: 9px 14px; font-size: 15px; }
 
 .btn.hot { background: var(--brick); color: #fff; }
 .btn.hot:hover { background: #d4513f; }
 
 /* start */
-#start { height: 100%; overflow: auto; display: grid; place-content: safe center; justify-items: center; gap: 26px; padding: 24px 20px; }
+#start { height: 100%; overflow: hidden auto; display: grid; place-content: safe center; justify-items: center; gap: 26px; padding: 24px 20px; }
 #start:focus { outline: none; }
+/* While a shared link loads there is only the cover. */
+#start.cover > :not(#hero) { display: none; }
 #start .card { position: relative; inset: auto; width: min(84vw, 400px); aspect-ratio: 3/2; height: auto; transform: rotate(-3deg); }
-#start form { display: grid; gap: 10px; width: min(88vw, 400px); }
+#start form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: min(88vw, 400px); }
 #start label { font: 900 22px/1 var(--block); text-transform: uppercase; letter-spacing: -.02em; }
 .row { display: flex; gap: 10px; }
 .row input { flex: 1; min-width: 0; padding: 12px 13px; border: 3px solid var(--edge); background: var(--paper); color: var(--ink); font: 700 18px/1.2 var(--block); border-radius: 0; }
@@ -164,7 +166,9 @@ noscript p { margin: 0; padding: 80px 20px 0; text-align: center; }
 .pm::after { content: ""; position: absolute; left: 100%; top: 30%; width: 20cqw; height: 9cqw; background: repeating-linear-gradient(0deg, var(--ink) 0 .7cqw, transparent .7cqw 3cqw); }
 .note { overflow-wrap: break-word; font: 400 10.5cqw/1.05 var(--hand); color: var(--ink); }
 
-/* the type: arrives face down, then turns over */
+/* the type: arrives face down, then turns over. Firefox and Safari draw the back's postmark
+   over the front unless each side keeps its own layers. */
+.turn .side { isolation: isolate; }
 .turn .side.front { transform: rotateY(180deg); }
 .ask { position: absolute; left: 8cqw; right: 8cqw; top: 62cqw; font-size: 15cqw; }
 .big { font: 900 23cqw/.82 var(--block); text-transform: uppercase; letter-spacing: -.045em; color: var(--signal); text-shadow: 1cqw 1cqw 0 var(--edge); }
@@ -197,13 +201,14 @@ noscript p { margin: 0; padding: 80px 20px 0; text-align: center; }
 .acts.end .btn { padding: 4.4cqw 1cqw; font-size: 5.6cqw; box-shadow: 1.2cqw 1.2cqw 0 rgba(0,0,0,.5); }
 
 /* the picture you send */
-#sheet { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 14px; background: rgba(3,8,15,.91); }
+#sheet { position: fixed; inset: 0; z-index: 10; overflow: auto; display: grid; place-items: safe center; padding: 14px; background: rgba(3,8,15,.91); }
 .sheetin { display: grid; gap: 14px; justify-items: center; width: min(100%, 420px); }
 .sheetin img { display: block; height: min(66dvh, 600px); width: auto; max-width: 100%; object-fit: contain; border: 3px solid var(--edge); box-shadow: 9px 9px 0 rgba(0,0,0,.5); }
 .sheetin .acts { width: 100%; gap: 10px; }
 .sheetin .acts .btn { padding: 13px 8px; font-size: 17px; }
 .box { position: absolute; left: 50%; bottom: 0; width: 150px; margin-left: -75px; image-rendering: pixelated; z-index: 3; }
-#toast { position: fixed; z-index: 9; left: 50%; bottom: 84px; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); padding: 10px 14px; background: var(--signal); color: var(--ink); border: 3px solid var(--edge); }
+#toast { position: fixed; z-index: 11; left: 50%; bottom: 84px; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); padding: 10px 14px; background: var(--signal); color: var(--ink); border: 3px solid var(--edge); }
+#sheet:not([hidden]) ~ #toast { top: 28px; bottom: auto; }
 
 /* motion */
 @media (prefers-reduced-motion: no-preference) {

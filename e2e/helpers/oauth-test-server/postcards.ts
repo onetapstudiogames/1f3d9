@@ -1,8 +1,10 @@
 import type { Hono } from 'hono'
 import { DRAWING_SQUARE_COUNT, type Drawing } from '../../../src/drawing.ts'
+import { mountPostcardCreditRoute } from '../../../src/postcards/credit-route.ts'
 import { POSTCARD_BOOK } from '../../../src/postcards/numbers.ts'
 import { mountPostcardPageRoutes } from '../../../src/postcards/routes.ts'
 import type { PublicDirectory } from '../../../src/public-directory.ts'
+import { seasonNowMs } from '../../../src/season/clock.ts'
 
 // Decision 228 in the browser tests: the real postcard page and the real numbers file. The
 // live reads are pretend, and their names are the hardest ones the city lets a resident pick.
@@ -33,9 +35,17 @@ const directory: PublicDirectory = Object.freeze({
   })),
 })
 
-export function mountE2ePostcards(app: Hono): void {
+type City = Readonly<{ publicOrigin: string; environment: Readonly<Record<string, string | undefined>> }>
+
+export function mountE2ePostcards(app: Hono, city: City): void {
   const place = directory.places[0]!
   const handles = new Map(POSTCARD_BOOK.residents.map(({ no, h }) => [no, h]))
+  // The real route and its checks; only the store is pretend, and it always sends.
+  mountPostcardCreditRoute(app, {
+    ...city,
+    nowMs: seasonNowMs,
+    send: async ({ id, handle }) => ({ outcome: 'sent', resident: handle ?? handles.get(id!) ?? '' }),
+  })
   mountPostcardPageRoutes(app, {
     book: POSTCARD_BOOK,
     reads: {

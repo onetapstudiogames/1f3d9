@@ -2747,9 +2747,10 @@ guard, answers only while the postcard is open by the server's clock, and takes 
 {"resident":"<name or number>"}: any capitals, with or without `#` or `@`, where `@` in front
 of an all-digit name means the name. A private credential is refused before database work,
 because "No resident called <typed>" repeats what was typed, cut to 40 characters and without
-hidden characters. One transaction takes one advisory lock, reads the open time again, reads
-the UTC day from the database clock, checks the resident, the connection and the day's keys in
-that order, then writes the connection's count and issues one credit through
+hidden characters. One plain read first answers a name that is unknown, too new or leaving, so
+wrong names never wait on the lock. Then one transaction takes one advisory lock, reads the open
+time again, reads the UTC day from the database clock, checks the resident, the connection and
+the day's keys in that order, then writes the connection's count and issues one credit through
 `issueCityFeeCredit()` with source key `postcard-<UTC date>-<01 to 25>`; both commit or
 neither does, and every refusal writes neither. The connection is counted in
 `free_credit_request_limits` under HMAC-SHA256 of `postcard-credit:ip:<address>`; old rows
@@ -2759,7 +2760,8 @@ whose postcard was open. Answers: 201 {"sent":true,"resident":"<name>"}; 404 for
 resident; 409 for one who moved in too late or is retiring or retired; 429 with
 `Retry-After` when this connection sent today or the day's 25 are gone; 403 when closed or
 sent from elsewhere; 503 when the outcome is unknown, where a repeat is safe because one
-connection cannot send twice in a day.
+connection cannot send twice in a day. A send that fails logs only the error's name and
+Postgres code, and the page sends its Referer as `/postcards`, without the open postcard's name.
 
 Ad requests (decision 224) follow the same shape on their own page. `/advertise` shows the
 nine spots and prices and one closed How it works fold with the exact rules; it sends by
@@ -4230,6 +4232,8 @@ window's banner and envelope; the page and every shared link stay.
   own fonts and `blob:` and `data:` pictures. The picture a person shares is drawn in their own
   browser from the finished card, before the tap that shares it, because Safari opens its share
   menu only straight from a tap. Where the browser has no share menu, Save and Copy link stay.
+  A postcard opens as soon as its own numbers arrive; the free credit's card goes in before the
+  last card when the city's list of names does, and is left out without that list.
 - **Reduced motion** shows every card finished. The arrow keys turn cards, Escape closes the
   pop-up, and focus returns to the button that opened it.
 - With `?from=app` the address, Close and the support link keep `from=app`.

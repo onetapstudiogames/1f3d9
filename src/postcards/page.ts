@@ -93,7 +93,7 @@ export function renderPostcardPage({ resident, missing, isOpen, isFromApp }: Pos
 <body class="postcards"${isOpen ? ' data-open' : ''}${resident === null ? '' : ` data-resident="${resident.h}"`}>
   <canvas id="snow" aria-hidden="true"></canvas>
   <noscript><p>Postcards need JavaScript. Turn it on, then load this page again.</p></noscript>
-  <main id="start" tabindex="-1"${resident === null ? '' : ' hidden'}>
+  <main id="start" tabindex="-1"${resident === null ? '' : ' class="cover"'}>
     <a class="btn quiet" id="close" href="${link('/window')}">Close</a>
     <h1 class="card in" id="hero">${COVER_TITLE}</h1>
     <form id="form">
