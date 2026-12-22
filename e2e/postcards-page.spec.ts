@@ -317,6 +317,72 @@ test('a send reaches the city without saying whose postcard was open', async ({ 
   expect({ referer, from }).toEqual({ referer: `${origin}/postcards`, from: origin })
 })
 
+test('a send that answers after the visitor moved on says so, and changes no other card', async ({ page }) => {
+  const [first, second] = await everyName(page)
+  const waiting: (() => void)[] = []
+  await page.route('**/api/postcards/credit', async route => {
+    await new Promise<void>(answer => { waiting.push(answer) })
+    await route.fulfill({ status: 201, json: { sent: true, resident: second!.handle } })
+  })
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const news = page.locator('#toast'), mailbox = page.locator('#table .box')
+  const bars = page.locator('#bars i')
+  const startSending = async (): Promise<() => Promise<void>> => {
+    const already = waiting.length
+    await goToCredit(page)
+    await page.locator('#gift').fill(second!.handle)
+    await page.keyboard.press('Escape')
+    await button(page, 'Send a free credit').click()
+    await expect.poll(() => waiting.length).toBe(already + 1)
+    return async () => {
+      waiting[already]!()
+      await expect(news).toHaveText(`${second!.handle} gets one free credit.`)
+      expect(await mailbox.count()).toBe(0)
+    }
+  }
+
+  // On the next card of the same postcard. Going back shows what became of the send.
+  await openWithCity(page, first!.handle)
+  let answer = await startSending()
+  await button(page, 'Next').click()
+  const goodbye = page.getByRole('heading', { name: `That was ${first!.handle}'s 2026` })
+  await expect(goodbye).toBeVisible()
+  await answer()
+  await expect(goodbye).toBeVisible()
+  await button(page, 'Back').click()
+  await expect(page.getByRole('heading', { name: 'On its way!' })).toBeVisible()
+
+  // On another resident's postcard, which keeps its own cards.
+  await openWithCity(page, first!.handle)
+  answer = await startSending()
+  await button(page, 'Next').click()
+  await button(page, 'Another').click()
+  await page.locator('#who').fill(second!.handle)
+  await page.keyboard.press('Escape')
+  await button(page, 'Open').click()
+  await expect(heading(page)).toBeVisible()
+  const total = await bars.count()
+  await answer()
+  await goToCredit(page)
+  await button(page, 'Next').click()
+  await expect(page.getByRole('heading', { name: `That was ${second!.handle}'s 2026` })).toBeVisible()
+  await expect(button(page, 'Another')).toBeVisible()
+  expect(await page.locator('#bars i.on').count()).toBe(total)
+  expect(errors).toEqual([])
+
+  // Away and back before the answer: the card on the table is the one that is mailed.
+  await openWithCity(page, first!.handle)
+  await startSending()
+  await button(page, 'Next').click()
+  await button(page, 'Back').click()
+  await expect(credit(page)).toBeVisible()
+  waiting.at(-1)!()
+  await expect(page.getByRole('heading', { name: 'On its way!' })).toBeVisible()
+  await expect(mailbox).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('a tap on the credit card\'s empty paper only puts the keyboard away; a swipe still goes on', async ({ page }) => {
   const [first] = await everyName(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })

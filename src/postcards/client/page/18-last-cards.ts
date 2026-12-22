@@ -59,16 +59,20 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
     return { refusal: UNSURE }
   }
 
-  // The card shrinks into a mailbox, and the answer is dealt in its place.
-  function mailCard(card, i, name) {
-    deck[i] = () => onItsWay(name)
+  // The card shrinks into a mailbox, and the answer is dealt in its place. The visitor may have
+  // gone on to another card, or another postcard (cards is the one it was sent from), by then.
+  function mailCard(cards, i, name) {
+    cards[i] = () => onItsWay(name)
+    const here = () => deck === cards && now === i
+    if (!here()) { toast(name + ' gets one free credit.'); return }
     const land = () => {
-      if (now !== i || !card.isConnected) return
+      if (!here()) return
       $('table').replaceChildren()
       show(i, 1)
       $('next').focus({ preventScroll: true })
     }
     if (calm) { land(); return }
+    const card = $('table').querySelector('.card:not(.gone)')
     card.classList.remove('in')
     card.classList.add('fly')
     $('table').append(mailbox())
@@ -78,7 +82,6 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
   function freeCredit() {
     const form = el('give', undefined, 'form'), input = el('', undefined, 'input'), wrap = el('pickwrap')
     const send = el('btn', 'Send a free credit', 'button'), skip = el('nah', 'No thanks', 'button')
-    const card = paper(postage('', 'DEC 25', '?'), form)
     Object.assign(input, { id: 'gift', placeholder: 'Name or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 80 })
     input.setAttribute('aria-label', 'Resident who gets the credit, name or number')
     wrap.append(input)
@@ -88,16 +91,16 @@ export const POSTCARD_PAGE_PART_18_LAST_CARDS = `  const UNSURE = "We couldn't t
     form.append(heading('note', 'One left. Who gets it?'), wrap, send, skip, el('fine', 'You can send one a day. 25 go out a day in total.', 'p'))
     form.addEventListener('submit', async e => {
       e.preventDefault()
-      const i = now
+      const cards = deck, i = now
       if (!input.value.trim()) { toast('Type a name or number first.'); return }
       hush()  // an answer to the last try is not an answer to this one
       send.disabled = true
       const { sentTo, refusal } = await sendCredit(input.value)
       send.disabled = false
       if (refusal) toast(refusal, readable(refusal))
-      else mailCard(card, i, sentTo)
+      else mailCard(cards, i, sentTo)
     })
-    return card
+    return paper(postage('', 'DEC 25', '?'), form)
   }
 
   // Every card for this resident, in order. Without a list of the city there is no credit card.
