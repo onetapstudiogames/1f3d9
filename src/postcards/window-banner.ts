@@ -173,6 +173,8 @@ const WINDOW_PART = `  const SEEN_KEY = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KE
     if (anotherDialogIsOpen()) return
     putCover(mail.querySelector('.ecard'))
     mail.showModal()
+    // Showing it once is enough: a visitor who leaves without a press does not get it again.
+    rememberPostcard()
     mailOpen.focus({ preventScroll: true })
   }
 
@@ -180,15 +182,10 @@ const WINDOW_PART = `  const SEEN_KEY = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KE
     // window.js has already run, so a page opened for a dialog has it open by now and
     // the envelope waits for another visit.
     if (seenIds().includes(SEEN_ID) || anotherDialogIsOpen()) return
-    mailOpen.addEventListener('click', rememberPostcard)
-    mailLater.addEventListener('click', () => {
-      rememberPostcard()
-      mail.close()
-    })
+    mailLater.addEventListener('click', () => mail.close())
     // Escape and Later both end here. The browser puts focus back where it was; if it was
     // nowhere, focus goes to the banner, which opens the same page.
     mail.addEventListener('close', () => {
-      rememberPostcard()
       const focused = document.activeElement
       if (!focused || focused === document.body || mail.contains(focused)) bannerOpen?.focus({ preventScroll: true })
     })

@@ -49,7 +49,6 @@ test('the envelope comes once: focus goes in and stays in, Escape closes it, and
   await expect(open).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(later).toBeFocused()
-  expect(await seen(page)).toBeNull()
 
   await page.keyboard.press('Escape')
   await expect(mail(page)).toBeHidden()
@@ -62,6 +61,16 @@ test('the envelope comes once: focus goes in and stays in, Escape closes it, and
   await expect(openDialogs(page)).toHaveCount(0)
   expect(await page.evaluate(() => [...document.fonts].filter(font => font.family.includes('Postcard')).map(font => font.status))).toEqual(['loaded', 'loaded'])
   expect(problems).toEqual([])
+})
+
+test('an envelope left open without a press does not come back on the next visit', async ({ page }) => {
+  await page.goto('/window')
+  await expect(mail(page)).toBeVisible()
+  expect(await seen(page)).toBe(JSON.stringify([POSTCARD_SEEN_ID]))
+  await page.reload()
+  await expect(banner(page)).toBeVisible()
+  await page.waitForTimeout(PAST_THE_ENVELOPE_MS)
+  await expect(openDialogs(page)).toHaveCount(0)
 })
 
 test('focus goes back to where it was before the envelope came', async ({ page }) => {
