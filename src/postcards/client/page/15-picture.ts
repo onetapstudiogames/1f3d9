@@ -74,7 +74,7 @@ export const POSTCARD_PAGE_PART_15_PICTURE = `  const LEFT = 36, TOP = 36, WIDE 
       }
       g.restore()
     }
-    g.drawImage(card.querySelector('.bg') || skyline(p.no * 13 + 40, 'night', { still: true }), LEFT, TOP, WIDE, HIGH)
+    g.drawImage(card.querySelector('.bg') || skyline(p.no * 13 + 40, 'night', { still: true, tall: .42 }), LEFT, TOP, WIDE, HIGH)
   }
 
   // The name in big postcard letters, the way the greetings card has it.
@@ -125,7 +125,7 @@ export const POSTCARD_PAGE_PART_15_PICTURE = `  const LEFT = 36, TOP = 36, WIDE 
       const text = title.textContent.toUpperCase(), most = big ? (text.split(' ').length > 3 ? 165 : 230) : number ? 150 : 180
       ink.write(text, blockType, { most, least: 64, color: big ? '#f3d27a' : '#fff9e8', rows: 4, lead: .86 })
     }
-    if (one('.ink')) ink.write('"' + said('.ink') + '"', handType, { most: 150, least: 64, color: '#fff9e8', rows: 7, lead: 1, shadow: .03 })
+    if (one('.ink')) ink.write('"' + said('.ink') + '"', handType, { most: 150, least: 64, color: '#fff9e8', rows: 6, lead: 1, shadow: .03 })
     ink.y += 14
     for (const line of [...card.querySelectorAll('.s')].slice(0, 2)) {
       ink.write(line.textContent, midType, { most: 66, least: 40, color: '#fff9e8', rows: 3, lead: 1.05, shadow: .05 })

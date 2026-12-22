@@ -79,7 +79,7 @@ export const POSTCARD_PAGE_PART_14_MORE_CARDS = `  // Two houses across the stre
     const [type, why, howRare] = p.type, big = at(el('big late', type), 1), back = el('side'), r = rand(seed)
     big.style.fontSize = fit(type, 88, type.split(' ').length > 3 ? 20 : 27)
     const c = front(
-      skyline(seed + 9, 'teal'),
+      skyline(seed + 9, 'teal', { tall: .42 }),
       txt(heading('k late', p.h + ' is'), el('gap'), big, el('gap'), at(el('s late', why), 2), el('gap'), at(el('s late', howRare), 3)),
       ...Array.from({ length: 46 }, (_, i) => {
         const bit = el('bit')

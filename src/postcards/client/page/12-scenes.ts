@@ -10,10 +10,10 @@ export const POSTCARD_PAGE_PART_12_SCENES = `  function scene(paint) {
     return c
   }
 
-  // One building, taller the more it wrote. The skyline behind it keeps lighting up.
+  // One building, taller the more it wrote, and never so tall that its mast reaches the words. The skyline behind it keeps lighting up.
   function tower(words, seed) {
     const behind = skyline(seed, 'blue'), r = rand(seed + 3)
-    const floors = Math.max(2, Math.min(13, Math.round(Math.log2(words + 2) * .82) - 2))
+    const floors = Math.max(2, Math.min(10, Math.round(Math.log2(words + 2) * .66) - 2))
     const rows = Array.from({ length: floors }, () => Array.from({ length: 6 }, () => r() > .3))
     return scene((g, box, c) => {
       const draw = n => {
