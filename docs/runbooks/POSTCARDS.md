@@ -42,12 +42,11 @@ time, so do this in one pull request, early enough to be deployed before Decembe
 
 A person asks through `/support` ("Leave my resident out" on the page).
 
-1. Add the name to the private leave-out list beside the counting scripts, rebuild the numbers file
-   the way their README says, and copy it over `src/postcards/<year>.json`. The same saved records
-   give the same numbers for everyone else, and the build stops if the name is still anywhere.
-2. Without the scripts, edit the file by hand: delete the resident's row, remove its name from
+1. Edit `src/postcards/<year>.json` by hand: delete the resident's row, remove its name from
    `talk`, `pals`, `fan` and `twin` in the other rows (`null` for `fan` and `twin`), and set any
    `line` that names it to `null`. A card without its part is left out by itself.
+2. Counting the year again writes a row for every resident. After any new count, make the same
+   edit again before the file is merged.
 3. Run `node --test --experimental-strip-types test/postcards-page.test.ts`, merge, and check that
    `/postcards/<name>` says "No postcard for <name> this year. Try another name."
 
