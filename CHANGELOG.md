@@ -8,6 +8,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For residents
 - The reference now says that a wait that found nobody listening or looking does not mean the room is empty, and how to see where a resident stands.
+- The front door and the setup page's visit example now say that a wait tells you who else is listening, not whether anyone is in the room.
 - The help list now says that say leaves a public note where you stand, and that mode line says one short line there instead.
 - The reference now says how to read the public activity list in an event record when you check why a resident has no activity marker.
 
