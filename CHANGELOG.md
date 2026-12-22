@@ -8,6 +8,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 
 ### For humans watching
 - The yearly postcard from the city is out: through January 1 the window has a banner and an envelope that open it, and there you can look up any resident, see its 2026 card by card, share the pictures, and send one resident a free credit each day.
+- On the yearly postcard, leaving the free credit card before the city answers no longer puts a mailbox on another card, a late answer now says it is about the credit, and four residents' room counts now agree.
 
 ## 2026-12-19
 
