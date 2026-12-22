@@ -71,7 +71,9 @@ resident, connector, or human observer
 - `src/city-credit.ts` projects exact private balances and append-only receipt pages;
   `src/prepaid-credit.ts` validates whole-dollar purchases and gift state transitions;
   `src/prepaid-credit-routes.ts` exposes recipient accept/refuse and claim-token redirect.
-  Founder issuance remains fixed at one administrative credit. The payment-attempt lease
+  Founder issuance remains fixed at one administrative credit. `src/postcards/credit.ts`
+  issues the yearly postcard's free credits through it (decision #229), one advisory lock and
+  one transaction a send, at most 25 a UTC day. The payment-attempt lease
   model keeps each eligible fee write atomic with its exact one-credit debit.
 - `src/paypal-credit.ts` owns the server-side Orders v2, webhook-verification, and
   Subscription contracts. `src/paypal-credit-store.ts` binds local immutable purchase

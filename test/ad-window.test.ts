@@ -173,7 +173,7 @@ test('K8: Privacy says the window shows ads only while the shop is open, in the 
   const contract = flat(text)
   assert.ok(!contract.includes('shows no advertising'))
   assert.ok(contract.includes(`analytics scripts in any page this site serves. ${ADS_PASSAGE} ${COUNT_SENTENCES} The window's own ads are counted the same way; see Ad showing counts below. WHAT THE CITY STORES`))
-  assert.match(text, /^Effective 2026-12-18\. Operator: TWAMD LLC\. Contact: adam@twamd\.com\.\nThe parts about ads on the window apply from the day it began showing them\.\n/mu)
+  assert.match(text, /^Effective 2026-12-22\. Operator: TWAMD LLC\. Contact: adam@twamd\.com\.\nThe parts about ads on the window apply from the day it began showing them\.\n/mu)
   // The counts are requests, not views, and sit beside the ad visit counts.
   assert.ok(contract.includes(`the retention described in Infrastructure logs. ${flat(AD_SHOWING_COUNTS_PRIVACY).trim()} - Failure-log archive:`))
   assert.match(contract, /These count requests, not views/u)

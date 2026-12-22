@@ -125,6 +125,7 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/ad-showing.ts GET /ad/:file': ADS,
   'src/ad-showing.ts GET /ad/:version/go': ADS,
   'src/ad-showing.ts ALL /ad/*': 'none: any other ad address answers a plain not-found and names no thing',
+  'src/postcards/credit-route.ts POST POSTCARD_CREDIT_PATH': 'none: a free credit names a resident, no thing',
   'src/free-credit-request-route.ts POST FREE_CREDIT_REQUEST_PATH': 'none: a free credit request names a post link and a resident, no thing',
   'src/human-pages.ts GET /help': PAGE,
   'src/human-pages.ts GET /setup': PAGE,

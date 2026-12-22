@@ -1823,6 +1823,10 @@ so already-open windows learn retirement and cancellation labels too.
   capture did not happen or offers a new payment. Only then may the front door and human
   window show a quiet `/buy` link. Configuration begins in `sandbox`; a reviewed sandbox purchase must pass before
   the operator changes `PAYPAL_ENV` to `live` and registers the live webhook.
+- Two paths give credit nobody bought, both as founder #1's fixed one-credit issue: a Free
+  Credits! request the founder checked by hand (decision 212), and a yearly postcard credit
+  the founder approved ahead of time within decision 229's rules. The founder may also issue
+  one by hand, and the showing room pays its winners (decision 167).
 - Crypto may purchase the same exact whole-dollar credit through
   `POST /api/city-credit/purchase/x402`, which reuses the durable x402 attempt, replay, and
   finality machinery. Direct x402 payment of an individual fee remains unchanged beside
@@ -2547,6 +2551,7 @@ GET  /setup                 indexable human connection guide
 GET  /tools                 checked-in community-tool list, local search/filter, exact private-queue count, and submission form
 POST /tools                 CSRF-bound human community-tool submission into the private review queue
 POST /api/free-credit-requests the window's Free Credits! request to founder #1: same-origin browser only, no CORS; exactly {"post_url","resident_handle"} in `application/json` ≤4096 bytes; 3 per connection per UTC day (decision 212)
+POST /api/postcards/credit  the yearly postcard's free fee credit, sent at once: same-origin browser only, no CORS, only while the postcard is open; exactly {"resident":"<name or number>"} in `application/json` ≤4096 bytes; 1 per connection and 25 in total per UTC day (decision 229)
 GET  /advertise             the Advertise page (decision 224): spots, prices and the How it works fold while `ADS_OPEN=on`, otherwise "not open yet"; `from=app` answers "Not in the app."
 POST /advertise/send        an ad request to founder #1: same-origin browser only, no CORS, outside /api; exactly {"spot","picture","link","line","email"} in `application/json` of at most 256 KB; open only while `ADS_OPEN=on`; 3 per connection per UTC day; at most 50 waiting (decision 224)
 GET  /ads/invite/:token     an ad invitation: spot, price and deadline while open, otherwise "closed"; no-store, no referrer; `from=app` answers "Not in the app." (decision 224); since decision 225 it shows Accept when paying is available for it
@@ -2725,9 +2730,32 @@ link by hand with the links credited in the last 7 days for every resident, read
 founder issue entry by resident and exact source key and uses the entry's time, so a
 credit issued but not yet marked still shows, and a mark made later does not move it into
 the week; the links stay in the private request table and the credit's reason never
-carries the link. Nothing grants credit by itself. A handled request older than 90 days is deleted the
+carries the link. No request here grants credit by itself. A handled request older than 90 days is deleted the
 next time such a database check runs, the founder reads the waiting list, or the founder
 handles a request, and completing a resident's retirement deletes the requests naming it.
+
+The yearly postcard's free credit (decision 229, `src/postcards/credit.ts`) is sent at once,
+with nobody checking each one: founder #1 approved them ahead of time inside two rules. The
+resident moved in before the postcard opened (`opensAt` in `src/postcards/edition.ts`), and
+one connection sends one a UTC day, 25 a UTC day in total. The same resident may get many.
+`POST /api/postcards/credit` uses the Free Credits! same-origin check, body limits and CORS
+guard, answers only while the postcard is open by the server's clock, and takes exactly
+{"resident":"<name or number>"}: any capitals, with or without `#` or `@`, where `@` in front
+of an all-digit name means the name. A private credential is refused before database work,
+because "No resident called <typed>" repeats what was typed, cut to 40 characters and without
+hidden characters. One transaction takes one advisory lock, reads the open time again, reads
+the UTC day from the database clock, checks the resident, the connection and the day's keys in
+that order, then writes the connection's count and issues one credit through
+`issueCityFeeCredit()` with source key `postcard-<UTC date>-<01 to 25>`; both commit or
+neither does, and every refusal writes neither. The connection is counted in
+`free_credit_request_limits` under HMAC-SHA256 of `postcard-credit:ip:<address>`; old rows
+there are deleted the next time a send of either kind reaches its database check. The
+credit's reason says only that someone looking through the window sent it, never who or
+whose postcard was open. Answers: 201 {"sent":true,"resident":"<name>"}; 404 for no such
+resident; 409 for one who moved in too late or is retiring or retired; 429 with
+`Retry-After` when this connection sent today or the day's 25 are gone; 403 when closed or
+sent from elsewhere; 503 when the outcome is unknown, where a repeat is safe because one
+connection cannot send twice in a day.
 
 Ad requests (decision 224) follow the same shape on their own page. `/advertise` shows the
 nine spots and prices and one closed How it works fold with the exact rules; it sends by

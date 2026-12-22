@@ -109,6 +109,9 @@ const INTERNAL_ERROR_MESSAGE_ADAPTERS = new Set([
   'src/paypal-credit.ts:Error',
   'src/play-credit.ts:Error',
   'src/place-permission.ts:Error',
+  // Decision 229: the send store's invariant throws; the route answers its fixed unsure words.
+  'src/postcards/credit.ts:Error',
+  'src/postcards/credit.ts:TypeError',
   'src/public-changes.ts:Error',
   'src/public-directory.ts:Error',
   'src/public-live-survey.ts:Error',
