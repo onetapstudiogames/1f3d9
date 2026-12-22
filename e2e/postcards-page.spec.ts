@@ -237,6 +237,8 @@ test('the shared picture keeps the hardest names on the card', async ({ page }) 
   await page.addInitScript(() => {
     const over: string[] = []
     Object.assign(window, { over })
+    // A browser with no idle moment never answers toBlob, so the picture must not wait for it.
+    HTMLCanvasElement.prototype.toBlob = () => {}
     const { fillText } = CanvasRenderingContext2D.prototype
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
       const wide = this.measureText(text).width

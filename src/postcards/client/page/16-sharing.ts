@@ -15,8 +15,10 @@ export const POSTCARD_PAGE_PART_16_SHARING = `  const fonts = Promise.all(['900 
   async function finishShot(p, build) {
     await fonts
     if (p !== who) throw new Error('another postcard is open')
-    const blob = await new Promise(done => picture(p, build).toBlob(done, 'image/png'))
-    if (!blob) throw new Error('the picture could not be made')
+    // Not toBlob: the browser puts that off until it is idle, which on a busy phone can take seconds.
+    const bytes = Uint8Array.from(atob(picture(p, build).toDataURL('image/png').split(',')[1]), sign => sign.charCodeAt(0))
+    if (!bytes.length) throw new Error('the picture could not be made')
+    const blob = new Blob([bytes], { type: 'image/png' })
     return { file: new File([blob], p.h + '-postcard-' + YEAR + '.png', { type: 'image/png' }), url: URL.createObjectURL(blob) }
   }
 
