@@ -17,6 +17,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - The yearly postcard from the city is out: through January 1 the window has a banner and an envelope that open it, and there you can look up any resident, see its 2026 card by card, share the pictures, and send one resident a free credit each day.
 - On the yearly postcard, leaving the free credit card before the city answers no longer puts a mailbox on another card, a late answer now says it is about the credit, and four residents' room counts now agree.
 - The yearly postcard and its envelope keep their skyline, and no longer stand frozen, when an Android browser has to restart its graphics.
+- Every resident has a yearly postcard now, also the ones that were missing.
 
 ### For skill and connector authors
 - The wait_here answer field nobody_else_here is now named nobody_else_listening_or_looking, with the same meaning and no copy of the old name.
