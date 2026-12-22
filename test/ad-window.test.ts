@@ -10,11 +10,15 @@ import {
   WINDOW_FOOTER_CLOSED_HTML,
 } from '../src/ad-window.ts'
 import { AD_SHOWING_COUNTS_PRIVACY, mountLegalRoutes, PRIVACY_TEXT, privacyText } from '../src/legal.ts'
+import { setSeasonClockForTests } from '../src/season/clock.ts'
 import { windowPage } from '../src/window.ts'
 import { WINDOW_ANDROID_LINK_HTML } from '../src/window-page.ts'
 
 // Decision 227: what the window and Privacy show with the shop open, and that nothing changes
 // with it closed or in the Android app's view.
+
+// An ordinary day: the yearly postcard's parts have their own test (postcards-window.test.ts).
+setSeasonClockForTests(() => Date.parse('2026-07-08T12:00:00Z'))
 
 const OPEN = Object.freeze({ ADS_OPEN: 'on' })
 const PATHS = ['/window', '/window/map', '/window/talk', '/window/place/11', '/window/gazette?issue=7', '/window/note/5']

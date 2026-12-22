@@ -279,9 +279,10 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // Decision #227 adds the window's ad addresses: GET /ad/pick, /ad/spots.js, /ad/spots.css,
   // /ad/:file and /ad/:version/go, and one catch-all for any other /ad/ address.
   // Decision #228 adds the yearly postcard: two fonts and two pictures, the page and its
-  // GET /postcards/:resident, its style and program, the names and one resident's postcard.
+  // GET /postcards/:resident, its style and program, the names and one resident's postcard,
+  // and the window banner's style and script.
   // Decision #229 adds POST /api/postcards/credit.
-  assert.equal(http.registrations.length, 223)
+  assert.equal(http.registrations.length, 225)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)

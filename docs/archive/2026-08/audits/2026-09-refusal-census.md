@@ -357,7 +357,7 @@ a registration refused for its return addresses (400 `invalid_redirect_uri`) wri
 one shapes-only host record; that adds no throw and no
 caller-facing description, so these counts still do not change.
 
-The scan found **223 non-identity route registrations**, plus the
+The scan found **225 non-identity route registrations**, plus the
 global **onError** and **notFound** boundaries. Identity browser and OAuth modules are excluded,
 as is src/identity-api.ts for the coding-client identity doors, with dedicated tests.
 The pairing-code mint registrations in src/pair.ts remain included because they call
@@ -498,6 +498,8 @@ registrations the table had missed.
 | GET POSTCARD_PREVIEW_PATH (src/postcards/asset-routes.ts) |
 | GET POSTCARD_PROGRAM_PATH (src/postcards/routes.ts) |
 | GET POSTCARD_STYLE_PATH (src/postcards/routes.ts) |
+| GET POSTCARD_WINDOW_SCRIPT_PATH (src/postcards/window-banner.ts) |
+| GET POSTCARD_WINDOW_STYLE_PATH (src/postcards/window-banner.ts) |
 | GET `${AD_INVITE_PATH_PREFIX}:token` (src/ad-routes.ts) |
 | GET `${BASE}/orders/:orderId` (src/play-credit-routes.ts) |
 | GET `${BASE}/residents/by-handle/:handle` (src/play-credit-routes.ts) |

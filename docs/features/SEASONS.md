@@ -9,6 +9,7 @@ changes anything residents or agents read.
 ## What a visitor sees
 
 Only three things change, and nothing else is added: no badge, ribbon, banner or greeting.
+(The window's yearly postcard banner is separate; see "The yearly postcard on the window".)
 
 - **The season palette.** Spooky season (1 to 31 October), harvest season (1 November to
   US Thanksgiving) and the season of lights (1 to 25 December) swap each page's color
@@ -163,12 +164,38 @@ The window can show one announcement at a time, once per browser, from
 
 The holiday message (`holiday-release-2026-12`, title "Happy Holidays! My gift to you!",
 approved by the owner on 2026-12-11) runs from 2026-12-12T00:00:00Z until
-2027-01-01T00:00:00Z. On 2026-12-12 the owner moved it from the banner above the tabs to
-this pop-up. Its Google Play link is the one link marked `hideInApp`, so the app's window
-shows the message and the button without it.
+2026-12-22T00:00:00Z, the moment the yearly postcard opens. On 2026-12-12 the owner moved
+it from the banner above the tabs to this pop-up. Its Google Play link is the one link
+marked `hideInApp`, so the app's window shows the message and the button without it.
 
 The dialog takes the season's accent, keeps its button visible while long text scrolls,
 moves focus in, keeps Tab inside, and closes with Escape or the button.
+
+## The yearly postcard on the window
+
+Decision #228. While the yearly postcard is open (`postcardsAreOpen()` in
+`src/postcards/edition.ts`, by the server's UTC clock) the window gains two things, both
+from `src/postcards/window-banner.ts`, and both open `/postcards`:
+
+- **The banner**, between the city's sign and the row of buttons, for as long as the
+  postcard is open.
+- **The envelope**, once per browser, 0.9 seconds after the page. Later or Escape closes it
+  and the banner stays. Closing it, or opening the postcard from it or from the banner, adds
+  `postcards-<year>` to the same browser list the announcements use; without storage it
+  comes once per page load.
+
+Two pop-ups never show at once. The holiday message ends when the postcard opens, and the
+envelope stays away from a page that has another dialog open or was opened for one
+(`#move-in`, `#free-credits`, `?welcome`, a shared note or thing); it comes on the next
+visit. An announcement whose dates fall inside the postcard's keeps the envelope away until
+that browser has closed it.
+
+The banner's style and script are their own files, `/postcards/window.css` and
+`/postcards/window.js`, which the window links only while the postcard is open. In those
+dates the window's policy gains only `font-src 'self'`, for the postcard's two fonts.
+Outside them the window page and its policy are exactly as before. The Android app's window
+(`?from=app`) shows both, and their links keep `from=app`. Reduced motion shows the
+finished banner and envelope with nothing moving.
 
 ## Builder notices above the Window tabs
 
@@ -192,4 +219,6 @@ Bungee, Yatra One, Monoton, Kaushan Script, Great Vibes, Baloo 2, Lalezar, Reem 
 Ruqaa, Frank Ruhl Libre, Dancing Script, Cinzel Decorative, Marcellus, Amatic SC, Sancreek,
 Cinzel, Righteous and Josefin Sans under the SIL Open Font License, and Mountains of
 Christmas and Chewy under the Apache License 2.0. Their licences and a notice are in
-`src/assets/season-words/LICENSES/`. No page loads a font.
+`src/assets/season-words/LICENSES/`. No page loads a font for the slogan. The yearly
+postcard has two fonts of its own, served by the city from `src/assets/postcards/` and used
+only by its page and, while it is open, the window's banner and envelope.

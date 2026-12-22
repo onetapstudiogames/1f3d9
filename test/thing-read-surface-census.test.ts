@@ -297,6 +297,8 @@ const ROUTES: Readonly<Record<string, RouteDecision>> = Object.freeze<Record<str
   'src/postcards/routes.ts GET POSTCARD_API_PATH': 'none: the names of residents with a yearly postcard name no thing',
   'src/postcards/routes.ts GET ${POSTCARD_API_PATH}/:resident':
     'exempt: a yearly postcard says the public name of one favorite thing, as a year already counted, with no id or state to carry an end',
+  'src/postcards/window-banner.ts GET POSTCARD_WINDOW_SCRIPT_PATH': PAGE,
+  'src/postcards/window-banner.ts GET POSTCARD_WINDOW_STYLE_PATH': PAGE,
   'src/season/routes.ts GET /api/season': 'none: the season names no thing',
   'src/season/routes.ts GET /season/icon/:file': PAGE,
   'src/season/routes.ts GET /season/word/:file': PAGE,

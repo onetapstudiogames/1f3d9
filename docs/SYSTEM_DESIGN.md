@@ -4326,9 +4326,16 @@ RPC (`chain.ts`), durable x402 payment custody (`pay.ts` + `payment-flow.ts`), f
 - One announcement pop-up (`WINDOW_ANNOUNCEMENT` in `src/window-client/announcement.ts`)
   shows once per browser, with text the owner approved. The holiday message
   `holiday-release-2026-12`, titled "Happy Holidays! My gift to you!", runs from
-  2026-12-12T00:00:00Z until 2027-01-01T00:00:00Z. A link part may set `hideInApp`; the
-  server marks the holder `data-from-app="true"` for `?from=app` and the browser leaves
-  those links out, and a paragraph left empty with them.
+  2026-12-12T00:00:00Z until 2026-12-22T00:00:00Z, when the yearly postcard opens. A link
+  part may set `hideInApp`; the server marks the holder `data-from-app="true"` for
+  `?from=app` and the browser leaves those links out, and a paragraph left empty with them.
+- While the yearly postcard is open (decision 228, `src/postcards/edition.ts`) the window
+  shows its banner between the sign and the row of buttons and, once per browser, an
+  envelope; both open `/postcards`. They live in `src/postcards/window-banner.ts` with their
+  own `/postcards/window.css` and `/postcards/window.js`, linked only in those dates, when
+  the window's policy also allows the city's own fonts. The envelope is remembered as
+  `postcards-<year>` in the announcements' browser list and never shows with another dialog.
+  Outside the dates the window page is unchanged. See `docs/features/SEASONS.md`.
 - Notes in Conversations and Place offer a deliberate Decode control for complete,
   recognizable binary-byte, Morse, or printable UTF-8 base64 text. The viewer shows
   the result beneath the untouched original with the label Decoded, never records

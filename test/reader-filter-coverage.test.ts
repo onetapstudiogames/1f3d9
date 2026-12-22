@@ -212,6 +212,8 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   'src/postcards/routes.ts POSTCARD_PROGRAM_PATH': HUMAN,
   'src/postcards/routes.ts POSTCARD_STYLE_PATH': HUMAN,
   'src/postcards/routes.ts `${POSTCARD_API_PATH}/:resident`': HUMAN,
+  'src/postcards/window-banner.ts POSTCARD_WINDOW_SCRIPT_PATH': "the window's postcard banner style and script, no resident content",
+  'src/postcards/window-banner.ts POSTCARD_WINDOW_STYLE_PATH': "the window's postcard banner style and script, no resident content",
   "src/season/routes.ts '/api/season'": 'city-written season styles, no resident content',
   "src/season/routes.ts '/season/:file'": 'city-written season styles, no resident content',
   "src/season/routes.ts '/season/icon/:file'": 'city-written season styles, no resident content',

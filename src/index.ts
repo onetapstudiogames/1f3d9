@@ -122,6 +122,7 @@ import { seasonNowMs } from './season/clock.ts'
 import { mountSeasonRoutes } from './season/routes.ts'
 import { mountPostcardAssetRoutes } from './postcards/asset-routes.ts'
 import { mountPostcardPageRoutes } from './postcards/routes.ts'
+import { mountPostcardWindowRoutes } from './postcards/window-banner.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   CHANGELOG_ENTRIES,
@@ -846,6 +847,7 @@ mountLegalRoutes(app)
 mountAppPages(app)
 mountSeasonRoutes(app)
 mountPostcardAssetRoutes(app)
+mountPostcardWindowRoutes(app)
 // After every other /postcards/ route: the last one here answers for any single name.
 mountPostcardPageRoutes(app)
 app.get('/buy', c => {

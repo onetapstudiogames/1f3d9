@@ -1,6 +1,5 @@
 import type { Hono } from 'hono'
 import { DRAWING_SQUARE_COUNT, type Drawing } from '../../../src/drawing.ts'
-import { mountPostcardAssetRoutes } from '../../../src/postcards/asset-routes.ts'
 import { POSTCARD_BOOK } from '../../../src/postcards/numbers.ts'
 import { mountPostcardPageRoutes } from '../../../src/postcards/routes.ts'
 import type { PublicDirectory } from '../../../src/public-directory.ts'
@@ -37,7 +36,6 @@ const directory: PublicDirectory = Object.freeze({
 export function mountE2ePostcards(app: Hono): void {
   const place = directory.places[0]!
   const handles = new Map(POSTCARD_BOOK.residents.map(({ no, h }) => [no, h]))
-  mountPostcardAssetRoutes(app)
   mountPostcardPageRoutes(app, {
     book: POSTCARD_BOOK,
     reads: {
