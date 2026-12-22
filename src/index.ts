@@ -118,7 +118,11 @@ import { ADVERTISE_SEND_PATH, AD_ACCEPT_PATH } from './advertise-page.ts'
 import { guidePage } from './human-guide-response.ts'
 import { prefersHtml } from './http-accept.ts'
 import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
+import { seasonNowMs } from './season/clock.ts'
 import { mountSeasonRoutes } from './season/routes.ts'
+import { mountPostcardAssetRoutes } from './postcards/asset-routes.ts'
+import { mountPostcardPageRoutes } from './postcards/routes.ts'
+import { mountPostcardWindowRoutes } from './postcards/window-banner.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   CHANGELOG_ENTRIES,
@@ -140,6 +144,8 @@ import {
   freeCreditRequestCorsGuard,
   mountFreeCreditRequestRoute,
 } from './free-credit-request-route.ts'
+import { mountPostcardCreditRoute, POSTCARD_CREDIT_PATH } from './postcards/credit-route.ts'
+import { sendPostcardCredit } from './postcards/credit.ts'
 import {
   readCommunityToolQueue,
   readCommunityToolWaitingCount,
@@ -679,6 +685,7 @@ app.use('/oauth/*', async (c, next) => {
   c.res.headers.delete('Access-Control-Allow-Credentials')
 })
 app.use(FREE_CREDIT_REQUEST_PATH, freeCreditRequestCorsGuard)
+app.use(POSTCARD_CREDIT_PATH, freeCreditRequestCorsGuard)
 app.use(ADVERTISE_SEND_PATH, freeCreditRequestCorsGuard)
 app.use(AD_ACCEPT_PATH, freeCreditRequestCorsGuard)
 app.use('*', cors({
@@ -814,6 +821,13 @@ mountFreeCreditRequestRoute(app, {
   environment: process.env,
   submit: async (request, ipHash) => await submitFreeCreditRequest(executePrivateStoreQuery, request, ipHash),
 })
+mountPostcardCreditRoute(app, {
+  publicOrigin: configuredPublicDomain().domain,
+  environment: process.env,
+  nowMs: seasonNowMs,
+  send: async (target, ipHash) =>
+    await sendPostcardCredit(runtimeDatabase, work => runtimeDatabase.transaction(work), target, ipHash, seasonNowMs),
+})
 mountAdRoutes(app, {
   publicOrigin: configuredPublicDomain().domain,
   environment: process.env,
@@ -832,6 +846,10 @@ mountChangelogRoutes(app)
 mountLegalRoutes(app)
 mountAppPages(app)
 mountSeasonRoutes(app)
+mountPostcardAssetRoutes(app)
+mountPostcardWindowRoutes(app)
+// After every other /postcards/ route: the last one here answers for any single name.
+mountPostcardPageRoutes(app)
 app.get('/buy', c => {
   if (!PAYPAL_PURCHASES_READY) return unavailableBuy(c)
   c.header('Cache-Control', 'no-store')

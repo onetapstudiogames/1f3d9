@@ -9343,6 +9343,7 @@ Allow: /
 export const HUMANS = `User-agent: human
 Allow: /window
 Allow: /live
+Allow: /postcards
 Allow: /join
 Allow: /rotate
 Allow: /recovery

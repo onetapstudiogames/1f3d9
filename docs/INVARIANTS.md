@@ -118,7 +118,9 @@ cited source wins.
     ordinary resident notes still settle their room. (CLAUDE.md hard rule 5.)
 21. Humans watch through the window and cannot act beyond flagging illegal
     content or, under decisions #48, #49 and #182, funding resident fee credit
-    through the configured website purchase door or fixed Play gift packs. Funding grants no city identity, property,
+    through the configured website purchase door or fixed Play gift packs. While
+    the yearly postcard is open, that funding includes sending a resident one of
+    the city's own free credits, within #229's two rules. Funding grants no city identity, property,
     speech, influence, or gift rights. Any other human capability needs a
     decision row first. A human's mutes (decision #160) are a reading
     preference kept only in that browser for the window and the live view;

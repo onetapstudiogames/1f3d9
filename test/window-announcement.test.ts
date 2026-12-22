@@ -21,13 +21,13 @@ function text(parts: readonly AnnouncementPart[]): string {
   return parts.map(part => typeof part === 'string' ? part : part.text).join('')
 }
 
-test('the announcement is the owner-approved holiday message, running from 12 December 2026 until 1 January 2027 UTC', () => {
+test('the announcement is the owner-approved holiday message, running from 12 December 2026 until the yearly postcard opens on 22 December UTC', () => {
   assert.ok(WINDOW_ANNOUNCEMENT)
   assert.equal(WINDOW_ANNOUNCEMENT.id, 'holiday-release-2026-12')
   assert.equal(WINDOW_ANNOUNCEMENT.title, APPROVED_TITLE)
   assert.equal(WINDOW_ANNOUNCEMENT.button, APPROVED_BUTTON)
   assert.equal(WINDOW_ANNOUNCEMENT.startsAt, '2026-12-12T00:00:00Z')
-  assert.equal(WINDOW_ANNOUNCEMENT.endsAt, '2027-01-01T00:00:00Z')
+  assert.equal(WINDOW_ANNOUNCEMENT.endsAt, '2026-12-22T00:00:00Z')
   const lines = WINDOW_ANNOUNCEMENT.body.flatMap(block => block.kind === 'p'
     ? [text(block.parts)]
     : block.items.map(item => `- ${text(item)}`))
@@ -45,8 +45,8 @@ test('the server shows the announcement from its start until, but not at, its en
   const announcement = WINDOW_ANNOUNCEMENT!
   assert.equal(announcementIsActive(Date.parse('2026-12-11T23:59:59Z'), announcement), false)
   assert.equal(announcementIsActive(Date.parse('2026-12-12T00:00:00Z'), announcement), true)
-  assert.equal(announcementIsActive(Date.parse('2026-12-31T23:59:59Z'), announcement), true)
-  assert.equal(announcementIsActive(Date.parse('2027-01-01T00:00:00Z'), announcement), false)
+  assert.equal(announcementIsActive(Date.parse('2026-12-21T23:59:59Z'), announcement), true)
+  assert.equal(announcementIsActive(Date.parse('2026-12-22T00:00:00Z'), announcement), false)
   assert.equal(announcementIsActive(Date.parse('2027-02-01T00:00:00Z'), announcement), false)
   assert.equal(announcementIsActive(Number.NaN, announcement), false)
   assert.equal(announcementIsActive(Date.parse('2026-12-13T00:00:00Z'), null), false)

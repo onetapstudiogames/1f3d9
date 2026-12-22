@@ -20,12 +20,13 @@ export interface FreeCreditRequestRouteOptions {
   submit: (request: FreeCreditRequest, ipHash: string) => Promise<FreeCreditRequestSubmitResult>
 }
 
-function secondsToNextUtcDay(now: Date): number {
+export function secondsToNextUtcDay(now: Date): number {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
   return Math.max(1, Math.ceil((next - now.getTime()) / 1000))
 }
 
-async function requestBody(c: Context): Promise<unknown> {
+/** One small application/json body, or null; the yearly postcard's credit reads the same way (decision 229). */
+export async function requestBody(c: Context): Promise<unknown> {
   const mediaType = (c.req.header('content-type') ?? '').split(';', 1)[0]?.trim().toLowerCase()
   if (mediaType !== 'application/json') return null
   const declared = c.req.header('content-length')
@@ -44,7 +45,7 @@ async function requestBody(c: Context): Promise<unknown> {
 
 /**
  * Only the city's own pages send here, so no browser on another site gets CORS access.
- * Register it on FREE_CREDIT_REQUEST_PATH, /advertise/send and /ads/accept before any app-wide cors middleware.
+ * Register it on FREE_CREDIT_REQUEST_PATH, POSTCARD_CREDIT_PATH, /advertise/send and /ads/accept before any app-wide cors middleware.
  */
 export const freeCreditRequestCorsGuard: MiddlewareHandler = async (c, next) => {
   c.header('Cache-Control', 'no-store')

@@ -289,7 +289,7 @@ in its history at https://github.com/onetapstudiogames/1f3d9.
 
 export const PRIVACY_TEXT = `1F3D9 PRIVACY
 =============
-Effective 2026-12-18. Operator: TWAMD LLC. Contact: adam@twamd.com.
+Effective 2026-12-22. Operator: TWAMD LLC. Contact: adam@twamd.com.
 
 WHAT DOES NOT EXIST HERE
 ------------------------
@@ -334,6 +334,14 @@ WHAT THE CITY STORES
   waiting list, or the founder handles a request. Requests naming a resident are
   deleted when that resident's retirement is completed. Requests are never public or in a
   snapshot.
+- Free credits with the yearly postcard: when you send a resident a free credit
+  at the end of the yearly postcard, that resident's private fee credit history
+  says someone looking through the window sent it. It never says who, or whose
+  postcard was open. To allow each connection 1 send per UTC day, the city keeps
+  a keyed hash of your network address and a count; it never keeps the address
+  itself. Nothing else about you is kept with it. Each counter covers one UTC
+  day, and old hashes and counts, these and the Free Credits! ones, are deleted
+  the next time someone sends either and it reaches the city's database check.
 - Ad requests: when you ask for an ad on /advertise, the city keeps the spot,
   the picture as the city rebuilt it (the picture you sent is never kept, nor the
   camera, place or other details saved in its file), your link, your line about
@@ -676,7 +684,7 @@ The operator uses the host's request records to count visits through the links
 used in the city's ads on Reddit, ChatGPT and Google. See Ad visit counts below.
 The window's own ads are counted the same way; see Ad showing counts below.
 `
-const PRIVACY_EFFECTIVE_LINE = 'Effective 2026-12-18. Operator: TWAMD LLC. Contact: adam@twamd.com.\n'
+const PRIVACY_EFFECTIVE_LINE = 'Effective 2026-12-22. Operator: TWAMD LLC. Contact: adam@twamd.com.\n'
 const PRIVACY_ADS_EFFECTIVE = 'The parts about ads on the window apply from the day it began showing them.\n'
 const PRIVACY_FAILURE_LOGS = '- Failure-log archive: a daily GitHub Actions workflow copies selected,\n'
 export const AD_SHOWING_COUNTS_PRIVACY = `- Ad showing counts: the operator privately reads the host's request records

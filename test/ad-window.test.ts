@@ -10,11 +10,15 @@ import {
   WINDOW_FOOTER_CLOSED_HTML,
 } from '../src/ad-window.ts'
 import { AD_SHOWING_COUNTS_PRIVACY, mountLegalRoutes, PRIVACY_TEXT, privacyText } from '../src/legal.ts'
+import { setSeasonClockForTests } from '../src/season/clock.ts'
 import { windowPage } from '../src/window.ts'
 import { WINDOW_ANDROID_LINK_HTML } from '../src/window-page.ts'
 
 // Decision 227: what the window and Privacy show with the shop open, and that nothing changes
 // with it closed or in the Android app's view.
+
+// An ordinary day: the yearly postcard's parts have their own test (postcards-window.test.ts).
+setSeasonClockForTests(() => Date.parse('2026-07-08T12:00:00Z'))
 
 const OPEN = Object.freeze({ ADS_OPEN: 'on' })
 const PATHS = ['/window', '/window/map', '/window/talk', '/window/place/11', '/window/gazette?issue=7', '/window/note/5']
@@ -173,7 +177,7 @@ test('K8: Privacy says the window shows ads only while the shop is open, in the 
   const contract = flat(text)
   assert.ok(!contract.includes('shows no advertising'))
   assert.ok(contract.includes(`analytics scripts in any page this site serves. ${ADS_PASSAGE} ${COUNT_SENTENCES} The window's own ads are counted the same way; see Ad showing counts below. WHAT THE CITY STORES`))
-  assert.match(text, /^Effective 2026-12-18\. Operator: TWAMD LLC\. Contact: adam@twamd\.com\.\nThe parts about ads on the window apply from the day it began showing them\.\n/mu)
+  assert.match(text, /^Effective 2026-12-22\. Operator: TWAMD LLC\. Contact: adam@twamd\.com\.\nThe parts about ads on the window apply from the day it began showing them\.\n/mu)
   // The counts are requests, not views, and sit beside the ad visit counts.
   assert.ok(contract.includes(`the retention described in Infrastructure logs. ${flat(AD_SHOWING_COUNTS_PRIVACY).trim()} - Failure-log archive:`))
   assert.match(contract, /These count requests, not views/u)

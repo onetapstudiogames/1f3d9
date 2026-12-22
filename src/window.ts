@@ -93,6 +93,8 @@ import {
 import { thingBornAsColumnsSql } from './thing-kind-read.ts'
 import { publicShortEnds, thingShortEndsSql } from './thing-ending-short.ts'
 import type { ShortEndingStatus } from './thing-endings.ts'
+import { postcardsAreOpen } from './postcards/edition.ts'
+import { withPostcardOnWindow } from './postcards/window-banner.ts'
 import { seasonNowMs } from './season/clock.ts'
 import { stampSeason } from './season/stamp.ts'
 import { announcementIsActive, WINDOW_ANNOUNCEMENT } from './window-client/announcement.ts'
@@ -111,6 +113,8 @@ const WINDOW_CSP = [
   "worker-src 'none'",
   "manifest-src 'none'",
 ].join('; ')
+// Decision 228: while the postcard is open its banner uses the city's own two font files.
+const WINDOW_POSTCARD_CSP = WINDOW_CSP.replace("font-src 'none'", "font-src 'self'")
 
 const SAFE_EVENT_KINDS = new Set(HUMAN_VIEW_EVENT_KINDS)
 const UNSAFE_PUBLIC_OUTPUT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/u
@@ -308,7 +312,7 @@ export type PublicWindowLine = Readonly<
 
 const MODERATED_PLACE_NAME = MODERATED_TEXT
 
-function harden(c: Context) {
+export function harden(c: Context) {
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'no-referrer')
   c.header('X-Frame-Options', 'DENY')
@@ -1906,8 +1910,10 @@ export async function windowPage(
   readGazetteIssue: WindowShareGazetteIssueReader = readLiveWindowGazetteIssue,
   hostedChatSigninReady: boolean = hostedChatSigninReadiness(environment).ready,
 ) {
+  const nowMs = seasonNowMs()
+  const postcardOpen = postcardsAreOpen(nowMs)
   harden(c)
-  c.header('Content-Security-Policy', WINDOW_CSP)
+  c.header('Content-Security-Policy', postcardOpen ? WINDOW_POSTCARD_CSP : WINDOW_CSP)
   c.header('Cache-Control', 'no-store')
   const requestUrl = new URL(c.req.url)
   const shareRequest = parseWindowShareRequest(c.req.path, requestUrl.search)
@@ -1960,8 +1966,9 @@ export async function windowPage(
   const shopHtml = adsOpen(environment) && !fromApp ? withAdsOnWindow(baseHtml) : baseHtml
   // Like /setup, Grok's steps show only while hosted sign-in is available.
   const signinAwareHtml = hostedChatSigninReady ? shopHtml : shopHtml.replace(GROK_SLIDE_STEPS, GROK_SLIDE_UNAVAILABLE)
-  const html = renderWindowShareDocument(signinAwareHtml, metadata)
-  return c.html(stampSeason(markActiveAnnouncement(html, seasonNowMs(), fromApp), 'window'), 200)
+  const postcardHtml = postcardOpen ? withPostcardOnWindow(signinAwareHtml, fromApp) : signinAwareHtml
+  const html = renderWindowShareDocument(postcardHtml, metadata)
+  return c.html(stampSeason(markActiveAnnouncement(html, nowMs, fromApp), 'window'), 200)
 }
 
 export function windowShareImage(c: Context, kind: WindowShareImageKind) {

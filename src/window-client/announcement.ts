@@ -33,7 +33,8 @@ export const ANNOUNCEMENT_STORAGE_KEY = '1f3d9-window-announcements-seen'
 // you!"). On 2026-12-12 he moved the message from the banner above the tabs to
 // this pop-up: "Bruh, that happy holidays message doesn't go in a banner, it
 // goes in the pop up window for new announcements". Shown from
-// 2026-12-12T00:00:00Z until 2027-01-01T00:00:00Z. It replaces the things-ending
+// 2026-12-12T00:00:00Z until 2026-12-22T00:00:00Z, when the yearly postcard's envelope
+// (src/postcards/window-banner.ts) takes its place. It replaces the things-ending
 // announcement (things-ending-2026-11). The Google Play link stays out of the
 // window opened from the Android app.
 const HOLIDAY_RELEASE: WindowAnnouncement = {
@@ -50,7 +51,7 @@ const HOLIDAY_RELEASE: WindowAnnouncement = {
   ],
   button: 'Got it!',
   startsAt: '2026-12-12T00:00:00Z',
-  endsAt: '2027-01-01T00:00:00Z',
+  endsAt: '2026-12-22T00:00:00Z',
 }
 
 export const WINDOW_ANNOUNCEMENT: WindowAnnouncement | null = Object.freeze(HOLIDAY_RELEASE)

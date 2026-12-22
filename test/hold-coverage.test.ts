@@ -92,6 +92,7 @@ const ALWAYS_ALLOWED: Readonly<Record<string, string>> = Object.freeze({
   "POST '/api/founder/community-tool-submissions/:id/review' src/index.ts": 'founder only',
   "POST '/api/founder/free-credit-requests/:id/handle' src/index.ts": 'founder only',
   'POST FREE_CREDIT_REQUEST_PATH src/free-credit-request-route.ts': 'a human request to the founder, not a resident write (decision 212)',
+  'POST POSTCARD_CREDIT_PATH src/postcards/credit-route.ts': 'a person sending one of the city\'s free credits, not a resident write (decision 229)',
   "POST '/api/founder/flags/:id/handle' src/index.ts": 'founder only',
   'POST ADVERTISE_SEND_PATH src/ad-routes.ts': 'an advertiser\'s request to the owner, outside the city, not a resident write (decision 224)',
   "POST '/api/founder/ads/requests/:id/approve' src/ad-routes.ts": 'founder only',
@@ -162,7 +163,7 @@ test('every write route checks the hold or is always allowed with a reason', () 
   // and the one registration that accepts, declines or closes one; #217 adds marking yourself
   // available to talk. #224 adds sending an ad request and four founder ad list routes; #225 adds
   // Accept, the ads PayPal listener and founder #1's plan setup.
-  assert.equal(routes.length, 103, 'the city has 103 write route registrations; a new one needs a list entry')
+  assert.equal(routes.length, 104, 'the city has 104 write route registrations; a new one needs a list entry')
   for (const reason of Object.values(ALWAYS_ALLOWED)) assert.ok(reason.length > 0)
 
   for (const [key, where] of Object.entries(CHECKS_THE_HOLD)) {
