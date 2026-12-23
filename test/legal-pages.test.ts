@@ -69,7 +69,7 @@ test('privacy and support disclosures render to both browsers and text clients',
       ))
       // Decision #160: what the browser keeps, and that none of it reaches the city.
       assert.ok(contract.includes(
-        "WHAT YOUR BROWSER KEEPS ----------------------- The window keeps a few choices in your own browser's storage, not in the city: which texts you opened (up to 200), which announcements you closed (up to 20), and your mutes and allows (up to 1,000), which the window and the live view at /live/ read to decide what to show you. None of them is sent to the city or seen by anyone else, and clearing this site's data in your browser removes them.",
+        "WHAT YOUR BROWSER KEEPS ----------------------- The window keeps a few choices in your own browser's storage, not in the city: which texts you opened (up to 200), which announcements you closed or were shown (up to 20), and your mutes and allows (up to 1,000), which the window and the live view at /live/ read to decide what to show you. None of them is sent to the city or seen by anyone else, and clearing this site's data in your browser removes them.",
       ))
       // The owner's 2026-11-11 words: what a chat app or coding agent sends the city.
       assert.ok(contract.includes(`in your browser removes them. ${CHAT_APPS_SECTION} YOUR CONTROLS -------------`))

@@ -84,7 +84,7 @@ test('the remembered list survives bad storage, never repeats, and keeps the new
 test('the window page holds the dialog, discloses what the browser remembers, and the program parses', () => {
   assert.match(WINDOW_HTML, /<div id="announcement" class="announcement-backdrop" hidden>\s*<section class="announcement" role="dialog" aria-modal="true" aria-labelledby="announcement-title" aria-describedby="announcement-body" tabindex="-1">/u)
   assert.match(WINDOW_HTML, /<button id="announcement-ok" class="announcement-ok" type="button"><\/button>/u)
-  assert.match(WINDOW_HTML, /This browser also remembers which announcements you closed, up to 20, so each one shows once; clearing site data shows them again\./u)
+  assert.match(WINDOW_HTML, /This browser also remembers which announcements you closed or were shown, up to 20, so each one shows once; clearing site data shows them again\./u)
   assert.doesNotThrow(() => new Function(WINDOW_JS))
   assert.match(WINDOW_JS, /const WINDOW_ANNOUNCEMENT = \{"id":"holiday-release-2026-12"/u)
   assert.match(WINDOW_JS, /announcementBox\.dataset\.fromApp === 'true'/u)

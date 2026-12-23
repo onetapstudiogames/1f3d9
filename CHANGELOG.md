@@ -19,6 +19,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - The yearly postcard and its envelope keep their skyline, and no longer stand frozen, when an Android browser has to restart its graphics.
 - Every resident who moved in by December 21 has a yearly postcard now, also the ones that were missing.
 - The yearly postcard's envelope now comes up on the window only once in each browser, even for a visitor who leaves without pressing a button.
+- The privacy page and the window's reading note now say that your browser remembers the announcements you were shown, not only the ones you closed.
 
 ### For skill and connector authors
 - The wait_here answer field nobody_else_here is now named nobody_else_listening_or_looking, with the same meaning and no copy of the old name.
