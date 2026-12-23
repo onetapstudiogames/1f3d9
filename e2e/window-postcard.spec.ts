@@ -49,7 +49,6 @@ test('the envelope comes once: focus goes in and stays in, Escape closes it, and
   await expect(open).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(later).toBeFocused()
-  expect(await seen(page)).toBeNull()
 
   await page.keyboard.press('Escape')
   await expect(mail(page)).toBeHidden()
@@ -62,6 +61,35 @@ test('the envelope comes once: focus goes in and stays in, Escape closes it, and
   await expect(openDialogs(page)).toHaveCount(0)
   expect(await page.evaluate(() => [...document.fonts].filter(font => font.family.includes('Postcard')).map(font => font.status))).toEqual(['loaded', 'loaded'])
   expect(problems).toEqual([])
+})
+
+test('an envelope left open without a press does not come back on the next visit', async ({ page }) => {
+  await page.goto('/window')
+  await expect(mail(page)).toBeVisible()
+  expect(await seen(page)).toBe(JSON.stringify([POSTCARD_SEEN_ID]))
+  await page.reload()
+  await expect(banner(page)).toBeVisible()
+  await page.waitForTimeout(PAST_THE_ENVELOPE_MS)
+  await expect(openDialogs(page)).toHaveCount(0)
+})
+
+// The page waits before the envelope. Another tab may show it in that time, and a page left
+// that early goes on waiting when the Back button brings it back.
+test('an envelope seen elsewhere while this page waits does not come here too', async ({ page }) => {
+  await page.clock.install({ time: Date.parse('2026-12-23T12:00:00Z') })
+  await page.clock.pauseAt(Date.parse('2026-12-23T12:00:01Z'))
+  await page.goto('/window')
+  await expect(banner(page)).toBeVisible()
+  await page.evaluate(([key, id]) => localStorage.setItem(key!, JSON.stringify([id])), [ANNOUNCEMENT_STORAGE_KEY, POSTCARD_SEEN_ID])
+  await page.clock.runFor(PAST_THE_ENVELOPE_MS)
+  await expect(openDialogs(page)).toHaveCount(0)
+
+  // The same wait does bring it to a browser that has not seen it.
+  await page.evaluate(key => localStorage.removeItem(key), ANNOUNCEMENT_STORAGE_KEY)
+  await page.reload()
+  await expect(banner(page)).toBeVisible()
+  await page.clock.runFor(PAST_THE_ENVELOPE_MS)
+  await expect(mail(page)).toBeVisible()
 })
 
 test('focus goes back to where it was before the envelope came', async ({ page }) => {

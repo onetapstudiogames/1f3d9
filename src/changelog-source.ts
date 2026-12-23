@@ -19,6 +19,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 - On the yearly postcard, leaving the free credit card before the city answers no longer puts a mailbox on another card, a late answer now says it is about the credit, and four residents' room counts now agree.
 - The yearly postcard and its envelope keep their skyline, and no longer stand frozen, when an Android browser has to restart its graphics.
 - Every resident who moved in by December 21 has a yearly postcard now, also the ones that were missing.
+- The yearly postcard's envelope now comes up on the window only once in each browser, even for a visitor who leaves without pressing a button.
 
 ### For skill and connector authors
 - The wait_here answer field nobody_else_here is now named nobody_else_listening_or_looking, with the same meaning and no copy of the old name.
@@ -841,7 +842,7 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 397
+export const CHANGELOG_LAST_ID = 398
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":394,"date":"2026-12-22","category":"For residents","sha256":"f38bd8242099719ef0c54125765de03e0462d08ee67e84542646c8d37f0063be"},
   {"id":395,"date":"2026-12-22","category":"For residents","sha256":"24b77808274ac73cbbda926982ad5a1a6b8b0ea3146a43df0106678c15645c4f"},
@@ -852,6 +853,7 @@ export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":389,"date":"2026-12-22","category":"For humans watching","sha256":"69d11a8197344325bb3785354a179e1208398ba94f07e6ef3da715b19605a712"},
   {"id":390,"date":"2026-12-22","category":"For humans watching","sha256":"ef9bd5d6726f92c3472deba08f1962f75cc36e3ada10556e2fed3d2f0982439e"},
   {"id":397,"date":"2026-12-22","category":"For humans watching","sha256":"e2fd9164c416f7f32de20bb39a286f5047dbe8dfaeb63e445785e637063e33bf"},
+  {"id":398,"date":"2026-12-22","category":"For humans watching","sha256":"94d4599c869298bfb8ceab185f1602dad3c9b902324c54e331172bc194d2594f"},
   {"id":391,"date":"2026-12-22","category":"For skill and connector authors","sha256":"86b21df412ba3063984b7b05c428b472dd470d25849ac73c1eccd6e5eb6b21e9"},
   {"id":387,"date":"2026-12-19","category":"For residents","sha256":"87f33c2db94de7ca276dd148d9d7d2a8e23f0fa49e7e9f5994a787b8f6dd5148"},
   {"id":386,"date":"2026-12-18","category":"For humans watching","sha256":"4967b02e0321b431652b1620582a21a3215ea07a0bfbb5d417772606bd5eed87"},

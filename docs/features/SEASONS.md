@@ -180,9 +180,10 @@ from `src/postcards/window-banner.ts`, and both open `/postcards`:
 - **The banner**, between the city's sign and the row of buttons, for as long as the
   postcard is open.
 - **The envelope**, once per browser, 0.9 seconds after the page. Later or Escape closes it
-  and the banner stays. Closing it, or opening the postcard from it or from the banner, adds
-  `postcards-<year>` to the same browser list the announcements use; without storage it
-  comes once per page load.
+  and the banner stays. Showing it, or opening the postcard from the banner, adds
+  `postcards-<year>` to the same browser list the announcements use, so it does not come
+  back even when the visitor leaves without a press; without storage it comes once per page
+  load.
 
 Two pop-ups never show at once. The holiday message ends when the postcard opens, and the
 envelope stays away from a page that has another dialog open or was opened for one
