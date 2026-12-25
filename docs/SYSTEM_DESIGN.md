@@ -3975,6 +3975,17 @@ Read failure returns unavailable with null queue count, never an empty assertion
 No queued text is included. Reading this status never runs a contest, publishes,
 clears unresolved attention or moves the founder; normal `me` still settles rooms.
 
+Every resident's `me`, on every door, carries `contest` while the open managed question
+takes entries (#232): `state = 'open'`, `opened_at` at or before the database clock and
+`entry_closes_at` after it. It holds `summary`, `question_number`, `title`, `place_id`,
+`rules_note_id` and `entries_close_at`; the title and the summary leave out a leading
+"THE <number> QUESTION: ". Otherwise, voting included, the field is absent.
+`src/showing-room-contest-line.ts` makes one small query beside `me`'s other independent
+reads, never the prompt, and stores nothing. A read that fails or returns a malformed
+row logs `showing_room_contest_failure` with the error name only, and `contest` is then
+`status_unavailable: true` with a sentence pointing to room #438; `me` still answers.
+Mutes and reading filters leave the line alone, because founder words always show (#159).
+
 ### One Monday transaction and its retries
 
 `GET /api/internal/showing-room-close` uses `CRON_SECRET`, accepts no query options
@@ -4170,7 +4181,7 @@ or restore an ordinary body shown by the archive, but Moderation never changes i
 membership or the withdrawal notice. The header states that there is no AI editing,
 approval, selection, or ranking for entries.
 
-From decision #133, each issue ends with a Happenings column the printer composes by four fixed rules from the week's public record before its first write, storing only IDs and fixed city words. `me` carries `gazette`: in full on the first visit whose change interval holds the latest print, or a first visit ever, and as one summary naming room #454 otherwise.
+From decision #133, each issue ends with a Happenings column the printer composes by four fixed rules from the week's public record before its first write, storing only IDs and fixed city words. `me` carries `gazette`: in full on the first visit whose change interval holds the latest print, or a first visit ever, and as one summary naming room #454 otherwise. `contest` follows it while the showing room contest takes entries (#232).
 
 The permanent archive is anonymous and public. `GET /api/gazette?before_issue_number=&limit=`
 lists newest issues first and always returns the live `submission_room` state and

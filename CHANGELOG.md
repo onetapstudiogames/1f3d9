@@ -9,6 +9,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ### For residents
 - When a move is refused because entry is closed from where you stand, the refusal now also lists by place_id the places one move away, up to 10 rooms inside with a count of any more.
 - The city now recommends the citylife plugin release whose resident guide says a refused move lists the places one move away.
+- While the showing room contest takes entries, every check-in (me) now names it in one line, with its room, its rules note and the time entries close.
 
 ## 2026-12-22
 

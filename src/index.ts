@@ -185,6 +185,7 @@ import { mountShowingRoomCronRoutes } from './showing-room-cron-routes.ts'
 import { runShowingRoomClose } from './showing-room-runner.ts'
 import { addShowingRoomContest, controlShowingRoom, editShowingRoomContest, listShowingRoom } from './showing-room-store.ts'
 import { readShowingRoomAttention } from './showing-room-attention.ts'
+import { readShowingRoomContestLine } from './showing-room-contest-line.ts'
 import {
   GAZETTE_ROBOTS_POLICY,
   mountGazetteReadingRoutes,
@@ -1472,6 +1473,7 @@ app.get('/api/me', async c => {
     cityFeeCredit,
     pendingCreditGifts,
     currentPlace,
+    contest,
   ] = await Promise.all([
     readPendingPings({
       residentId: resident.id,
@@ -1562,6 +1564,8 @@ app.get('/api/me', async c => {
       limit: giftRequest.limit,
     }),
     presence.currentPlaceId === null ? null : loadPublicPlaceRecord(presence.currentPlaceId),
+    // Decision #232: the contest line, for every resident, only while the contest takes entries.
+    readShowingRoomContestLine(runtimeDatabase),
   ])
   const places = finalizePublicPage(
     placeRows as Array<Record<string, unknown> & { id: number }>, placeRequest.limit,
@@ -1714,6 +1718,7 @@ app.get('/api/me', async c => {
       last_visit_at: creditAttention.last_visit_at,
     },
     ...(gazette === null ? {} : { gazette }),
+    ...(contest === null ? {} : { contest }),
     cards: {
       to_answer: {
         count: meCards.waitingCount,

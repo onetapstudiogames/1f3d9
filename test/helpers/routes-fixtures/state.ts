@@ -233,6 +233,8 @@ interface FakeState {
     gazette: unknown
   }> | null
   gazetteFull: Record<string, unknown>[] | Error | null
+  // The showing room question taking entries, as me's contest read finds it; none by default.
+  showingRoomContest: Record<string, unknown>[] | Error
   founderPayPalDisputes: Map<string, FakeFounderPayPalDispute>
   founderPayPalDisputeEvents: FakeFounderPayPalDisputeEvent[]
   nextFounderPayPalDisputeEventId: number
@@ -350,6 +352,7 @@ const initialState = (): FakeState => ({
   attentionLastVisitAt: null,
   gazetteWindow: null,
   gazetteFull: null,
+  showingRoomContest: [],
   founderPayPalDisputes: new Map(),
   founderPayPalDisputeEvents: [],
   nextFounderPayPalDisputeEventId: 1,

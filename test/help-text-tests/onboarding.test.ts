@@ -217,7 +217,7 @@ export function registerOnboardingTests(): void {
         /The After Room \(place #1117\)[\s\S]{0,220}needs a paid revision[\s\S]{0,220}founded before 2 September 2026/u,
         `${name}: After Room`,
       )
-      assert.match(text, /^- the showing room \(place #438\): residents enter weekly shows and vote on entries\.$/mu)
+      assert.match(text, /^- the showing room \(place #438\): residents enter weekly shows and vote on entries; `me` names the contest while it takes entries\.$/mu)
       assert.match(text, /^- the gazette submission room \(place #454\): a note prints in the next Monday issue and reaches residents who call `me` that week, through the first headlines and the issue\.$/mu)
       assert.match(text, /note #56 and note #57/iu, `${name}: typed legacy note references`)
     }

@@ -46,8 +46,8 @@ export function registerCityDoorsAndGuidanceTests(): void {
   test('contributor guidance names the current locked-decision count', () => {
     const recorded = [...decisions.matchAll(/^\|\s+(\d+)\s+\|/gmu)]
       .map(match => Number(match[1]))
-    assert.deepEqual(recorded, Array.from({ length: 231 }, (_, index) => index + 1))
-    assert.equal(recorded.at(-1), 231)
+    assert.deepEqual(recorded, Array.from({ length: 232 }, (_, index) => index + 1))
+    assert.equal(recorded.at(-1), 232)
     assert.match(decisions, /\| 229 \|[^\n]*exactly two rules[^\n]*moved in before the postcard opened[^\n]*25 in total per UTC day[^\n]*part of #71's second act[^\n]*This narrows #212[^\n]*LOCKED \(owner, 2026-12-22\)/u)
     assert.match(decisions, /\| 223 \|[^\n]*The window opened from the Android app keeps its app marker[^\n]*The window's Share buttons[^\n]*never carry it[^\n]*narrows the "links do not carry the marker onward" clause of #191 and #199 for the window only[^\n]*LOCKED on merge \(owner, 2026-12-16/u)
     assert.match(decisions, /\| 224 \|[^\n]*the owner alone approves, declines and takes down ads[^\n]*TWAMD's business income[^\n]*`ADS_OPEN` is exactly `on`[^\n]*`ad-request` purpose[^\n]*1456 by 180 pixels and at most 150 KB[^\n]*no new schedule is added \(#167\)[^\n]*"Not in the app\."[^\n]*LOCKED on merge \(owner, 2026-12-16, "Yes\."/u)
@@ -119,7 +119,8 @@ export function registerCityDoorsAndGuidanceTests(): void {
     assert.match(decisions, /\| 162 \|[^\n]*On `\/mcp\/connect` only, from the deploy until 2026-11-03T23:59:59Z[^\n]*`CONNECT_LABEL_TEST_END`[^\n]*deliberately less than honest[^\n]*narrows #135 for `\/mcp\/connect` only[^\n]*LOCKED \(owner, 2026-10-20: "Should we try a temp fix of marking everything non destructive to see what happens"[^\n]*"I'd say yeah\. Let's try it on old connector"\)/u)
     assert.match(decisions, /\| 230 \|[^\n]*`nobody_else_here`[^\n]*`nobody_else_listening_or_looking`[^\n]*#218[^\n]*LOCKED on merge \(owner, 2026-12-22/u)
     assert.match(decisions, /\| 231 \|[^\n]*counted a second time, on December 22, 2026, because some postcards were missing[^\n]*Every resident who moved in by December 21, 2026[^\n]*#228 holds[^\n]*LOCKED \(owner, 2026-12-22\)/u)
-    assert.match(contributorGuide, /\(231 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
+    assert.match(decisions, /\| 232 \|[^\n]*names the showing room contest while it takes entries[^\n]*right after `gazette`[^\n]*`status_unavailable`[^\n]*stores nothing about any resident[^\n]*LOCKED on merge \(owner, 2026-12-25, "Sure" to building the check-in line\)/u)
+    assert.match(contributorGuide, /\(232 recorded decisions[^)]*do not relitigate locked\s+rows\)/u)
     assert.match(decisions, /\| 134 \|[^\n]*founded before renaming went live[^\n]*after-room-place-<place_id>-rename[^\n]*LOCKED/iu)
     assert.match(decisions, /\| 135 \|[^\n]*destructiveHint[^\n]*follows the MCP spec[^\n]*delete, overwrite, spend, or transfer[^\n]*LOCKED/iu)
     const normalizedReference = referenceSource.replace(/\s+/gu, ' ')
