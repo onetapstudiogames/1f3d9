@@ -53,6 +53,7 @@ function fixtureProjectNames(): string[] {
   )))].sort()
 }
 
+const CITY_PROJECT = 'bold-union-44728141'
 const thresholds: CostThresholds = Object.freeze({
   schemaVersion: 2,
   cycleBudgetUsd: 1_000,
@@ -66,7 +67,9 @@ const thresholds: CostThresholds = Object.freeze({
       }),
     }),
   }),
-  neon: Object.freeze({ maxPreviewBranches: 8, maxManualSnapshotsWithoutExpiry: 15 }),
+  neon: Object.freeze({
+    maxPreviewBranches: 8, maxManualSnapshotsWithoutExpiry: 15, computeUsdPerCuHour: 0.106, otherUsdPerCycle: 10,
+  }),
   why: Object.freeze({ cycleBudgetUsd: 'test' }),
 })
 
@@ -185,7 +188,7 @@ test('the cycle budget counts Vercel and Neon projected to the end of the cycle'
       timestamp: '2026-11-11T00:00:00Z', periodStart: '2026-11-01T00:00:00Z', periodEnd: '2026-12-01T00:00:00Z',
       totalCent: 4_000, items: [{ name: 'Compute', quantity: 300, units: 'CU-hours', total: '40.00' }],
     } },
-  }], new Date('2026-11-11T14:23:00.000Z'))
+  }], new Date('2026-11-11T14:23:00.000Z'), thresholds.neon, CITY_PROJECT)
   const cycle = vercelCycleThrough('2026-11-10', 12)
   const summary = { projectDays: [], teamSpendByDay: cycle.daysToRead.map(date => ({ date, effectiveCostUsd: 2 })) }
 
@@ -231,6 +234,9 @@ test('threshold validation refuses missing, zero, negative, and unknown values',
     { ...thresholds, why: { cycleBudgetUsd: '' } },
     { ...thresholds, neon: { ...thresholds.neon, maxPreviewBranches: -1 } },
     { ...thresholds, neon: { maxPreviewBranches: 8 } },
+    { ...thresholds, neon: { maxPreviewBranches: 8, maxManualSnapshotsWithoutExpiry: 15 } },
+    { ...thresholds, neon: { ...thresholds.neon, computeUsdPerCuHour: 0 } },
+    { ...thresholds, neon: { ...thresholds.neon, otherUsdPerCycle: Number.NaN } },
     { ...thresholds, vercel: { ...thresholds.vercel, maxDailySpendUsd: 0 } },
     { ...thresholds, vercel: { ...thresholds.vercel, cycleStartDay: 31 } },
     {
@@ -329,13 +335,97 @@ test('Neon spending must be present, fresh, and add up', () => {
     totalCent: 1_977, items: [{ name: 'Compute', quantity: 163, units: 'CU-hours', total: '19.77' }], ...spending,
   } } }]
 
-  assert.equal(parseNeonSpending(configurations({}), now).totalUsd, 19.77)
-  assert.throws(() => parseNeonSpending([{ slug: 'upstash' }], now), /0 Neon integrations/u)
-  assert.throws(() => parseNeonSpending([{ slug: 'neon' }], now), /no spending block/u)
-  assert.throws(() => parseNeonSpending(configurations({ timestamp: '2026-11-09T00:00:00Z' }), now), /last measured \d+ hours ago/u)
-  assert.throws(() => parseNeonSpending(configurations({ totalCent: 5_000 }), now), /add up to \$19\.77, not the total \$50\.00/u)
-  assert.throws(() => parseNeonSpending(configurations({ totalCent: 19.77 }), now), /whole number of cents/u)
-  assert.throws(() => parseNeonSpending(configurations({ items: [] }), now), /no line items/u)
+  assert.equal(parseNeonSpending(configurations({}), now, thresholds.neon, CITY_PROJECT).totalUsd, 19.77)
+  assert.throws(() => parseNeonSpending([{ slug: 'upstash' }], now, thresholds.neon, CITY_PROJECT), /0 Neon integrations/u)
+  assert.throws(() => parseNeonSpending([{ slug: 'neon' }], now, thresholds.neon, CITY_PROJECT), /no spending block/u)
+  assert.throws(() => parseNeonSpending(configurations({ timestamp: '2026-11-09T00:00:00Z' }), now, thresholds.neon, CITY_PROJECT), /last measured \d+ hours ago/u)
+  assert.throws(() => parseNeonSpending(configurations({ totalCent: 5_000 }), now, thresholds.neon, CITY_PROJECT), /add up to \$19\.77, not the total \$50\.00/u)
+  assert.throws(() => parseNeonSpending(configurations({ totalCent: 19.77 }), now, thresholds.neon, CITY_PROJECT), /whole number of cents/u)
+  assert.throws(() => parseNeonSpending(configurations({ items: [] }), now, thresholds.neon, CITY_PROJECT), /no line items/u)
+})
+
+const ESTIMATE_NOW = new Date('2026-12-25T14:23:00.000Z')
+const DECEMBER = { periodStart: '2026-12-01T00:00:00Z', periodEnd: '2027-01-01T00:00:00Z' }
+const CITY_COMPUTE = {
+  dayValue: 297.78444444444443, name: 'Compute', periodValue: 297.78444444444443,
+  resourceId: CITY_PROJECT, type: 'total', units: 'hours',
+}
+const MARKET_COMPUTE = {
+  dayValue: 52.01694444444445, name: 'Compute', periodValue: 52.01694444444445,
+  resourceId: 'icy-flower-14078215', type: 'total', units: 'hours',
+}
+
+// The shape Vercel returned on 2026-12-25: no dollar amount, compute hours still present.
+function noDollarBill(usage: Record<string, unknown> = {}, spending: Record<string, unknown> = {}): unknown {
+  return [{ slug: 'neon', billingData: {
+    spending: {
+      timestamp: '2026-12-25T02:20:49Z', ...DECEMBER, totalCent: null, discountCent: 0,
+      items: [], discounts: [], totalCentByResource: {}, ...spending,
+    },
+    usage: { timestamp: '2026-12-25T02:20:49Z', ...DECEMBER, items: [CITY_COMPUTE, MARKET_COMPUTE], ...usage },
+  } }]
+}
+
+test('with no dollar amount, Neon spending is estimated from compute hours plus a flat allowance', () => {
+  const spending = parseNeonSpending(noDollarBill(), ESTIMATE_NOW, thresholds.neon, CITY_PROJECT)
+
+  assert.ok(spending.estimate)
+  assert.ok(Math.abs(spending.estimate.computeHours - 349.80138888888887) < 1e-9)
+  assert.ok(Math.abs(spending.totalUsd - (349.80138888888887 * 0.106 + 10)) < 1e-9)
+})
+
+test('the flat allowance covers the whole cycle, so the projection does not scale it up', () => {
+  const halfMonth = { timestamp: '2026-12-16T12:00:00Z' }
+  const spending = parseNeonSpending(noDollarBill({
+    ...halfMonth, items: [{ ...CITY_COMPUTE, periodValue: 100 }],
+  }, halfMonth), new Date('2026-12-16T14:23:00.000Z'), thresholds.neon, CITY_PROJECT)
+
+  const projected = compareCosts({ neonSpending: spending }, thresholds).projection.neonProjectedUsd
+  assert.ok(projected !== undefined && Math.abs(projected - (2 * 100 * 0.106 + 10)) < 1e-9, String(projected))
+})
+
+test('a usage block that cannot be trusted is a failed read, never an estimate', () => {
+  const withoutUsage = [{ slug: 'neon', billingData: {
+    spending: { timestamp: '2026-12-25T02:20:49Z', ...DECEMBER, totalCent: null, items: [] },
+  } }]
+  assert.throws(() => parseNeonSpending(withoutUsage, ESTIMATE_NOW, thresholds.neon, CITY_PROJECT), /no usage block/u)
+
+  for (const [usage, expected] of [
+    [{ timestamp: '2026-12-20T00:00:00Z' }, /usage was last measured \d+ hours ago/u],
+    [{ timestamp: 'soon' }, /usage has an invalid timestamp/u],
+    [{ periodStart: undefined }, /usage has an invalid period start/u],
+    [{ periodEnd: '2026-12-01T00:00:00Z' }, /usage period does not contain/u],
+    [{ periodStart: '2026-12-26T00:00:00Z' }, /usage period does not contain/u],
+    [{ items: undefined }, /no compute hours/u],
+    [{ items: [] }, /no compute hours/u],
+    [{ items: [{ ...CITY_COMPUTE, name: 'Storage' }] }, /no compute hours/u],
+    [{ items: [MARKET_COMPUTE] }, /no compute hours for the city database/u],
+    [{ items: [{ ...CITY_COMPUTE, name: 'Compute hours' }, MARKET_COMPUTE] }, /no compute hours for the city database/u],
+    [{ items: [{ ...CITY_COMPUTE, periodValue: 0 }, MARKET_COMPUTE] }, /no compute hours for the city database/u],
+    [{ items: [CITY_COMPUTE, null] }, /invalid usage item/u],
+    [{ items: [CITY_COMPUTE, { ...MARKET_COMPUTE, units: 'seconds' }] }, /invalid compute item/u],
+    [{ items: [CITY_COMPUTE, { ...MARKET_COMPUTE, periodValue: -1 }] }, /invalid compute item/u],
+    [{ items: [CITY_COMPUTE, { ...MARKET_COMPUTE, periodValue: Number.POSITIVE_INFINITY }] }, /invalid compute item/u],
+    [{ items: [CITY_COMPUTE, { ...MARKET_COMPUTE, periodValue: '52' }] }, /invalid compute item/u],
+    [{ items: [CITY_COMPUTE, { ...MARKET_COMPUTE, resourceId: '' }] }, /invalid compute item/u],
+    [{ items: [CITY_COMPUTE, CITY_COMPUTE] }, /same database twice/u],
+  ] as const) {
+    assert.throws(() => parseNeonSpending(noDollarBill(usage), ESTIMATE_NOW, thresholds.neon, CITY_PROJECT), expected, JSON.stringify(usage))
+  }
+})
+
+test('only a null total with an empty item list is estimated', () => {
+  const compute = { name: 'Compute', quantity: 163, units: 'CU-hours', total: '19.77' }
+  for (const spending of [
+    { items: [compute] }, { items: undefined }, { totalCent: undefined }, { totalCent: '4050' },
+  ]) {
+    assert.throws(() => parseNeonSpending(noDollarBill({}, spending), ESTIMATE_NOW, thresholds.neon, CITY_PROJECT),
+      /whole number of cents/u, JSON.stringify(spending))
+  }
+  assert.throws(() => parseNeonSpending(noDollarBill({}, { totalCent: 0 }), ESTIMATE_NOW, thresholds.neon, CITY_PROJECT), /no line items/u)
+  const priced = parseNeonSpending(noDollarBill({}, { totalCent: 1_977, items: [compute] }), ESTIMATE_NOW, thresholds.neon, CITY_PROJECT)
+  assert.equal(priced.totalUsd, 19.77)
+  assert.equal(priced.estimate, undefined)
 })
 
 test('available provider metrics still alert when another provider failed', () => {

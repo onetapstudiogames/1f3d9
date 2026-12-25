@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -37,15 +37,23 @@ test('the runbook gives the dated observed 1f3d9-live starting baseline without 
 test('preview cleanup runs only for closed PRs and keeps secrets out of shell text', () => {
   const workflow = source('.github/workflows/neon-preview-cleanup.yml')
 
-  assert.match(workflow, /pull_request_target:\s*\n\s*types:\s*\[closed\]/u)
+  assert.match(workflow, /^on:\s*\n\s*pull_request:\s*\n\s*types:\s*\[closed\]\s*\n\s*\npermissions:/mu)
   assert.match(workflow, /if:\s*github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u)
   assert.match(workflow, /^permissions:\s*\{\}\s*$/mu)
+  assert.match(workflow, /ref:\s*\$\{\{ github\.event\.repository\.default_branch \}\}/u)
+  assert.match(workflow, /persist-credentials:\s*false/u)
   assert.match(workflow, /NEON_API_KEY:\s*\$\{\{ secrets\.NEON_API_KEY \}\}/u)
   assert.match(workflow, /GITHUB_EVENT_PATH/u)
   assert.match(workflow, /neon-preview-cleanup/u)
   assert.doesNotMatch(workflow, /neon-preview-cleanup[^\n]*--dry-run/u)
   assert.doesNotMatch(workflow, /github\.event\.pull_request\.head\.ref/u)
   assert.doesNotMatch(workflow, /run:[^\n]*(?:secrets\.|NEON_API_KEY)/u)
+})
+
+test('no workflow uses pull_request_target, which GitHub refuses to start on this public repository', () => {
+  const files = readdirSync(new URL('../.github/workflows/', import.meta.url))
+  assert.ok(files.includes('neon-preview-cleanup.yml'))
+  for (const file of files) assert.doesNotMatch(source(`.github/workflows/${file}`), /pull_request_target/u, file)
 })
 
 test('CI pins actionlint and requires ShellCheck for workflow scripts', () => {

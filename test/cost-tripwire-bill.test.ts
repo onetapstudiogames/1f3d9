@@ -13,6 +13,7 @@ const SIX_MEGABYTES = 6 * 1024 * 1024
 
 type World = Readonly<{
   neonTotalCents?: number
+  neonComputeHoursOnly?: number
   hugeVercelDay?: string
   failingVercelDay?: string
   manualSnapshotsWithoutExpiry?: number
@@ -65,6 +66,19 @@ function neonConfigurations(totalCents: number): unknown {
   }, { slug: 'upstash' }]
 }
 
+function neonConfigurationsWithoutDollars(computeHours: number): unknown {
+  const block = { timestamp: '2026-11-12T00:11:47Z', periodStart: '2026-11-01T00:00:00Z', periodEnd: '2026-12-01T00:00:00Z' }
+  return [{
+    slug: 'neon',
+    billingData: {
+      spending: { ...block, totalCent: null, discountCent: 0, items: [], discounts: [], totalCentByResource: {} },
+      usage: { ...block, items: [
+        { dayValue: computeHours, name: 'Compute', periodValue: computeHours, resourceId: 'project-test', type: 'total', units: 'hours' },
+      ] },
+    },
+  }]
+}
+
 function snapshots(withoutExpiry: number): unknown {
   const manual = Array.from({ length: withoutExpiry }, (_, index) => ({
     id: `manual-${index}`, name: `pre-migration-${index}`, manual: true,
@@ -91,6 +105,7 @@ function fakeProviders(world: World, calls: Call[]): typeof fetch {
       return new Response(chargeDay(label, world.dayCostsUsd?.[label] ?? NORMAL_DAY_COST_USD), { status: 200 })
     }
     if (url.hostname === 'api.vercel.com' && url.pathname === '/v1/integrations/configurations') {
+      if (world.neonComputeHoursOnly !== undefined) return json(neonConfigurationsWithoutDollars(world.neonComputeHoursOnly))
       return json(neonConfigurations(world.neonTotalCents ?? NORMAL_NEON_CENTS))
     }
     if (url.hostname === 'console.neon.tech' && url.pathname.endsWith('/branches')) {
@@ -162,6 +177,28 @@ test('an over-budget Neon spending block turns the run red and says so in plain 
   assert.match(body.body ?? '', /on course for \$\d+\.\d\d[^\n]*over the \$120\.00 budget/u)
   assert.match(body.body ?? '', /Neon[^\n]*\$90\.00 so far/u)
   assert.doesNotMatch(body.body ?? '', /canary/u)
+})
+
+test('a missing Neon dollar amount stays green and the report says the number is an estimate', async () => {
+  const { result, output } = await run({ neonComputeHoursOnly: 163 }, true)
+
+  assert.equal(result.red, false)
+  assert.match(output, /- Neon \(2026-11-01[^\n]*\$27\.28 so far, on course for \$\d+\.\d\d[^\n]*Neon sent no dollar amount[^\n]*estimate[^\n]*163\.0 compute hours at \$0\.106[^\n]*flat \$10\.00/u)
+  assert.match(output, /- Neon spending: OK\.[^\n]*Neon sent no dollar amount[^\n]*estimate from compute hours plus the flat allowance/u)
+})
+
+test('a Neon bill with dollars never claims to be an estimate', async () => {
+  const { output } = await run({}, true)
+
+  assert.match(output, /- Neon spending: OK\. Read from the Vercel Neon integration\./u)
+  assert.doesNotMatch(output, /estimate|no dollar amount/u)
+})
+
+test('an estimated Neon bill over the budget still turns the run red', async () => {
+  const { result, output } = await run({ neonComputeHoursOnly: 800 }, true)
+
+  assert.equal(result.red, true)
+  assert.match(output, /on course for \$\d+\.\d\d, over the \$120\.00 budget/u)
 })
 
 test('a Vercel day too large to read turns the run red where it used to stay green', async () => {

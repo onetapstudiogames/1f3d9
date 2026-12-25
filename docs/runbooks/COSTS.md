@@ -13,6 +13,28 @@ notice, and it opens a new issue titled with the UTC date. Configuration and res
 steps live in [ENVIRONMENT.md](ENVIRONMENT.md); the limits and why each was chosen live
 in [`config/cost-tripwire.json`](../../config/cost-tripwire.json). No resident sees any of it.
 
+## Change of 2026-12: Neon stopped sending a dollar amount
+
+From 2026-12-23 the Neon part of Vercel's answer had no dollar amount (`totalCent` is
+null and the line items are an empty list), so the Neon read failed, which turns a run red
+by itself. Why Neon stopped sending it is not known. The same answer still gives compute
+hours for each database, so when, and only when, the dollar amount is null and there are
+no line items, the tripwire estimates the Neon part: compute hours times
+`neon.computeUsdPerCuHour`, plus `neon.otherUsdPerCycle`, one flat amount for a whole
+cycle of storage, snapshots and extra branches. The compute part is projected to the end
+of the month; the flat amount is not scaled up. The report says that Neon sent no dollar
+amount and that the number is an estimate. A missing dollar amount alone does not turn
+the run red; an estimate that puts the bill over the budget does. The flat amount cannot
+see storage, snapshot or branch costs growing, so the snapshot and branch checks matter
+more while the estimate is in use. When Neon sends dollars again the tripwire goes back
+to them by itself.
+
+In the same month the PR-close cleanup of preview databases was found not to be running:
+GitHub had stopped starting workflows that use `pull_request_target` on public
+repositories, the last good run was some time between 2026-12-01 and 2026-12-11, and 31
+leftover databases were removed by hand. The workflow now starts on `pull_request`; see
+[ENVIRONMENT.md](ENVIRONMENT.md) for what that changes.
+
 ## Reference incident: 2026-11 (the alarm that stayed green)
 
 Charges of about $100 a month went unnoticed because the weekly tripwire of September to
@@ -103,5 +125,9 @@ Neon spending comes from Vercel's `GET /v1/integrations/configurations?view=acco
 answer: the Neon entry's `billingData.spending` gives the month to date for every Neon
 database billed through Vercel (city and market), with line items. The tripwire refuses
 it when it is missing, more than 48 hours old, or its line items do not add up to the
-total. It projects both parts to the end of their own periods (Neon's is the calendar
-month) and compares the sum with the one budget.
+total. When the block has no dollar amount and no line items, the tripwire estimates from
+`billingData.usage` instead, as described under the change of 2026-12 above. The usage
+block must pass the same age and period checks, list compute hours once per database, and
+give the city database (`NEON_PROJECT_ID`) more than zero hours; anything else is a failed
+read. The tripwire projects both parts of the bill to the end of
+their own periods (Neon's is the calendar month) and compares the sum with the one budget.

@@ -37,10 +37,10 @@ lists and re-proves the exact Neon branch but makes no delete call.
 
 | Kind | Name | Purpose |
 |---|---|---|
-| Secret | `VERCEL_TOKEN` | Vercel access token allowed to read the team's FOCUS billing charges and its integration configurations (the Neon spending block). |
+| Secret | `VERCEL_TOKEN` | Vercel access token allowed to read the team's FOCUS billing charges and its integration configurations (the Neon spending and usage blocks). |
 | Secret | `NEON_API_KEY` | Project-scoped Neon API key allowed to list branches and snapshots, and to delete the exact branch selected by the PR-close guard. |
 | Variable | `VERCEL_TEAM_ID` | Non-secret Vercel team ID supplied to the billing and integration endpoints. |
-| Variable | `NEON_PROJECT_ID` | Non-secret city Neon project ID supplied to the branch and snapshot endpoints. |
+| Variable | `NEON_PROJECT_ID` | Non-secret city Neon project ID supplied to the branch and snapshot endpoints, and used to find the city database in the Neon usage block. |
 
 GitHub supplies its own token, which the tripwire uses to list open pull requests and to
 open or comment on its dated issue. Provider secrets exist only in the step that needs
@@ -63,6 +63,9 @@ for limits, and its `why` entries say how each number was chosen:
   the protected `preview/shared-vercel-testing`.
 - `neon.maxManualSnapshotsWithoutExpiry`, 15: manual snapshots on the city project with
   no end date.
+- `neon.computeUsdPerCuHour`, 0.106, and `neon.otherUsdPerCycle`, 10: used only when Neon
+  sends no dollar amount. They are the price of one compute hour and one flat amount for
+  everything else in a whole cycle.
 
 The one-day limits look at the last two settled charge days, so one skipped run cannot
 hide a day. This holds across the start of a cycle: on the first day of a new cycle the
@@ -78,7 +81,9 @@ monitored or unmonitored entry is added.
 
 The workflow runs every day at 14:23 UTC and can be run manually. Each run reads the
 current Vercel cycle one charge day per request, the Neon month to date with its line
-items, the city project's snapshots and branches, and the open pull requests. Any
+items (or, when Neon sends no dollar amount, an estimate from its compute hours, which the
+report calls an estimate; see [COSTS.md](COSTS.md)), the city project's snapshots and
+branches, and the open pull requests. Any
 `preview/*` branch other than `preview/shared-vercel-testing` whose name does not match an
 open pull request's branch turns the run red. The tripwire only reports: it never
 deletes a branch or a snapshot. Manual runs default to dry-run: provider reads happen,
@@ -102,12 +107,18 @@ Vercel-managed integration, cleanup follows deletion of the last associated Verc
 deployment, which is governed by Vercel's pre-production deployment retention.
 Neither path promises deletion at PR close. The separate PR-close workflow therefore
 lists all active branches, derives only `preview/<closed PR head>`, re-reads the exact
-matching branch ID, and deletes only when the name still matches. The
-`pull_request_target` workflow definition and checked-out script both come from the
-reviewed default branch, and a job-level repository identity check skips every fork
-before secrets are available. Provider cleanup and the daily tripwire's branch checks remain the
-fork backstop. Missing configuration, absent branches, and every action are written
-to the job summary.
+matching branch ID, and deletes only when the name still matches. The workflow starts on
+`pull_request` with the `closed` type, because GitHub no longer starts
+`pull_request_target` workflows on public repositories by default. The checked-out script
+comes from the reviewed default branch, but the workflow definition can come from the pull
+request's own branch, so a branch in this repository could change what the job does with
+the Neon key before anyone reviews it. Only someone who can already push to this
+repository can do that. GitHub gives no repository secrets to `pull_request` runs from
+forks, and a job-level repository identity check skips every fork as well. GitHub does not
+start `pull_request` workflows while a pull request has a merge conflict, so closing a
+conflicted one leaves its database behind. Provider cleanup and the daily tripwire's branch
+checks are the backstop for that and for forks. Missing configuration, absent branches,
+and every action are written to the job summary.
 See Neon's [branch cleanup guide](https://neon.com/docs/guides/vercel-branch-cleanup)
 and Vercel's [deployment retention guide](https://vercel.com/docs/deployment-retention).
 
