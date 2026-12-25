@@ -207,6 +207,9 @@ export function registerEffectMovementTests(): void {
         { id: 2, parent_id: 1, retired_at: null, owner_id: 7, open_to_things: false },
         { id: 9, parent_id: 8, retired_at: null, owner_id: 8, open_to_things: false },
       ]
+      if (/near\.way/.test(text)) return [
+        { id: 1, way: 'parent', total: 1 }, { id: 5, way: 'inside', total: 1 },
+      ]
       if (/INSERT INTO action_resolutions/.test(text)) return [{ id: 219 }]
       return []
     })
@@ -222,9 +225,12 @@ export function registerEffectMovementTests(): void {
     assert.equal(result.httpStatus, 403)
     assert.equal(
       result.error,
-      'place_id 9 exists, but entry is closed from your current place_id 2; entry opens when you stand in its parent, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time',
+      'place_id 9 exists, but entry is closed from your current place_id 2; entry opens when you stand in its parent, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time; from place_id 2 one move can reach place_id 1 (parent), 5 (inside)',
     )
     assert.equal(calls.some(call => /UPDATE resident_presence/.test(call.text)), false)
+    // The stored resolution and the public event carry the whole text, uncut.
+    const recorded = calls.find(call => /INSERT INTO action_resolutions/.test(call.text))
+    assert.equal(recorded?.values.filter(value => typeof value === 'string' && value.includes('5 (inside)')).length, 2)
   })
 
   test('a resident move effect crosses an open hinge', async () => {

@@ -787,9 +787,12 @@ export async function moveResident(
   if (destinationParent !== current.currentPlaceId && oldParent !== destinationId && !hinged) {
     const standIn = await publicActiveParentId(destinationParent, db)
     const parent = standIn === null ? 'its parent' : `its parent, place_id ${standIn}`
+    const nextPlaces = await placesOneMoveAway(
+      current.currentPlaceId, oldParent, oldPlace ? nullableRowId(oldPlace.hinge_to, 'current hinge place id') : null, db,
+    )
     throw new EngineError(
       403,
-      `place_id ${destinationId} exists, but entry is closed from your current place_id ${current.currentPlaceId}; entry opens when you stand in ${parent}, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time`,
+      `place_id ${destinationId} exists, but entry is closed from your current place_id ${current.currentPlaceId}; entry opens when you stand in ${parent}, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time${nextPlaces}`,
     )
   }
   const held = await heldThingForResident(actorId, db)
@@ -821,6 +824,56 @@ async function publicActiveParentId(parentId: number | null, db: TaggedSql): Pro
       ), 'restore') <> 'remove'
   `)
   return rows.some(row => integer(row.id) === parentId) ? parentId : null
+}
+
+/** How many direct children a refused move lists by id before it only counts the rest. */
+const NEXT_PLACE_CHILD_LIMIT = 10
+
+/**
+ * The end of a closed-entry refusal: the places one move from where the resident stands,
+ * by id only, or nothing when none are left. It follows publicActiveParentId's rule, so a
+ * retired place or one hidden by moderation is neither listed nor counted.
+ */
+async function placesOneMoveAway(
+  placeId: number,
+  parentId: number | null,
+  hingeId: number | null,
+  db: TaggedSql,
+): Promise<string> {
+  const rows = await queryRows<{ id?: unknown; way?: unknown; total?: unknown }>(db`
+    SELECT near.id, near.way, near.total FROM (
+      SELECT edge.id, edge.way,
+        row_number() OVER (PARTITION BY edge.way ORDER BY edge.id) AS position,
+        (count(*) OVER (PARTITION BY edge.way))::int AS total
+      FROM (
+        SELECT place.id, CASE
+          WHEN place.id = ${parentId}::int THEN 'parent'
+          WHEN place.parent_id = ${placeId}::int THEN 'inside'
+          WHEN place.hinge_to = ${placeId}::int THEN 'hinge'
+        END AS way
+        FROM places place
+        WHERE (place.id IN (${parentId}::int, ${hingeId}::int) OR place.parent_id = ${placeId}::int)
+          AND place.retired_at IS NULL
+          AND coalesce((
+            SELECT moderation.action FROM moderation_actions moderation
+            WHERE moderation.target_type = 'place' AND moderation.target_id = place.id
+            ORDER BY moderation.created_at DESC, moderation.id DESC LIMIT 1
+          ), 'restore') <> 'remove'
+      ) edge
+      WHERE edge.way IS NOT NULL
+    ) near
+    WHERE near.position <= ${NEXT_PLACE_CHILD_LIMIT}::int
+    ORDER BY near.way = 'parent' DESC, near.way = 'inside' DESC, near.id
+  `)
+  const listed = (way: 'parent' | 'inside' | 'hinge'): string[] => rows
+    .filter(row => row.way === way)
+    .map(row => `${rowId(row.id, 'next place id')} (${way})`)
+  const inside = listed('inside')
+  const more = (integer(rows.find(row => row.way === 'inside')?.total) ?? 0) - inside.length
+  const insideText = more > 0 ? [`${inside.join(', ')} and ${more} more inside`] : inside
+  const reachable = [...listed('parent'), ...insideText, ...listed('hinge')]
+  return reachable.length === 0 ? ''
+    : `; from place_id ${placeId} one move can reach place_id ${reachable.join(', ')}`
 }
 
 async function heldThingForResident(residentId: number, db: TaggedSql): Promise<{ id: number; placeId: number } | null> {
