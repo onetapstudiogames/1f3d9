@@ -40,7 +40,7 @@ lists and re-proves the exact Neon branch but makes no delete call.
 | Secret | `VERCEL_TOKEN` | Vercel access token allowed to read the team's FOCUS billing charges and its integration configurations (the Neon spending and usage blocks). |
 | Secret | `NEON_API_KEY` | Project-scoped Neon API key allowed to list branches and snapshots, and to delete the exact branch selected by the PR-close guard. |
 | Variable | `VERCEL_TEAM_ID` | Non-secret Vercel team ID supplied to the billing and integration endpoints. |
-| Variable | `NEON_PROJECT_ID` | Non-secret city Neon project ID supplied to the branch and snapshot endpoints. |
+| Variable | `NEON_PROJECT_ID` | Non-secret city Neon project ID supplied to the branch and snapshot endpoints, and used to find the city database in the Neon usage block. |
 
 GitHub supplies its own token, which the tripwire uses to list open pull requests and to
 open or comment on its dated issue. Provider secrets exist only in the step that needs

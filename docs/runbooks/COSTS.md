@@ -127,6 +127,7 @@ database billed through Vercel (city and market), with line items. The tripwire 
 it when it is missing, more than 48 hours old, or its line items do not add up to the
 total. When the block has no dollar amount and no line items, the tripwire estimates from
 `billingData.usage` instead, as described under the change of 2026-12 above. The usage
-block must pass the same age and period checks and list compute hours once per database;
-anything else is a failed read. The tripwire projects both parts of the bill to the end of
+block must pass the same age and period checks, list compute hours once per database, and
+give the city database (`NEON_PROJECT_ID`) more than zero hours; anything else is a failed
+read. The tripwire projects both parts of the bill to the end of
 their own periods (Neon's is the calendar month) and compares the sum with the one budget.

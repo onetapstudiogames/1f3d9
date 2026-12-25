@@ -73,7 +73,7 @@ function neonConfigurationsWithoutDollars(computeHours: number): unknown {
     billingData: {
       spending: { ...block, totalCent: null, discountCent: 0, items: [], discounts: [], totalCentByResource: {} },
       usage: { ...block, items: [
-        { dayValue: computeHours, name: 'Compute', periodValue: computeHours, resourceId: 'city-db', type: 'total', units: 'hours' },
+        { dayValue: computeHours, name: 'Compute', periodValue: computeHours, resourceId: 'project-test', type: 'total', units: 'hours' },
       ] },
     },
   }]

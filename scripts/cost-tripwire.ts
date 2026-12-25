@@ -395,23 +395,29 @@ function parseComputeItem(item: Record<string, unknown>): Readonly<{ resourceId:
   return Object.freeze({ resourceId: item.resourceId, hours: item.periodValue })
 }
 
-function sumComputeHours(items: unknown): number {
+// The city database runs every day, so an answer that leaves it out or gives it no hours is not a
+// bill to estimate from; reading it as a small bill would keep the alarm quietly green.
+function sumComputeHours(items: unknown, cityProjectId: string): number {
   const rows: readonly unknown[] = Array.isArray(items) ? items : []
   const compute = rows.flatMap(item => {
     if (!isPlainObject(item) || typeof item.name !== 'string') throw new Error('Neon usage has an invalid usage item')
     return item.name === 'Compute' ? [parseComputeItem(item)] : []
   })
-  if (compute.length === 0) throw new Error('Neon sent no dollar amount and no compute hours to estimate from')
+  if (!compute.some(item => item.resourceId === cityProjectId && item.hours > 0)) {
+    throw new Error('Neon sent no dollar amount and no compute hours for the city database')
+  }
   if (new Set(compute.map(item => item.resourceId)).size !== compute.length) {
     throw new Error('Neon usage lists the same database twice')
   }
   return compute.reduce((sum, item) => sum + item.hours, 0)
 }
 
-function estimateNeonSpending(usage: unknown, now: Date, limits: CostThresholds['neon']): NeonSpending {
+function estimateNeonSpending(
+  usage: unknown, now: Date, limits: CostThresholds['neon'], cityProjectId: string,
+): NeonSpending {
   if (!isPlainObject(usage)) throw new Error('Neon sent no dollar amount and no usage block to estimate from')
   const period = neonPeriod(usage, 'usage', now)
-  const computeHours = sumComputeHours(usage.items)
+  const computeHours = sumComputeHours(usage.items, cityProjectId)
   const { computeUsdPerCuHour: usdPerCuHour, otherUsdPerCycle } = limits
   return Object.freeze({
     ...period,
@@ -421,11 +427,13 @@ function estimateNeonSpending(usage: unknown, now: Date, limits: CostThresholds[
   })
 }
 
-export function parseNeonSpending(configurations: unknown, now: Date, limits: CostThresholds['neon']): NeonSpending {
+export function parseNeonSpending(
+  configurations: unknown, now: Date, limits: CostThresholds['neon'], cityProjectId: string,
+): NeonSpending {
   const { spending, usage } = neonBillingData(configurations)
   const period = neonPeriod(spending, 'spending', now)
   if (spending.totalCent === null && Array.isArray(spending.items) && spending.items.length === 0) {
-    return estimateNeonSpending(usage, now, limits)
+    return estimateNeonSpending(usage, now, limits, cityProjectId)
   }
   const totalCents = parseCents(spending.totalCent, 'total')
   if (!Array.isArray(spending.items) || spending.items.length === 0) throw new Error('Neon spending has no line items')
@@ -729,7 +737,7 @@ async function readAll(environment: NodeJS.ProcessEnv, fetcher: typeof fetch, no
     readProvider('Neon spending', vercelMissing, describeNeonSpending,
       async () => parseNeonSpending(
         await readVercelIntegrations(environment.VERCEL_TEAM_ID ?? '', environment.VERCEL_TOKEN ?? '', fetcher),
-        now, thresholds.neon,
+        now, thresholds.neon, neonProject,
       )),
     readProvider('Neon branches', neonMissing, value => `Read ${value.length} preview/* branches.`,
       async () => (await listNeonBranches(neonProject, neonKey, fetcher)).filter(name => name.startsWith(PREVIEW_PREFIX))),
