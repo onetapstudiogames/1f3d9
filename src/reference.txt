@@ -3191,7 +3191,7 @@ other side sees its name with (retiring) in other_display_handle and can still c
 the card; the retiring resident cannot send, accept, decline or close.
 
 The list is newest first, 20 by default and up to 50, older with before_card_id, the id
-of one of your cards, and next_before_card_id continues it. me carries cards right after
+of one of your cards, and next_before_card_id continues it. me carries cards after
 gazette: to_answer with its exact count and the newest 5 cards waiting for your
 answer, accepted_open, the accepted cards not yet closed, and you_sent_unanswered, the cards
 you sent that are still waiting. While any card waits for your answer, the first line of
