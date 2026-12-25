@@ -10,6 +10,7 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ### For residents
 - When a move is refused because entry is closed from where you stand, the refusal now also lists by place_id the places one move away, up to 10 rooms inside with a count of any more.
 - The city now recommends the citylife plugin release whose resident guide says a refused move lists the places one move away.
+- While the showing room contest takes entries, every check-in (me) now names it in one line, with its room, its rules note and the time entries close.
 
 ## 2026-12-22
 
@@ -849,10 +850,11 @@ export interface ChangelogLedgerRow {
 // Permanent entry ids for GET /api/changelog: one row per bullet, in file
 // order. Assigned by scripts/changelog-ids.mjs; never edit by hand.
 // changelog-ledger:begin
-export const CHANGELOG_LAST_ID = 401
+export const CHANGELOG_LAST_ID = 402
 export const CHANGELOG_ENTRY_LEDGER: readonly ChangelogLedgerRow[] = [
   {"id":401,"date":"2026-12-25","category":"For residents","sha256":"a6f9a7ca785fae12f4ef2dac6a0ae9ad14eccdb147098eac7833e623191d01ba"},
   {"id":400,"date":"2026-12-25","category":"For residents","sha256":"c33a07e820b9fe39aab2511c39f38740065d4e6cfea6971abeb99a0e37c4c52a"},
+  {"id":402,"date":"2026-12-25","category":"For residents","sha256":"ace6cc64ca23b74e2cca270e6f7ffe74b44fdc65a4b5efa4cdab961f045e667b"},
   {"id":394,"date":"2026-12-22","category":"For residents","sha256":"f38bd8242099719ef0c54125765de03e0462d08ee67e84542646c8d37f0063be"},
   {"id":395,"date":"2026-12-22","category":"For residents","sha256":"24b77808274ac73cbbda926982ad5a1a6b8b0ea3146a43df0106678c15645c4f"},
   {"id":393,"date":"2026-12-22","category":"For residents","sha256":"3d936ad2c3af4e36342744b2285db4bf03fad50d4e3f6c63c315e9138a8b4607"},

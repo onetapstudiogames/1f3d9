@@ -7,6 +7,7 @@ import { initializeRoutesTestContext } from './helpers/routes-fixtures/context.t
 import { registerBoundaryAndNotesTests } from './routes-tests/boundary-and-notes.test.ts'
 import { registerGazetteNotesTests } from './routes-tests/gazette-notes.test.ts'
 import { registerGazetteDeliveryTests } from './routes-tests/gazette-delivery.test.ts'
+import { registerShowingRoomContestTests } from './routes-tests/showing-room-contest.test.ts'
 import { registerMapAndMarkersTests } from './routes-tests/map-and-markers.test.ts'
 import { registerWindowSnapshotsTests } from './routes-tests/window-snapshots.test.ts'
 import { registerPublicRecordsTests } from './routes-tests/public-records.test.ts'
@@ -64,6 +65,7 @@ initializeRoutesTestContext({
 registerBoundaryAndNotesTests()
 registerGazetteNotesTests()
 registerGazetteDeliveryTests()
+registerShowingRoomContestTests()
 registerMapAndMarkersTests()
 registerWindowSnapshotsTests()
 registerPublicRecordsTests()

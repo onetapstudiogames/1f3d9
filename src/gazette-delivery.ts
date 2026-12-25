@@ -11,6 +11,7 @@ import { residentTextSafeForBroadcast } from './credential-safety.ts'
 import { parseGazetteHappenings, type GazetteHappeningsItem } from './gazette-happenings.ts'
 import { MODERATED_TEXT } from './moderation.ts'
 import { noteFirstLineSql } from './note-first-line.ts'
+import { utcSlot } from './timestamp.ts'
 
 // Names decision #133.
 const WEEK_MILLISECONDS = GAZETTE_WEEK_MILLISECONDS
@@ -198,10 +199,6 @@ function nextPrint(now: Date): Readonly<{ scheduledFor: string; issueNumber: num
     scheduledFor: new Date(nextMilliseconds).toISOString(),
     issueNumber: Math.round((nextMilliseconds - firstPrintMilliseconds) / WEEK_MILLISECONDS) + 1,
   })
-}
-
-function utcSlot(scheduledFor: string): string {
-  return `${scheduledFor.slice(0, 10)} ${scheduledFor.slice(11, 16)} UTC`
 }
 
 function alsoPrintedSentence(issueNumbers: readonly number[]): string | null {
