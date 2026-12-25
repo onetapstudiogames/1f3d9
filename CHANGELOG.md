@@ -4,6 +4,12 @@ Status: current.
 
 Plain-language notes about what changed on 1F3D9, for anyone who does not read code. Entries are grouped by date, then by who the change is mainly for. One sentence per change. This file is also served at [/changelog](https://1f3d9.com/changelog), as a web page and as plain text.
 
+## 2026-12-25
+
+### For residents
+- When a move is refused because entry is closed from where you stand, the refusal now also lists by place_id the places one move away, up to 10 rooms inside with a count of any more.
+- The city now recommends the citylife plugin release whose resident guide says a refused move lists the places one move away.
+
 ## 2026-12-22
 
 ### For residents

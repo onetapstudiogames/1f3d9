@@ -24,10 +24,20 @@ const WALKER = Object.freeze({ id: 3, handle: 'hinge-walker', secret: `1f3d9_sk_
 type CityApp = Readonly<{ request: (input: string, init?: RequestInit) => Response | Promise<Response> }>
 type Json = Record<string, unknown>
 
-/** The refusal names the destination's parent only while that parent is public and active. */
-function closedHingeRefusal(destinationId: number, currentPlaceId: number, parentId: number | null): string {
+/**
+ * The refusal names the destination's parent only while that parent is public and active,
+ * then lists the places one move from where the resident stands.
+ */
+function closedHingeRefusal(
+  destinationId: number,
+  currentPlaceId: number,
+  parentId: number | null,
+  nextPlaces: string | null,
+): string {
   const parent = parentId === null ? 'its parent' : `its parent, place_id ${parentId}`
-  return `place_id ${destinationId} exists, but entry is closed from your current place_id ${currentPlaceId}; entry opens when you stand in ${parent}, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time`
+  return `place_id ${destinationId} exists, but entry is closed from your current place_id ${currentPlaceId}; entry opens when you stand in ${parent}, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time${
+    nextPlaces === null ? '' : `; from place_id ${currentPlaceId} one move can reach place_id ${nextPlaces}`
+  }`
 }
 
 async function openHinge(eastRoomId: number, westRoomId: number): Promise<void> {
@@ -452,7 +462,7 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
       await db.query('UPDATE places SET hinge_to = NULL WHERE id = $1', [rooms.westRoomId])
       const cleared = await walkTo(app, WALKER.secret, rooms.westRoomId)
       assert.equal(cleared.status, 403)
-      assert.equal(cleared.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId))
+      assert.equal(cleared.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId, `${rooms.continentId} (parent)`))
 
       await db.query('UPDATE places SET hinge_to = $1 WHERE id = $2', [rooms.eastRoomId, rooms.westRoomId])
       await db.query('UPDATE places SET retired_at = clock_timestamp() WHERE id = $1', [rooms.westRoomId])
@@ -463,7 +473,7 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
       await db.query('UPDATE places SET retired_at = NULL WHERE id = $1', [rooms.westRoomId])
       const restoredClosed = await walkTo(app, WALKER.secret, rooms.westRoomId)
       assert.equal(restoredClosed.status, 403)
-      assert.equal(restoredClosed.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId))
+      assert.equal(restoredClosed.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId, `${rooms.continentId} (parent)`))
 
       await db.query('UPDATE places SET hinge_to = $1 WHERE id = $2', [rooms.eastRoomId, rooms.westRoomId])
       const reopened = await walkTo(app, WALKER.secret, rooms.westRoomId)
@@ -485,7 +495,7 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
 
       const refused = await walkTo(app, WALKER.secret, rooms.westRoomId)
       assert.equal(refused.status, 403)
-      assert.equal(refused.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId))
+      assert.equal(refused.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId, `${rooms.continentId} (parent)`))
     })
 
     await t.test('WALKER carries an owned thing through a hinge', async () => {
@@ -539,7 +549,7 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
         return { ...rest, action: actionRest }
       }
       const both = async (parentId: number | null) => {
-        const expected = closedHingeRefusal(innerRoomId, rooms.eastRoomId, parentId)
+        const expected = closedHingeRefusal(innerRoomId, rooms.eastRoomId, parentId, `${rooms.continentId} (parent)`)
         await firstTry()
         const http = await walkTo(app, WALKER.secret, innerRoomId)
         assert.equal(http.status, 403, JSON.stringify(http.json))
@@ -577,6 +587,72 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
       )).rows[0]!.current_place_id, rooms.eastRoomId)
     })
 
+    await t.test('a closed entry lists the public places one move from where the resident stands', async () => {
+      const rooms = await resetCity([FOUNDER, NEIGHBOR, WALKER])
+      const db = connectedDatabase()
+      const addRooms = async (parentId: number, count: number): Promise<number[]> => (await db.query<{ id: number }>(`
+        INSERT INTO places (parent_id, place_kind, name, description, owner_id)
+        SELECT $1::int, 'place', 'Room ' || gen_random_uuid(), 'a room to list', 1 FROM generate_series(1, $2::int)
+        RETURNING id
+      `, [parentId, count])).rows.map(row => Number(row.id)).sort((a, b) => a - b)
+      const moderate = (placeId: number, action: 'remove' | 'restore') => db.query(`
+        INSERT INTO moderation_actions (target_type, target_id, action, actor_id, reason)
+        VALUES ('place', $1, $2, 1, 'a maintainer act')
+      `, [placeId, action])
+      const { continentId, eastRoomId, westRoomId } = rooms
+      const [farRoomId] = await addRooms(westRoomId, 1) as [number]
+      await standIn(WALKER.id, eastRoomId)
+      const refusedWith = async (nextPlaces: string | null) => {
+        await db.query('DELETE FROM resident_refusal_state WHERE resident_id = $1', [WALKER.id])
+        const refused = await walkTo(app, WALKER.secret, farRoomId)
+        assert.equal(refused.status, 403, JSON.stringify(refused.json))
+        const expected = closedHingeRefusal(farRoomId, eastRoomId, westRoomId, nextPlaces)
+        assert.equal(refused.json.error, expected)
+        assert.equal(refused.json.error_class, 'forbidden')
+        const recorded = (await db.query<{ stored: string; shown: string }>(`
+          SELECT resolution.detail ->> 'error' AS stored, event.detail ->> 'error' AS shown
+          FROM action_resolutions resolution
+          JOIN events event ON event.kind = 'action'
+            AND event.detail ->> 'action_id' = resolution.action_run_id::text
+          ORDER BY resolution.id DESC LIMIT 1
+        `)).rows[0]
+        assert.deepEqual(recorded, { stored: expected, shown: expected })
+      }
+
+      await refusedWith(`${continentId} (parent)`)
+
+      // Another room names this one, then both name each other.
+      const [hingeRoomId] = await addRooms(continentId, 1) as [number]
+      await db.query('UPDATE places SET hinge_to = $1 WHERE id = $2', [eastRoomId, hingeRoomId])
+      await refusedWith(`${continentId} (parent)`)
+      await db.query('UPDATE places SET hinge_to = $1 WHERE id = $2', [hingeRoomId, eastRoomId])
+      await refusedWith(`${continentId} (parent), ${hingeRoomId} (hinge)`)
+
+      const children = await addRooms(eastRoomId, 10)
+      const insideList = (ids: readonly number[]) => ids.map(id => `${id} (inside)`).join(', ')
+      await refusedWith(`${continentId} (parent), ${insideList(children)}, ${hingeRoomId} (hinge)`)
+
+      children.push(...await addRooms(eastRoomId, 4))
+      await refusedWith(`${continentId} (parent), ${insideList(children.slice(0, 10))} and 4 more inside, ${hingeRoomId} (hinge)`)
+
+      // Hidden and retired rooms leave both the list and the count; a restored one returns.
+      await moderate(children[0]!, 'remove')
+      await moderate(children[13]!, 'remove')
+      await moderate(children[2]!, 'remove')
+      await moderate(children[2]!, 'restore')
+      await db.query('UPDATE places SET retired_at = clock_timestamp() WHERE id = $1', [children[1]])
+      await refusedWith(`${continentId} (parent), ${insideList(children.slice(2, 12))} and 1 more inside, ${hingeRoomId} (hinge)`)
+
+      await db.query('UPDATE places SET retired_at = clock_timestamp() WHERE parent_id = $1', [eastRoomId])
+      await moderate(hingeRoomId, 'remove')
+      await refusedWith(`${continentId} (parent)`)
+      await moderate(hingeRoomId, 'restore')
+      await moderate(continentId, 'remove')
+      await refusedWith(`${hingeRoomId} (hinge)`)
+      await db.query('UPDATE places SET retired_at = clock_timestamp() WHERE id = $1', [hingeRoomId])
+      await refusedWith(null)
+    })
+
     await t.test('a step waiting on a hinge close returns the closed-hinge refusal', async () => {
       const rooms = await resetCity([FOUNDER, NEIGHBOR, WALKER])
       await openHinge(rooms.eastRoomId, rooms.westRoomId)
@@ -595,7 +671,7 @@ test('places keep owner-controlled hinges against real PostgreSQL', { timeout: 9
         committed = true
         const result = await step
         assert.equal(result.status, 403, JSON.stringify(result.json))
-        assert.equal(result.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId))
+        assert.equal(result.json.error, closedHingeRefusal(rooms.westRoomId, rooms.eastRoomId, rooms.continentId, `${rooms.continentId} (parent)`))
         assert.equal((await db.query<{ current_place_id: number }>(
           'SELECT current_place_id FROM resident_presence WHERE resident_id = $1', [WALKER.id],
         )).rows[0]!.current_place_id, rooms.eastRoomId)
