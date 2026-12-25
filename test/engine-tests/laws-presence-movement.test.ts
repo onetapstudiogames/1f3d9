@@ -152,6 +152,64 @@ export function registerLawsPresenceMovementTests(): void {
     ))
   })
 
+  test('a closed entry lists the places one move from where the resident stands', async () => {
+    const closedAt1767 = (nextPlaces: Record<string, unknown>[], hinge: number | null = null) => fakeSql(({ text }) => {
+      if (/FROM resident_presence/.test(text)) return [{ current_place_id: 1767, home_place_id: 3 }]
+      if (/SELECT id, parent_id, retired_at, owner_id, open_to_things, hinge_to FROM places/.test(text)) return [
+        { id: 1767, parent_id: 1758, retired_at: null, hinge_to: hinge },
+        { id: 1742, parent_id: 1700, retired_at: null, hinge_to: null },
+      ]
+      if (/near\.way/.test(text)) return nextPlaces
+      return []
+    })
+    const todaysText = 'place_id 1742 exists, but entry is closed from your current place_id 1767; entry opens when you stand in its parent, one of its direct children, or a place with an open hinge to it, so use the public map outline to move one edge at a time'
+    const refusalOf = async (sql: ReturnType<typeof fakeSql>): Promise<string> => {
+      const failure = await moveResident(7, 1742, sql.db).then(() => null, (error: unknown) => error)
+      assert.ok(failure instanceof EngineError)
+      assert.equal(failure.status, 403)
+      return failure.message
+    }
+    const inside = (count: number, total = count) => Array.from({ length: count }, (_, index) => (
+      { id: 1770 + index, way: 'inside', total }
+    ))
+    const parent = { id: 1758, way: 'parent', total: 1 }
+    const hinge = { id: 1800, way: 'hinge', total: 1 }
+
+    const all = closedAt1767([parent, ...inside(2), hinge], 1800)
+    assert.equal(
+      await refusalOf(all),
+      `${todaysText}; from place_id 1767 one move can reach place_id 1758 (parent), 1770 (inside), 1771 (inside), 1800 (hinge)`,
+    )
+    assert.equal(all.calls.filter(call => /near\.way/.test(call.text)).length, 1)
+    assert.equal(all.calls.some(call => /UPDATE resident_presence/.test(call.text)), false)
+
+    assert.equal(await refusalOf(closedAt1767([hinge], 1800)),
+      `${todaysText}; from place_id 1767 one move can reach place_id 1800 (hinge)`)
+    assert.equal(await refusalOf(closedAt1767([])), todaysText)
+
+    const crowded = await refusalOf(closedAt1767([parent, ...inside(10, 24), hinge], 1800))
+    assert.equal(crowded, `${todaysText}; from place_id 1767 one move can reach place_id 1758 (parent), 1770 (inside), 1771 (inside), 1772 (inside), 1773 (inside), 1774 (inside), 1775 (inside), 1776 (inside), 1777 (inside), 1778 (inside), 1779 (inside) and 14 more inside, 1800 (hinge)`)
+    // The human window shows at most 500 characters of a recorded cause.
+    assert.ok(crowded.length <= 500, `the longest list came to ${crowded.length} characters`)
+  })
+
+  test('a move that succeeds never looks up the places one move away', async () => {
+    const allowed = fakeSql(({ text }) => {
+      if (/FROM resident_presence/.test(text)) return [{ current_place_id: 2, home_place_id: 3 }]
+      if (/FROM places/.test(text)) return [
+        { id: 2, parent_id: 1, retired_at: null, hinge_to: null },
+        { id: 9, parent_id: 2, retired_at: null, hinge_to: null },
+      ]
+      if (/UPDATE resident_presence/.test(text)) return [{
+        resident_id: 7, current_place_id: 9, home_place_id: 3, updated_at: 'now',
+      }]
+      return []
+    })
+    assert.equal((await moveResident(7, 9, allowed.db)).currentPlaceId, 9)
+    assert.equal(allowed.calls.filter(call => /FROM places/.test(call.text)).length, 1)
+    assert.equal(allowed.calls.some(call => /moderation_actions/.test(call.text)), false)
+  })
+
   test('ordinary resident movement only crosses one parent-child edge', async () => {
     const denied = fakeSql(({ text }) => {
       if (/FROM resident_presence/.test(text)) return [{ current_place_id: 2, home_place_id: 3 }]
@@ -183,6 +241,7 @@ export function registerLawsPresenceMovementTests(): void {
   test('a move crosses an open hinge and not a one-sided one', async () => {
     const movement = (currentHinge: number | null, destinationHinge: number | null) => fakeSql(({ text }) => {
       if (/FROM resident_presence/.test(text)) return [{ resident_id: 7, current_place_id: 2, home_place_id: 3, updated_at: 'now' }]
+      if (/near\.way/.test(text)) return []
       if (/FROM places/.test(text)) return [
         { id: 2, parent_id: 1, retired_at: null, hinge_to: currentHinge },
         { id: 9, parent_id: 5, retired_at: null, hinge_to: destinationHinge },
