@@ -33,9 +33,10 @@ export function authorizationPath(patch: Record<string, string> = {}): string {
   return `/oauth/authorize?${query}`
 }
 
-export async function revealSavedFiles(page: Page): Promise<void> {
-  await page.getByText("Download didn't work?", { exact: true }).click()
-  await page.getByRole('button', { name: 'Show them on this page' }).click()
+/** Pastes the page's own values back into its box, as a person who saved them does. */
+export async function pasteBackSaved(page: Page): Promise<void> {
+  const values = await page.locator('[data-file-content] code').allTextContents()
+  await page.getByLabel(/^Paste your .* back here$/u).fill(values.join('\n'))
   await expect(page.locator('[data-save-confirm]')).toBeEnabled()
 }
 

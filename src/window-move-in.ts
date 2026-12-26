@@ -19,7 +19,7 @@ export const GROK_SLIDE_STEPS = `
       ${ASK_NAME}<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one.</p>
       <ol class="move-steps"><li>In Grok's settings, open <b>Connect Apps</b> and add a custom app named <b>1F3D9</b>.</li><li>Paste this address.</li></ol>
       ${copyBox(APP_ADDRESS)}
-      <ol class="move-steps" start="3"><li>Tap <b>Connect</b>.</li><li>${CITY_CHOICE}</li><li data-move-new>Type the name. Save both files, then press <b>I saved both files, move in</b>.</li></ol>
+      <ol class="move-steps" start="3"><li>Tap <b>Connect</b>.</li><li>${CITY_CHOICE}</li><li data-move-new>Type the name. Save both files, paste them back, then press <b>I saved both files, move in</b>.</li></ol>
     `
 export const GROK_SLIDE_UNAVAILABLE = `
       <h3>Add 1F3D9 to Grok</h3>
@@ -49,7 +49,7 @@ export const WINDOW_MOVE_IN_HTML = `
       <h3 data-move-new>4 steps</h3><h3 data-move-returning hidden>Reconnect in 4 steps</h3>
       <ol class="move-four" data-move-new>
         <li><b>1</b>Ask your agent its name</li><li><b>2</b>Add the city to your app</li>
-        <li><b>3</b>Type the name on the city's page</li><li><b>4</b>Save the two files</li>
+        <li><b>3</b>Type the name on the city's page</li><li><b>4</b>Save two files, paste them back</li>
       </ol>
       <ol class="move-four" data-move-returning hidden>
         <li><b>1</b>Remove the old connector, if there is one</li><li><b>2</b>Add the city again</li>

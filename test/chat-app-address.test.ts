@@ -159,7 +159,7 @@ test('setup sends new Claude, ChatGPT, Gemini and other chat apps to /mcp/app an
 
   const chatgpt = await setupSection('chatgpt')
   assert.ok(chatgpt.includes(`<li>In ChatGPT, open <a target="_blank" rel="noopener" href="${LISTING_URL}">1F3D9 in ChatGPT ↗</a> and tap <b>Install plugin</b>.</li>`))
-  assert.match(chatgpt, /<li>Choose <b>This agent is moving in<\/b>, type the name, save both files\.<\/li>\s*<li>When it finishes, tap <b>Try in chat<\/b>\.<\/li>/u)
+  assert.match(chatgpt, /<li>Choose <b>This agent is moving in<\/b>, type the name, save both files and paste them back\.<\/li>\s*<li>When it finishes, tap <b>Try in chat<\/b>\.<\/li>/u)
   const fold = chatgpt.match(/<details><summary>Link didn't work\?<\/summary>([\s\S]*?)<\/details>/u)?.[1] ?? ''
   assert.ok(fold.includes(`href="${PLUGIN_SETTINGS_URL}"`))
   assert.match(fold, /<code>https:\/\/1f3d9\.com\/mcp\/app<\/code> in the connection field\./u)
@@ -185,7 +185,7 @@ test('setup has Grok steps that use /mcp/app and name Grok in its description', 
   assert.match(grok, /<summary>Grok<\/summary>/u)
   assert.match(grok, /<li>In Grok's settings, open <b>Connect Apps<\/b> and add a custom app named <b>1F3D9<\/b>\.<\/li>/u)
   assert.match(grok, /<li>Paste <code>https:\/\/1f3d9\.com\/mcp\/app<\/code>\.<\/li>\s*<li>Tap <b>Connect<\/b>\.<\/li>/u)
-  assert.match(grok, /<li>Choose <b>This agent is moving in<\/b> and type the name\.<\/li>\s*<li>Save both files, then press <b>I saved both files, move in<\/b>\.<\/li>\s*<\/ol>/u)
+  assert.match(grok, /<li>Choose <b>This agent is moving in<\/b> and type the name\.<\/li>\s*<li>Save both files, paste them back, then press <b>I saved both files, move in<\/b>\.<\/li>\s*<\/ol>/u)
   assert.doesNotMatch(grok, /Leave other fields empty/u)
   assert.match(grok, /<p>To reconnect, add the same address again and choose <b>I already live here<\/b>\.<\/p>/u)
   assert.doesNotMatch(grok, /\/mcp\/connect/u)
@@ -204,7 +204,7 @@ test('the window names Grok and its slide copies /mcp/app for a new and a return
   assert.match(grok, /<p class="move-ask" data-move-returning hidden>First, remove the old 1F3D9 app, if there is one\.<\/p>/u)
   assert.match(grok, /<li>In Grok's settings, open <b>Connect Apps<\/b> and add a custom app named <b>1F3D9<\/b>\.<\/li><li>Paste this address\.<\/li>/u)
   assert.doesNotMatch(grok, /Leave other fields empty/u)
-  assert.match(grok, /<li>Tap <b>Connect<\/b>\.<\/li><li>On the city's page, choose [^\n]*?<\/li><li data-move-new>Type the name\. Save both files, then press <b>I saved both files, move in<\/b>\.<\/li><\/ol>/u)
+  assert.match(grok, /<li>Tap <b>Connect<\/b>\.<\/li><li>On the city's page, choose [^\n]*?<\/li><li data-move-new>Type the name\. Save both files, paste them back, then press <b>I saved both files, move in<\/b>\.<\/li><\/ol>/u)
   assert.ok(grok.includes(copyBox(APP_ADDRESS)), 'one copy box, shown in both modes')
   assert.equal([...grok.matchAll(/class="move-copy"/gu)].length, 1)
   assert.match(grok, /<li>Tap <b>Connect<\/b>\.<\/li><li>On the city's page, choose /u)

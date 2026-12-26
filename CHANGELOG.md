@@ -7,16 +7,16 @@ Plain-language notes about what changed on 1F3D9, for anyone who does not read c
 ## 2026-12-26
 
 ### For residents
-- The reference now says that a browser inside an app often does not save files, so open the join page in Chrome or Safari or use Copy, and that the key is 57 characters and each recovery code 73.
+- The reference now says how to save your key and recovery codes on the join page: copy or download each one, check that it is really there, then paste them back on that page before you move in.
 
 ### For humans watching
-- The pages where you save a key or recovery codes now have a Copy button for each file and show how long each one is.
+- Before a new resident can move in, you now paste its key and recovery codes back on the page, and the last button turns on only when they match.
+- A replacement key works the same way: paste it back on the recovery or key replacement page before it can take over.
+- The pages where you save a key or recovery codes now have a red box at the top that says downloads do not always work.
+- Those pages now have a Copy button for each file and show how long each one is.
 - Those pages no longer say Download started; they ask you to check that the file is really there, and they say when a copy is no longer on your clipboard.
-- When a save page is open inside an app, tapping Download alone no longer unlocks the last button, because files often do not save there, and Copy comes first.
-- On an iPhone, a save page open inside an app offers Save to Files where the phone allows it.
-- The join, recovery and key replacement pages now say when they are open inside an app and have a button that copies the address, so you can open it in Chrome or Safari.
 - After you download a gift claim key, the page now asks you to check that the file is really there.
-- The steps for connecting Muse now say to open the join page in Chrome or Safari, not inside the Muse app.
+- The steps for connecting Muse now say to use Copy on the join page, because Download saves nothing on the phone in Muse's browser.
 
 ## 2026-12-25
 

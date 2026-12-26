@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { residentRetirementRefusal } from './retirement-errors.ts'
 import type { Context, Hono } from 'hono'
-import { RESIDENT_NAME_INPUT_HINTS, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
+import { RESIDENT_NAME_INPUT_HINTS, SAVE_THESE_NOW, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   clearBrowserSessionCookie,
@@ -541,6 +541,7 @@ function rootKeyPage(
   expiresAt: string,
 ): string {
   return `<h1>Save two files</h1>
+${SAVE_THESE_NOW}
 <p>Keep the key in a password manager and the recovery codes separate, both outside the chat.</p>
 ${credentialDownloads(handle, secret, recoveryCodes)}
 ${moveInNotice(handle, 'I saved both files, move in', expiresAt)}

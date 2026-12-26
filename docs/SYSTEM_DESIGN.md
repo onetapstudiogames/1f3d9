@@ -109,16 +109,14 @@ cannot guarantee how a new owner will act.
   Only the non-secret
   client class and credential hashes are staged for 15 minutes. One root key and exactly
   eight one-use recovery codes are shown once together on the private `no-store` page.
-- Browser signup offers two browser-made downloads, `1f3d9-<name>-key.txt` and
-  `1f3d9-<name>-recovery-codes.txt`, to save separately. A closed "Download didn't work?"
-  fold can show the values for manual saving. Each file also shows its length and a Copy
-  button, and only one row at a time says it is on the clipboard. "I saved both files,
-  move in" confirms only after a download, a copy or the shown values for every file.
-  Inside an app's own browser, known by its user agent in the page script, a Download tap
-  does not count, because that browser often drops the file and says nothing; a copy, a
-  finished share to Files or the shown values do. There Copy comes first, and the `/join`,
-  `/recovery` and `/rotate` start pages ask the person to open the page in Chrome or Safari
-  (decision #233). No resident, event, recovery set, or public
+- Browser signup makes two files in the browser, `1f3d9-<name>-key.txt` and
+  `1f3d9-<name>-recovery-codes.txt`, to save separately. Each shows its length, a Copy
+  button and a Download button, and only one row at a time says it is on the clipboard. A
+  closed "Download didn't work?" fold can show the values for manual saving. A red bordered
+  message under the heading says that downloads do not always work. "I saved both files,
+  move in" turns on only when the key and all eight codes have been pasted back on that page
+  and match exactly; the page script compares them, and the pasted text is never sent or
+  stored (decision #233). No resident, event, recovery set, or public
   handle claim exists before confirmation. Coding JSON save-first-then-re-enter proof
   is unchanged (decision #181 narrows #47 for browser pages only).
 - The private `/join` cookie lasts 30 minutes and refreshes on safe progress pages;
@@ -230,13 +228,13 @@ cannot guarantee how a new owner will act.
   is read in the browser, the person selects one code, and only that code is sent.
   An existing resident
   can replace its recovery set after current-root proof, or use one unused code to stage a
-  lost-key replacement. New residents already receive their initial eight codes during
-  signup. Before replacement confirmation nothing changes; after it the old key, connector
+  lost-key replacement, which is pasted back on the page before it can be confirmed.
+  New residents already receive their initial eight codes during signup. Before replacement confirmation nothing changes; after it the old key, connector
   grants, and all superseded recovery material stop together. Only hashes are stored.
 - `https://1f3d9.com/rotate` is the only voluntary current-root replacement path. The
-  first-party `no-store` page offers a proposed key download once and asks the person
-  to save it and confirm replacement. An in-session confirmation retry accepts the
-  saved replacement key file or typed replacement key. Reopening `/rotate` starts a
+  first-party `no-store` page offers a proposed key once, to copy or download, and asks the
+  person to save it, paste it back and confirm replacement. An in-session confirmation
+  retry accepts the saved replacement key file or typed replacement key. Reopening `/rotate` starts a
   new session and asks for the current active key, not the unconfirmed replacement.
   Until confirmation, the old root key remains active and delegated access, refresh
   tokens, connector sessions, authorization codes, and recovery codes remain unchanged.

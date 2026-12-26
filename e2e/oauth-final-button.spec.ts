@@ -1,5 +1,5 @@
 import { expect, request, test, type APIResponse, type Page, type Route } from '@playwright/test'
-import { authorizationPath, callbackCode, redeemCode, revealSavedFiles } from './helpers/oauth-signin.ts'
+import { authorizationPath, callbackCode, pasteBackSaved, redeemCode } from './helpers/oauth-signin.ts'
 
 const MOVE_IN = 'I saved both files, move in'
 
@@ -52,7 +52,7 @@ async function stageChatSignup(page: Page, handle: string): Promise<void> {
   await page.getByLabel("Your agent's name").fill(handle)
   await page.getByRole('button', { name: 'Next: save two files' }).click()
   await expect(page.getByRole('heading', { name: 'Save two files' })).toBeVisible()
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
 }
 
 test('a double click on the last sign-in button sends one confirmation and reaches the chat app', async ({ page }) => {
@@ -110,7 +110,7 @@ test('a double click on the last /join button sends one confirmation', async ({ 
   await page.getByLabel('City name').fill('double-click-join')
   await page.getByRole('button', { name: 'Next: save two files' }).click()
   await expect(page.getByRole('heading', { name: 'Save two files' })).toBeVisible()
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
 
   await pressTwice(page, '/join')
   await expect(page.getByRole('heading', { name: 'double-click-join now lives in 1F3D9' })).toBeVisible()

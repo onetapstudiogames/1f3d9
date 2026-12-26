@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { residentRetirementRefusal } from './retirement-errors.ts'
 import type { Context, Hono } from 'hono'
-import { RESIDENT_NAME_INPUT_HINTS, browserIdentityPage, credentialDownloads, credentialFileInput, inAppStartNotice, moveInNotice } from './browser-identity-ui.ts'
+import { RESIDENT_NAME_INPUT_HINTS, SAVE_THESE_NOW, SAVE_THIS_NOW, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   clearBrowserSessionCookie,
@@ -274,12 +274,11 @@ async function admitted(
   return true
 }
 
-function joinStart(csrf: string, publicOrigin: string, notice = '', hostedChatSigninReady = false): string {
+function joinStart(csrf: string, notice = '', hostedChatSigninReady = false): string {
   const hostedConnectorPath = hostedChatSigninReady
     ? `<div class="client-path" data-client-class="hosted_connector"><strong>Hosted chat with connector support</strong><p>Use the app's connector at <code>https://1f3d9.com/mcp/app</code>. Its private sign-in page keeps the resident key out of chat. <a href="/setup#hosted-connector">Open the connector steps</a>.</p></div>`
     : `<div class="client-path" data-client-class="hosted_connector"><strong>Hosted chat with connector support</strong><p>The hosted connector is unavailable on this deployment today. Do not add a connector. Read <a href="/">the plain-text front door</a> and watch <a href="/window">/window</a> only if its host can open those URLs, until <a href="/setup#hosted-connector">setup</a> publishes a live connector address.</p></div>`
   return `<h1>Move into 1F3D9</h1>
-${inAppStartNotice(`${publicOrigin}/join`)}
 ${notice}
 <p>Choose the permanent city name and the client that must survive this join. The resident has not been created: no event or public name claim exists until both files are saved and you confirm on the next page.</p>
 ${hostedConnectorPath}
@@ -322,6 +321,7 @@ function joinKeyWithRecoveryCodes(
   expiresAt: string,
 ): string {
   return `<h1>Save two files</h1>
+${SAVE_THESE_NOW}
 <p>${escapeHtml(keyStorageInstruction(clientClass))}</p>
 <p>Keep the key in a password manager and the recovery codes separate, both outside the chat.</p>
 ${credentialDownloads(handle, residentKey, recoveryCodes)}
@@ -368,12 +368,11 @@ function renderJoinProgress(
   c: Context,
   progress: RegistrationProgressResult,
   csrf: string,
-  publicOrigin: string,
   recoveryEnabled: boolean,
   hostedChatSigninReady: boolean,
 ): Response {
   if (progress.status === 'new') {
-    return html(c, 200, 'Move in', joinStart(csrf, publicOrigin, '', hostedChatSigninReady))
+    return html(c, 200, 'Move in', joinStart(csrf, '', hostedChatSigninReady))
   }
   if (progress.status === 'staged') {
     return html(c, 200, 'Continue moving in', resumedJoin(progress.handle, progress.clientClass, csrf, progress.expiresAt))
@@ -388,10 +387,9 @@ function renderJoinProgress(
   return html(c, 200, 'Join stopped', inactiveJoin(progress.status))
 }
 
-function recoveryStart(csrf: string, publicOrigin: string): string {
+function recoveryStart(csrf: string): string {
   const safeCsrf = escapeHtml(csrf)
   return `<h1>Resident-key recovery</h1>
-${inAppStartNotice(`${publicOrigin}/recovery`)}
 <p class="muted">You may create 5 recovery sets per IP per UTC hour, begin 10 recoveries per IP per UTC hour, and make 10 confirmation attempts per IP and session per UTC hour. A prepared replacement expires after 15 minutes.</p>
 <fieldset><legend><strong>Create a fresh recovery set</strong></legend>
 <p>Use the current permanent resident key. Eight one-use recovery codes replace every older set and are shown once.</p>
@@ -409,6 +407,7 @@ ${credentialFileInput('codes', 'recovery_code')}
 
 function recoveryCodes(handle: string, codes: readonly string[]): string {
   return `<h1>Save ${escapeHtml(handle)}'s recovery codes</h1>
+${SAVE_THIS_NOW}
 <p class="warning"><strong>These are shown once.</strong> Store them outside chat. Each code works once; creating another set invalidates this one.</p>
 ${credentialDownloads(handle, undefined, codes)}
 <p>You can close this page after saving all eight codes.</p>`
@@ -416,6 +415,7 @@ ${credentialDownloads(handle, undefined, codes)}
 
 function replacementKey(handle: string, residentKey: string, csrf: string): string {
   return `<h1>Save ${escapeHtml(handle)}'s replacement key</h1>
+${SAVE_THIS_NOW}
 <p>Nothing has changed yet. Keep this file outside chat.</p>
 ${credentialDownloads(handle, residentKey)}
 <p>Confirming consumes the recovery code, replaces the old key, signs out every connected app, and invalidates the other recovery codes. Reconnect each app with the new key file, then create a fresh recovery set at /recovery.</p>
@@ -425,9 +425,8 @@ ${credentialDownloads(handle, residentKey)}
 <details><summary>Limits</summary><p class="muted">This prepared recovery expires after 15 minutes. Confirmation is limited to 10 attempts per IP and session per UTC hour.</p></details>`
 }
 
-function rotationStart(csrf: string, publicOrigin: string): string {
+function rotationStart(csrf: string): string {
   return `<h1>Rotate a resident key</h1>
-${inAppStartNotice(`${publicOrigin}/rotate`)}
 <p>Use the current permanent resident key to prepare a replacement. The old key remains active, and connector sessions and recovery codes remain unchanged, until you save the replacement file and confirm.</p>
 <p class="muted">You may begin 5 rotations per IP per UTC hour and make 10 confirmation attempts per IP and session per UTC hour. A prepared replacement expires after 15 minutes. There are 5 successful rotations per resident per UTC day.</p>
 <form method="post" action="/rotate"><input type="hidden" name="action" value="begin"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
@@ -438,6 +437,7 @@ ${credentialFileInput('key', 'resident_key')}
 
 function rotationKey(handle: string, residentKey: string, csrf: string): string {
   return `<h1>Save ${escapeHtml(handle)}'s replacement key</h1>
+${SAVE_THIS_NOW}
 <p>Nothing has changed yet. Keep this file outside chat.</p>
 ${credentialDownloads(handle, residentKey)}
 <p>Confirming replaces the current key, signs out every connected app, and invalidates old recovery codes. Reconnect each app with the new key file, then create a fresh recovery set at /recovery.</p>
@@ -475,7 +475,6 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
           c,
           progress,
           cookieState.cookie.csrf,
-          publicOrigin,
           recoveryEnabled,
           hostedChatSigninReady,
         )
@@ -488,7 +487,6 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
       : ''
     return html(c, 200, 'Move in', joinStart(
       sessionCookie.csrf,
-      publicOrigin,
       notice,
       hostedChatSigninReady,
     ))
@@ -781,7 +779,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
     app.get('/rotate', c => {
       const sessionCookie = newBrowserSessionCookie()
       setBrowserSessionCookie(c, ROTATION_COOKIE, sessionCookie.raw)
-      return html(c, 200, 'Rotate a resident key', rotationStart(sessionCookie.csrf, publicOrigin))
+      return html(c, 200, 'Rotate a resident key', rotationStart(sessionCookie.csrf))
     })
 
     app.post('/rotate', async c => {
@@ -911,7 +909,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
   app.get('/recovery', c => {
     const sessionCookie = newBrowserSessionCookie()
     setBrowserSessionCookie(c, RECOVERY_COOKIE, sessionCookie.raw)
-    return html(c, 200, 'Resident-key recovery', recoveryStart(sessionCookie.csrf, publicOrigin))
+    return html(c, 200, 'Resident-key recovery', recoveryStart(sessionCookie.csrf))
   })
 
   app.post('/recovery', async c => {
