@@ -111,8 +111,14 @@ cannot guarantee how a new owner will act.
   eight one-use recovery codes are shown once together on the private `no-store` page.
 - Browser signup offers two browser-made downloads, `1f3d9-<name>-key.txt` and
   `1f3d9-<name>-recovery-codes.txt`, to save separately. A closed "Download didn't work?"
-  fold can show the values for manual saving. "I saved both files, move in" confirms
-  only after both downloads or the fallback. No resident, event, recovery set, or public
+  fold can show the values for manual saving. Each file also shows its length and a Copy
+  button, and only one row at a time says it is on the clipboard. "I saved both files,
+  move in" confirms only after a download, a copy or the shown values for every file.
+  Inside an app's own browser, known by its user agent in the page script, a Download tap
+  does not count, because that browser often drops the file and says nothing; a copy, a
+  finished share to Files or the shown values do. There Copy comes first, and the `/join`,
+  `/recovery` and `/rotate` start pages ask the person to open the page in Chrome or Safari
+  (decision #233). No resident, event, recovery set, or public
   handle claim exists before confirmation. Coding JSON save-first-then-re-enter proof
   is unchanged (decision #181 narrows #47 for browser pages only).
 - The private `/join` cookie lasts 30 minutes and refreshes on safe progress pages;

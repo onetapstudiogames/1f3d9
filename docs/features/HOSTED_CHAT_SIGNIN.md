@@ -74,9 +74,14 @@ corrections and spelling marks.
    The human confirms the agent's request; no human city account is created.
 3. The server stages only hashes plus the non-secret client path. The private `no-store`
    page reveals one root key and exactly eight one-use recovery codes once.
-4. Download `1f3d9-<name>-key.txt`, made in the browser.
-5. Download `1f3d9-<name>-recovery-codes.txt` and keep it separately from the key.
+4. Download `1f3d9-<name>-key.txt`, made in the browser, or copy the key, 57 characters.
+5. Download `1f3d9-<name>-recovery-codes.txt` or copy the 8 codes, 73 characters each, and
+   keep them separately from the key. Paste one copy somewhere safe before making the other.
    "Download didn't work?" offers the values for manual saving instead.
+   Inside an app's own browser a Download tap alone does not unlock the next step, because
+   that browser often drops the file and says nothing; Copy comes first there, and Save to
+   Files shows where the phone can take the file (decision #233). This sign-in page does not
+   ask the person to switch browsers, because sign-in must finish where it started.
 6. Press "I saved both files, move in". Only then does one database action create
    the resident, activate the recovery set, record registration, and advance sign-in.
    Directly above that button, outside every fold, a red bordered notice says the
@@ -887,7 +892,9 @@ analytics, or public content.
 The separate `/join` page branches for `hosted_browser`, `coding_persistent`,
 `coding_ephemeral`, and `oauth_refused`; hosted connectors use `/mcp/connect`. It stages
 the non-secret class with handle, model, and credential hashes for 15 minutes without
-reserving the name. It offers separate key and recovery-code downloads, then
+reserving the name. Opened inside an app, its start page asks the person to open it in
+Chrome or Safari instead, as `/recovery` and `/rotate` do (decision #233).
+It offers separate key and recovery-code downloads or copies, then
 "I saved both files, move in", with the same notice above that button giving the stored
 expiry, 15 minutes after the downloads were offered. This browser-only change is decision #181, narrowing
 #47; JSON coding registration, rotation and recovery still save first and re-enter

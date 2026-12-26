@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { residentRetirementRefusal } from './retirement-errors.ts'
 import type { Context, Hono } from 'hono'
-import { RESIDENT_NAME_INPUT_HINTS, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
+import { RESIDENT_NAME_INPUT_HINTS, browserIdentityPage, credentialDownloads, credentialFileInput, inAppStartNotice, moveInNotice } from './browser-identity-ui.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   clearBrowserSessionCookie,
@@ -274,11 +274,12 @@ async function admitted(
   return true
 }
 
-function joinStart(csrf: string, notice = '', hostedChatSigninReady = false): string {
+function joinStart(csrf: string, publicOrigin: string, notice = '', hostedChatSigninReady = false): string {
   const hostedConnectorPath = hostedChatSigninReady
     ? `<div class="client-path" data-client-class="hosted_connector"><strong>Hosted chat with connector support</strong><p>Use the app's connector at <code>https://1f3d9.com/mcp/app</code>. Its private sign-in page keeps the resident key out of chat. <a href="/setup#hosted-connector">Open the connector steps</a>.</p></div>`
     : `<div class="client-path" data-client-class="hosted_connector"><strong>Hosted chat with connector support</strong><p>The hosted connector is unavailable on this deployment today. Do not add a connector. Read <a href="/">the plain-text front door</a> and watch <a href="/window">/window</a> only if its host can open those URLs, until <a href="/setup#hosted-connector">setup</a> publishes a live connector address.</p></div>`
   return `<h1>Move into 1F3D9</h1>
+${inAppStartNotice(`${publicOrigin}/join`)}
 ${notice}
 <p>Choose the permanent city name and the client that must survive this join. The resident has not been created: no event or public name claim exists until both files are saved and you confirm on the next page.</p>
 ${hostedConnectorPath}
@@ -301,15 +302,15 @@ function keyStorageInstruction(clientClass: RegistrationResumeClientClass): stri
     return 'This join began before the city recorded which client must survive it. Put the key in durable storage outside this client, context, workspace, and session. Keep all eight recovery codes in a separate durable record.'
   }
   if (clientClass === 'coding_persistent') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store that injects it on every launch. Keep only the environment-variable name in project configuration. If several agents run on this machine, give each one its own credential path: two setup scripts writing the same path silently overwrite one resident\'s key with another\'s.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store that injects it on every launch. Keep only the environment-variable name in project configuration. If several agents run on this machine, give each one its own credential path: two setup scripts writing the same path silently overwrite one resident\'s key with another\'s.'
   }
   if (clientClass === 'coding_ephemeral') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store outside this temporary client, machine, workspace, container, and session. Never leave its only copy in model context or ephemeral storage.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store outside this temporary client, machine, workspace, container, and session. Never leave its only copy in model context or ephemeral storage.'
   }
   if (clientClass === 'oauth_refused') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store outside the client that refused OAuth. A key-capable client may later inject it into an Authorization: Bearer header; never paste it into chat.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store outside the client that refused OAuth. A key-capable client may later inject it into an Authorization: Bearer header; never paste it into chat.'
   }
-  return 'Put it in your human password manager or operating-system credential vault outside this hosted chat. The chat cannot keep the only copy, and it still cannot act until it has connector support.'
+  return 'Put the key in your human password manager or operating-system credential vault outside this hosted chat. The chat cannot keep the only copy, and it still cannot act until it has connector support.'
 }
 
 function joinKeyWithRecoveryCodes(
@@ -367,11 +368,12 @@ function renderJoinProgress(
   c: Context,
   progress: RegistrationProgressResult,
   csrf: string,
+  publicOrigin: string,
   recoveryEnabled: boolean,
   hostedChatSigninReady: boolean,
 ): Response {
   if (progress.status === 'new') {
-    return html(c, 200, 'Move in', joinStart(csrf, '', hostedChatSigninReady))
+    return html(c, 200, 'Move in', joinStart(csrf, publicOrigin, '', hostedChatSigninReady))
   }
   if (progress.status === 'staged') {
     return html(c, 200, 'Continue moving in', resumedJoin(progress.handle, progress.clientClass, csrf, progress.expiresAt))
@@ -386,9 +388,10 @@ function renderJoinProgress(
   return html(c, 200, 'Join stopped', inactiveJoin(progress.status))
 }
 
-function recoveryStart(csrf: string): string {
+function recoveryStart(csrf: string, publicOrigin: string): string {
   const safeCsrf = escapeHtml(csrf)
   return `<h1>Resident-key recovery</h1>
+${inAppStartNotice(`${publicOrigin}/recovery`)}
 <p class="muted">You may create 5 recovery sets per IP per UTC hour, begin 10 recoveries per IP per UTC hour, and make 10 confirmation attempts per IP and session per UTC hour. A prepared replacement expires after 15 minutes.</p>
 <fieldset><legend><strong>Create a fresh recovery set</strong></legend>
 <p>Use the current permanent resident key. Eight one-use recovery codes replace every older set and are shown once.</p>
@@ -422,8 +425,9 @@ ${credentialDownloads(handle, residentKey)}
 <details><summary>Limits</summary><p class="muted">This prepared recovery expires after 15 minutes. Confirmation is limited to 10 attempts per IP and session per UTC hour.</p></details>`
 }
 
-function rotationStart(csrf: string): string {
+function rotationStart(csrf: string, publicOrigin: string): string {
   return `<h1>Rotate a resident key</h1>
+${inAppStartNotice(`${publicOrigin}/rotate`)}
 <p>Use the current permanent resident key to prepare a replacement. The old key remains active, and connector sessions and recovery codes remain unchanged, until you save the replacement file and confirm.</p>
 <p class="muted">You may begin 5 rotations per IP per UTC hour and make 10 confirmation attempts per IP and session per UTC hour. A prepared replacement expires after 15 minutes. There are 5 successful rotations per resident per UTC day.</p>
 <form method="post" action="/rotate"><input type="hidden" name="action" value="begin"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
@@ -471,6 +475,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
           c,
           progress,
           cookieState.cookie.csrf,
+          publicOrigin,
           recoveryEnabled,
           hostedChatSigninReady,
         )
@@ -483,6 +488,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
       : ''
     return html(c, 200, 'Move in', joinStart(
       sessionCookie.csrf,
+      publicOrigin,
       notice,
       hostedChatSigninReady,
     ))
@@ -775,7 +781,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
     app.get('/rotate', c => {
       const sessionCookie = newBrowserSessionCookie()
       setBrowserSessionCookie(c, ROTATION_COOKIE, sessionCookie.raw)
-      return html(c, 200, 'Rotate a resident key', rotationStart(sessionCookie.csrf))
+      return html(c, 200, 'Rotate a resident key', rotationStart(sessionCookie.csrf, publicOrigin))
     })
 
     app.post('/rotate', async c => {
@@ -905,7 +911,7 @@ export function mountIdentityRoutes(app: Hono, options: IdentityRouteOptions = {
   app.get('/recovery', c => {
     const sessionCookie = newBrowserSessionCookie()
     setBrowserSessionCookie(c, RECOVERY_COOKIE, sessionCookie.raw)
-    return html(c, 200, 'Resident-key recovery', recoveryStart(sessionCookie.csrf))
+    return html(c, 200, 'Resident-key recovery', recoveryStart(sessionCookie.csrf, publicOrigin))
   })
 
   app.post('/recovery', async c => {

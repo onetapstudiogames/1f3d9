@@ -214,7 +214,7 @@ export const CREDIT_BUY_JS = BROWSER_IDENTITY_SCRIPT + String.raw`
     try {
       const url = URL.createObjectURL(new Blob([preparedGift.key + '\n'], { type: 'text/plain;charset=utf-8' }))
       const link = document.createElement('a'); link.href = url; link.download = '1f3d9-gift-claim-key.txt'; document.body.append(link); link.click(); link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000); $('buy-status').textContent = 'Download started. Keep the file private.'
+      setTimeout(() => URL.revokeObjectURL(url), 1000); $('buy-status').textContent = 'Check that the file is really there. Keep it private.'
     } catch { showError('Download did not work. Copy the key instead.') }
   })
   render()
