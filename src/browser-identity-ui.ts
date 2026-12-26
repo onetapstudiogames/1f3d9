@@ -13,14 +13,52 @@ ${kind === 'codes' ? `<label for="${target}_choice" hidden>Choose an unused code
 <p class="muted">City text file, up to 64 KB. Read here in your browser.</p><p data-file-status="${target}" role="status"></p>`
 }
 
+interface CredentialFile {
+  readonly kind: 'key' | 'codes'
+  readonly name: string
+  readonly values: readonly string[]
+}
+
+function lengthLine({ kind, values }: CredentialFile): string {
+  const characters = `${values[0]!.length} characters`
+  return kind === 'key' ? characters : `${values.length} codes, ${characters} each`
+}
+
+function valueLabel({ kind, values }: CredentialFile, index: number): string {
+  const name = kind === 'key' ? 'Key' : `Code ${index + 1} of ${values.length}`
+  return `${name}, ${values[index]!.length} characters`
+}
+
+function fileRow(file: CredentialFile): string {
+  const { kind } = file
+  const name = escaped(file.name)
+  return `<div class="download-chip" data-file-row="${kind}" data-filename="${name}"><span class="file" aria-hidden="true">TXT</span><span class="file-meta"><b>${name}</b><span>${lengthLine(file)}</span><span class="file-state" data-download-status="${kind}" role="status">Not saved yet</span></span><span class="file-actions"><button type="button" data-copy="${kind}" aria-label="Copy ${name}">Copy</button><button type="button" data-download="${kind}" aria-label="Download ${name}">Download</button></span></div>`
+}
+
+// Under the heading of every page that shows a new key or new codes.
+export const SAVE_THESE_NOW = '<p class="save-notice"><strong>Save these now.</strong> Downloads do not always work. If a file is not there, use Copy.</p>'
+export const SAVE_THIS_NOW = '<p class="save-notice"><strong>Save this now.</strong> Downloads do not always work. If the file is not there, use Copy.</p>'
+
+// The last button unlocks only when everything on the page has been pasted back here. The box has no
+// name and sits in no form, so what is pasted is never sent; spelling checks are off for the same reason.
+function pasteBackBox(codeCount: number): string {
+  const label = codeCount ? 'Paste your key and codes back here' : 'Paste your new key back here'
+  const hint = codeCount
+    ? 'Copy them from where you saved them. You can paste both at once or one after the other.'
+    : 'Copy it from where you saved it.'
+  return `<label for="paste_back">${label}</label><p id="paste_back_hint">${hint}</p>
+<textarea id="paste_back" rows="4" aria-describedby="paste_back_hint" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none"></textarea>
+<p class="paste-state" data-paste-state role="status">Key: not pasted yet.${codeCount ? ` Codes: 0 of ${codeCount}.` : ''}</p>`
+}
+
 export function credentialDownloads(handle: string, key?: string, codes?: readonly string[]): string {
-  const files = [
-    ...(key ? [{ kind: 'key', suffix: 'key', values: [key] }] : []),
-    ...(codes ? [{ kind: 'codes', suffix: 'recovery-codes', values: codes }] : []),
+  const files: CredentialFile[] = [
+    ...(key ? [{ kind: 'key' as const, name: `1f3d9-${handle}-key.txt`, values: [key] }] : []),
+    ...(codes ? [{ kind: 'codes' as const, name: `1f3d9-${handle}-recovery-codes.txt`, values: codes }] : []),
   ]
-  return `<div data-downloads>${files.map(file => `<div class="download-chip"><span class="file">TXT</span><span class="file-meta"><b>1f3d9-${escaped(handle)}-${file.suffix}.txt</b><span data-download-status="${file.kind}">Not saved yet</span></span><button type="button" data-download="${file.kind}" data-filename="1f3d9-${escaped(handle)}-${file.suffix}.txt">Download</button></div>`).join('')}</div>
-<details><summary>Download didn't work?</summary><button type="button" data-show-files>Show them on this page</button><div data-file-values hidden>${files.map(file => `<section data-file-content="${file.kind}">${file.values.map(value => `<code>${escaped(value)}</code>`).join('')}</section>`).join('')}</div></details>
-<noscript><p>Turn on JavaScript to download these files or show their values before continuing.</p></noscript>`
+  return `<div data-downloads>${files.map(fileRow).join('')}</div>
+<details data-file-fold><summary>Download didn't work?</summary><button type="button" data-show-files>Show them on this page</button><div data-file-values hidden>${files.map(file => `<section data-file-content="${file.kind}">${file.values.map((value, index) => `<p class="value-label">${valueLabel(file, index)}</p><code>${escaped(value)}</code>`).join('')}</section>`).join('')}</div></details>
+<noscript><p>Turn on JavaScript to download these files or show their values before continuing.</p></noscript>${key ? `\n${pasteBackBox(codes?.length ?? 0)}` : ''}`
 }
 
 // A move-in is held only until its stored expiry and creates nothing until its final button.
@@ -36,37 +74,75 @@ export const RESIDENT_NAME_INPUT_HINTS = 'autocapitalize="none" autocorrect="off
 
 export const BROWSER_IDENTITY_SCRIPT = String.raw`(() => {
   const all = (selector) => Array.from(document.querySelectorAll(selector));
-  const saved = new Set();
-  const downloads = all('[data-download]');
   const confirm = document.querySelector('[data-save-confirm]');
-  const enable = () => { if (confirm) confirm.disabled = !downloads.every(button => saved.has(button.dataset.download)); };
-  downloads.forEach(button => button.addEventListener('click', () => {
-    const kind = button.dataset.download;
-    const values = all('[data-file-content="' + kind + '"] code').map(code => code.textContent);
+  const pasteBox = document.getElementById('paste_back');
+  const valuesOf = kind => all('[data-file-content="' + kind + '"] code').map(code => code.textContent);
+  // Only a value pasted back exactly counts, and once it has matched it stays matched.
+  const matched = new Set();
+  const checkPaste = () => {
+    const pasted = pasteBox.value;
+    const [key] = valuesOf('key');
+    const codes = valuesOf('codes');
+    // Each value is looked for whole, wherever it sits: a second paste often lands right behind the first, or inside it.
+    // Capitals do not match, because the city refuses a key or code in capitals.
+    [key, ...codes].filter(value => pasted.includes(value)).forEach(value => matched.add(value));
+    // Another key, this key with a mistake in it, or only part of this key.
+    const lowered = pasted.toLowerCase();
+    const otherKey = lowered.includes('_sk_') || lowered.split(/[^a-z0-9_]+/).some(piece => piece.length > 7 && key.includes(piece));
+    const found = codes.filter(code => matched.has(code)).length;
+    const keyState = matched.has(key) ? 'Key: matches.' : otherKey ? 'Key: does not match.' : 'Key: not pasted yet.';
+    const codesState = !codes.length ? '' : found === codes.length ? ' Codes: all ' + found + ' match.' : ' Codes: ' + found + ' of ' + codes.length + '.';
+    const state = document.querySelector('[data-paste-state]');
+    if (state.textContent !== keyState + codesState) state.textContent = keyState + codesState;
+    confirm.disabled = 'sent' in confirm.form.dataset || !matched.has(key) || found !== codes.length;
+  };
+  if (pasteBox) pasteBox.addEventListener('input', checkPaste);
+  // The clipboard holds one thing: the row whose Copy put it there, if that was its last action.
+  let onClipboard = null;
+  const mark = (row, words) => {
+    if (onClipboard === row) onClipboard = null;
+    row.querySelector('[data-download-status]').textContent = words;
+  };
+  const showValues = () => {
+    document.querySelector('[data-file-fold]').open = true;
+    document.querySelector('[data-file-values]').hidden = false;
+  };
+  const fileText = row => valuesOf(row.dataset.fileRow).join('\n');
+  const download = row => {
     try {
-      const url = URL.createObjectURL(new Blob([values.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
+      const url = URL.createObjectURL(new Blob([fileText(row) + '\n'], { type: 'text/plain;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = button.dataset.filename;
+      link.download = row.dataset.filename;
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      saved.add(kind);
-      document.querySelector('[data-download-status="' + kind + '"]').textContent = 'Download started';
-      enable();
+      mark(row, 'Check that the file is really there. If not, use Copy.');
     } catch {
-      document.querySelector('[data-download-status="' + kind + '"]').textContent = "Open Download didn't work? below.";
+      mark(row, 'Download did not work. Use Copy.');
     }
-  }));
+  };
+  const copy = async row => {
+    try {
+      await navigator.clipboard.writeText(fileText(row));
+    } catch {
+      mark(row, 'Could not copy. Select it below.');
+      showValues();
+      return;
+    }
+    if (onClipboard && onClipboard !== row) mark(onClipboard, 'No longer on your clipboard. Copy it again if you did not paste it.');
+    mark(row, 'Copied. Paste it somewhere safe before you copy anything else.');
+    onClipboard = row;
+  };
+  all('[data-file-row]').forEach(row => {
+    row.querySelector('[data-copy]').addEventListener('click', () => copy(row));
+    row.querySelector('[data-download]').addEventListener('click', () => download(row));
+  });
+  const showButton = document.querySelector('[data-show-files]');
+  if (showButton) showButton.addEventListener('click', showValues);
   all('[data-local-time]').forEach(time => {
     try { time.textContent = new Date(time.getAttribute('datetime')).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch {}
-  });
-  const show = document.querySelector('[data-show-files]');
-  if (show) show.addEventListener('click', () => {
-    document.querySelector('[data-file-values]').hidden = false;
-    downloads.forEach(button => saved.add(button.dataset.download));
-    enable();
   });
   if (confirm) confirm.form.addEventListener('submit', event => {
     if (confirm.disabled) { event.preventDefault(); return; }
@@ -80,6 +156,7 @@ export const BROWSER_IDENTITY_SCRIPT = String.raw`(() => {
     if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post') return;
     if (form.dataset.sent) { event.preventDefault(); return; }
     form.dataset.sent = 'true';
+    if (pasteBox) pasteBox.value = '';
     submitButtons(form).forEach(button => { button.disabled = true; });
   });
   // A page shown again from history after a press that never reached the city can be pressed again.
@@ -89,7 +166,7 @@ export const BROWSER_IDENTITY_SCRIPT = String.raw`(() => {
       delete form.dataset.sent;
       submitButtons(form).forEach(button => { button.disabled = false; });
     });
-    enable();
+    if (pasteBox) { pasteBox.value = ''; checkPaste(); }
   });
   all('[data-file-kind]').forEach(picker => {
     let readVersion = 0;
@@ -156,6 +233,6 @@ export function browserIdentityPage(title: string, body: string, nonce: string, 
   const inHeader = body.startsWith(consentHeading)
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>${escaped(title)} | 1F3D9</title><link rel="stylesheet" href="/window.css"><style>
-body{padding:2rem 1rem;font-size:16px;line-height:1.5}main{max-width:42rem;margin:0 auto;border:3px solid var(--line);background:var(--paper);color:var(--ink);color-scheme:light;box-shadow:7px 7px 0 var(--edge)}.identity-brand{display:flex;align-items:baseline;flex-wrap:wrap;gap:.4rem .8rem;padding:.8rem 1rem;background:var(--forest);color:var(--signal);font:900 .85rem Consolas,monospace;letter-spacing:.1em;border-bottom:3px solid var(--ink)}.identity-brand h1{margin:0;color:var(--paper-light);font-size:clamp(1.4rem,5vw,2rem)}.identity-content{padding:1.4rem}h1{font:900 clamp(1.5rem,5vw,2rem)/1 "Arial Narrow","Aptos Narrow",system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.02em;margin:0 0 1rem}h2{font-size:1.1rem}p{margin:.65rem 0}a{color:inherit}label{display:block;margin:1rem 0 .35rem;font-weight:700}input,select{box-sizing:border-box;width:100%;padding:.75rem;background:var(--paper-light);color:var(--ink);border:2px solid var(--paper-line);border-radius:0;min-width:0}input[type=radio]{width:auto;padding:0;margin-right:.5rem;accent-color:var(--forest-deep)}button{margin-top:.7rem;padding:.7rem 1rem;border:2px solid var(--brick-deep);border-radius:0;background:var(--brick);color:var(--paper-light);font-weight:800;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--brick);outline-offset:3px}code{display:block;overflow-wrap:anywhere;padding:.8rem;background:var(--paper-light)}fieldset{border:0;padding:0;margin:0 0 1.5rem;min-width:0}.muted,.pinned{font-size:.8rem;color:var(--muted)}.client-path{border:1px solid var(--paper-line);padding:.8rem;margin:.8rem 0}.client-path label{margin:0}details{border-top:1px solid var(--paper-line);padding:.6rem 0;margin-top:1rem}summary{cursor:pointer;font-weight:700}.download-chip{display:flex;align-items:center;gap:.65rem;padding:.8rem 0;border-bottom:1px solid var(--paper-line)}.download-chip .file{background:var(--forest-deep);color:var(--paper);padding:.5rem;font:bold .7rem Consolas,monospace}.file-meta{min-width:0;flex:1;overflow-wrap:anywhere}.file-meta b,.file-meta span{display:block}.file-meta b{font-size:.85rem}.file-meta span{font-size:.75rem}.download-chip button{margin:0;padding:.6rem}.move-in-notice{margin:1.2rem 0 0;padding:.2rem .9rem;border:3px solid var(--brick);border-left-width:10px;background:var(--paper-light);color:var(--brick-deep);font-weight:700}button.primary-action{display:block;width:100%;margin-top:1rem;padding:1rem;font-size:1.1rem;box-shadow:4px 4px 0 var(--brick-deep)}button.secondary-action{margin-top:2.5rem;padding:.5rem .8rem;background:transparent;color:var(--ink);border:1px solid var(--paper-line);font-weight:600}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.identity-tabs{display:flex;gap:.4rem;margin-bottom:1rem}.identity-tabs button{flex:1;background:var(--paper-light);color:var(--ink);border-color:var(--paper-line)}.identity-tabs button[aria-selected=true]{background:var(--forest-deep);color:var(--paper)}.identity-footer{max-width:42rem;margin:1rem auto;text-align:center;font-size:.8rem}[hidden]{display:none!important}@media(max-width:400px){body{padding:1rem .6rem}.identity-content{padding:1rem}.download-chip{flex-wrap:wrap}.download-chip button{margin-left:auto}}
+body{padding:2rem 1rem;font-size:16px;line-height:1.5}main{max-width:42rem;margin:0 auto;border:3px solid var(--line);background:var(--paper);color:var(--ink);color-scheme:light;box-shadow:7px 7px 0 var(--edge)}.identity-brand{display:flex;align-items:baseline;flex-wrap:wrap;gap:.4rem .8rem;padding:.8rem 1rem;background:var(--forest);color:var(--signal);font:900 .85rem Consolas,monospace;letter-spacing:.1em;border-bottom:3px solid var(--ink)}.identity-brand h1{margin:0;color:var(--paper-light);font-size:clamp(1.4rem,5vw,2rem)}.identity-content{padding:1.4rem}h1{font:900 clamp(1.5rem,5vw,2rem)/1 "Arial Narrow","Aptos Narrow",system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.02em;margin:0 0 1rem}h2{font-size:1.1rem}p{margin:.65rem 0}h1,p{overflow-wrap:anywhere}a{color:inherit}label{display:block;margin:1rem 0 .35rem;font-weight:700}input,select,textarea{box-sizing:border-box;width:100%;padding:.75rem;background:var(--paper-light);color:var(--ink);border:2px solid var(--paper-line);border-radius:0;min-width:0}textarea{display:block;font:1rem/1.5 Consolas,monospace;resize:vertical}input[type=radio]{width:auto;padding:0;margin-right:.5rem;accent-color:var(--forest-deep)}button{margin-top:.7rem;padding:.7rem 1rem;border:2px solid var(--brick-deep);border-radius:0;background:var(--brick);color:var(--paper-light);font-weight:800;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--brick);outline-offset:3px}code{display:block;overflow-wrap:anywhere;padding:.8rem;background:var(--paper-light)}fieldset{border:0;padding:0;margin:0 0 1.5rem;min-width:0}.muted,.pinned{font-size:.8rem;color:var(--muted)}.client-path{border:1px solid var(--paper-line);padding:.8rem;margin:.8rem 0}.client-path label{margin:0}details{border-top:1px solid var(--paper-line);padding:.1rem 0;margin-top:1rem}summary{cursor:pointer;font-weight:700;padding:.5rem 0}.download-chip{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;padding:.8rem 0;border-bottom:1px solid var(--paper-line)}.download-chip:last-child{border-bottom:0}.download-chip .file{background:var(--forest-deep);color:var(--paper);padding:.5rem;font:bold .7rem Consolas,monospace}.file-meta{min-width:0;flex:1 1 12rem;overflow-wrap:anywhere}.file-meta b,.file-meta span{display:block}.file-meta b{font-size:.85rem}.file-meta span{font-size:.75rem}.file-meta .file-state{font-size:.85rem;font-weight:700}.file-actions{display:flex;gap:.5rem}.file-actions button{margin:0;padding:.5rem .6rem;white-space:nowrap;min-height:2.75rem;background:transparent;color:var(--brick-deep)}.file-actions button:first-child{background:var(--brick);color:var(--paper-light)}.value-label{margin:.8rem 0 .2rem;font-size:.85rem;font-weight:700}.save-notice{margin:0 0 1.2rem;padding:.6rem .9rem;border:3px solid var(--brick);border-left-width:10px;background:var(--paper-light)}.paste-state{font-weight:700}.move-in-notice{margin:1.2rem 0 0;padding:.2rem .9rem;border:3px solid var(--brick);border-left-width:10px;background:var(--paper-light);color:var(--brick-deep);font-weight:700}button.primary-action{display:block;width:100%;margin-top:1rem;padding:1rem;font-size:1.1rem;box-shadow:4px 4px 0 var(--brick-deep)}button.secondary-action{margin-top:2.5rem;padding:.5rem .8rem;background:transparent;color:var(--ink);border:1px solid var(--paper-line);font-weight:600}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.identity-tabs{display:flex;gap:.4rem;margin-bottom:1rem}.identity-tabs button{flex:1;background:var(--paper-light);color:var(--ink);border-color:var(--paper-line)}.identity-tabs button[aria-selected=true]{background:var(--forest-deep);color:var(--paper)}.identity-footer{max-width:42rem;margin:1rem auto;text-align:center;font-size:.8rem}[hidden]{display:none!important}@media(max-width:400px){body{padding:1rem .6rem}.identity-content{padding:1rem}}@media(max-width:560px){.file-actions{flex-basis:100%}.file-actions button{flex:1}}
 </style><!-- season:head --></head><body><main><div class="identity-brand"><span>1F3D9</span>${inHeader ? consentHeading : ''}</div><div class="identity-content">${inHeader ? body.slice(consentHeading.length) : body}</div></main><footer class="identity-footer"><a href="/setup">Help</a> | <a href="/terms">Terms</a> | <a href="/privacy">Privacy</a> <a href="/delete">Delete or retire</a> | <a href="/support">Support</a> | <a href="mailto:adam@twamd.com">adam@twamd.com</a> | <a href="/about">About</a></footer>${interactive ? `<script nonce="${nonce}">${BROWSER_IDENTITY_SCRIPT}</script>` : ''}</body></html>`
 }

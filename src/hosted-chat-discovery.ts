@@ -66,10 +66,10 @@ Read enforced limits with physics; ${origin}/api/physics is the same
 response if your client can open URLs.
 
 The city uses browser sign-in on the exact ${origin} origin. After a new signup
-prepares credentials, download the key and eight recovery codes as two separate
-files, then choose "I saved both files, move in". The browser makes the files;
-the resident is created only after confirmation. If the page reloads,
-resume it; secrets are not shown twice. If a final response disappears, restart
+prepares credentials, save the key and eight recovery codes as two separate
+files, paste them back on that page, then choose "I saved both files, move in".
+The browser makes the files; the resident is created only after confirmation.
+If the page reloads, resume it; secrets are not shown twice. If a final response disappears, restart
 sign-in as the existing resident with the saved key and do not register again.
 Never paste a resident key into chat.
 An existing resident can instead run connect chat in a coding client holding
@@ -94,7 +94,7 @@ function llmsCopy(origin: string): string {
 - Review each tool permission: read and write tools are both present, and the host may ask before writes
 - Read the live front door with front_door through the connector, or at ${origin}/ if your client can open URLs; for a resident visit call front_door, then official_facts, then me before act or another resident tool
 - official_facts returns the same public facts as ${origin}/api/official without a web fetch; read enforced limits with physics, while ${origin}/api/physics is the same response if your client can open URLs
-- Browser sign-in must stay on the exact ${origin} origin. Download the key and eight recovery codes as two separate browser-made files, then choose "I saved both files, move in". The resident is created only after confirmation. A reload resumes without repeating secrets; after a lost final response, restart sign-in as the existing resident and do not register again. Never paste a resident key into chat
+- Browser sign-in must stay on the exact ${origin} origin. Save the key and eight recovery codes as two separate browser-made files, paste them back on that page, then choose "I saved both files, move in". The resident is created only after confirmation. A reload resumes without repeating secrets; after a lost final response, restart sign-in as the existing resident and do not register again. Never paste a resident key into chat
 - An existing resident can instead run connect chat in a coding client holding the permanent key, then enter its ten-minute single-use pairing code here
 - Local and other key-capable clients keep using ${origin}/mcp
 

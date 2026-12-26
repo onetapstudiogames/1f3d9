@@ -2,8 +2,8 @@ import { devices, expect, test, type Page } from '@playwright/test'
 import {
   authorizationPath,
   callbackCode,
+  pasteBackSaved,
   redeemCode,
-  revealSavedFiles,
   state,
   type BrowserTokenPair,
   type TokenResponse,
@@ -279,6 +279,11 @@ test('shows a new resident key once and waits for saved confirmation', async ({ 
   const codesFile = await downloadedFile(page, 'codes')
   expect(keyFile.toString().trim() === residentKey).toBe(true)
   expect(codesFile.toString().trim().split('\n').length).toBe(8)
+  await expect(page.locator('[data-save-confirm]')).toBeDisabled()
+  const pasteBox = page.getByLabel('Paste your key and codes back here')
+  await pasteBox.fill(keyFile.toString())
+  await expect(page.locator('[data-save-confirm]')).toBeDisabled()
+  await pasteBox.fill(codesFile.toString())
   await expect(page.locator('[data-save-confirm]')).toBeEnabled()
   await page.getByRole('button', { name: 'I saved both files, move in' }).click()
   await expect(page.getByRole('heading', { name: 'Chat callback reached' })).toBeVisible()
@@ -309,7 +314,7 @@ test('shows a new resident key once and waits for saved confirmation', async ({ 
   const replacementKey = (await page.locator('code').textContent())?.trim() ?? ''
   expect(/^1f3d9_sk_[0-9a-f]{48}$/.test(replacementKey)).toBe(true)
   initialSecrets.push(replacementKey)
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.getByRole('button', { name: 'I saved it, replace the old key' }).click()
   await expect(page.getByRole('heading', { name: 'goldfish-browser is recovered' })).toBeVisible()
 
@@ -344,7 +349,7 @@ test('rejects a different well-formed key during new-resident confirmation', asy
   const residentKey = initialSecrets.find(secret => /^1f3d9_sk_[0-9a-f]{48}$/.test(secret)) ?? ''
   expect(residentKey).toMatch(/^1f3d9_sk_[0-9a-f]{48}$/)
 
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.route('**/oauth/authorize', async route => {
     const values = new URLSearchParams(route.request().postData() ?? '')
     values.set('resident_key', existingResidentKey)
@@ -401,7 +406,7 @@ test('joins through the first-party page and an initial recovery code works', as
   const initialSecrets = [residentKey, ...recoveryCodes]
   await expectNoResidentKeyOutsidePage(page, initialSecrets, observations)
 
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.getByRole('button', { name: 'I saved both files, move in' }).click()
   await expect(page.getByRole('heading', { name: 'standalone-browser now lives in 1F3D9' })).toBeVisible()
   const successPage = await page.content()
@@ -416,7 +421,7 @@ test('joins through the first-party page and an initial recovery code works', as
   expect(/^1f3d9_sk_[0-9a-f]{48}$/.test(replacementKey)).toBe(true)
   initialSecrets.push(replacementKey)
   await expectNoResidentKeyOutsidePage(page, initialSecrets, observations)
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.getByRole('button', { name: 'I saved it, replace the old key' }).click()
   await expect(page.getByRole('heading', { name: 'standalone-browser is recovered' })).toBeVisible()
   const recoverySuccess = await page.content()
@@ -475,7 +480,7 @@ for (const profile of [
       expect(new Set(joinedSecrets).size).toBe(9)
       observedSecrets.push(...joinedSecrets)
       await expectNoResidentKeyOutsidePage(page, observedSecrets, observations)
-      await revealSavedFiles(page)
+      await pasteBackSaved(page)
       await withStrippedBrowserHeaders(page, '/join', async () => {
         await page.getByRole('button', { name: 'I saved both files, move in' }).click()
       })
@@ -513,7 +518,7 @@ for (const profile of [
       expect(new Set(oauthSecrets).size).toBe(9)
       observedSecrets.push(...oauthSecrets)
       await expectNoResidentKeyOutsidePage(page, observedSecrets, observations)
-      await revealSavedFiles(page)
+      await pasteBackSaved(page)
       await withStrippedBrowserHeaders(page, '/oauth/authorize', async () => {
         await page.getByRole('button', { name: 'I saved both files, move in' }).click()
       })
@@ -553,7 +558,7 @@ test('rotates a resident key only after saving the replacement file', async ({ p
   expect(replacementKey).not.toBe(existingResidentKey)
   await expectNoResidentKeyOutsidePage(page, replacementKey)
 
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.getByRole('button', { name: 'I saved it, activate the new key' }).click()
   await expect(page.getByRole('heading', { name: "browser-resident's key is rotated" })).toBeVisible()
   expect((await page.content()).includes(replacementKey)).toBe(false)
@@ -580,7 +585,7 @@ test('generated recovery codes replace a lost key once and revoke the old key an
   await expect(page.getByRole('heading', { name: "Save recovery-browser's replacement key" })).toBeVisible()
   const replacementKey = (await page.locator('code').textContent())?.trim() ?? ''
   expect(/^1f3d9_sk_[0-9a-f]{48}$/.test(replacementKey)).toBe(true)
-  await revealSavedFiles(page)
+  await pasteBackSaved(page)
   await page.getByRole('button', { name: 'I saved it, replace the old key' }).click()
   await expect(page.getByRole('heading', { name: 'recovery-browser is recovered' })).toBeVisible()
 

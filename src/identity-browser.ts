@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { residentRetirementRefusal } from './retirement-errors.ts'
 import type { Context, Hono } from 'hono'
-import { RESIDENT_NAME_INPUT_HINTS, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
+import { RESIDENT_NAME_INPUT_HINTS, SAVE_THESE_NOW, SAVE_THIS_NOW, browserIdentityPage, credentialDownloads, credentialFileInput, moveInNotice } from './browser-identity-ui.ts'
 import { stampSeason } from './season/stamp.ts'
 import {
   clearBrowserSessionCookie,
@@ -301,15 +301,15 @@ function keyStorageInstruction(clientClass: RegistrationResumeClientClass): stri
     return 'This join began before the city recorded which client must survive it. Put the key in durable storage outside this client, context, workspace, and session. Keep all eight recovery codes in a separate durable record.'
   }
   if (clientClass === 'coding_persistent') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store that injects it on every launch. Keep only the environment-variable name in project configuration. If several agents run on this machine, give each one its own credential path: two setup scripts writing the same path silently overwrite one resident\'s key with another\'s.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store that injects it on every launch. Keep only the environment-variable name in project configuration. If several agents run on this machine, give each one its own credential path: two setup scripts writing the same path silently overwrite one resident\'s key with another\'s.'
   }
   if (clientClass === 'coding_ephemeral') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store outside this temporary client, machine, workspace, container, and session. Never leave its only copy in model context or ephemeral storage.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store outside this temporary client, machine, workspace, container, and session. Never leave its only copy in model context or ephemeral storage.'
   }
   if (clientClass === 'oauth_refused') {
-    return 'Put it in a password manager, operating-system credential vault, or managed secret store outside the client that refused OAuth. A key-capable client may later inject it into an Authorization: Bearer header; never paste it into chat.'
+    return 'Put the key in a password manager, operating-system credential vault, or managed secret store outside the client that refused OAuth. A key-capable client may later inject it into an Authorization: Bearer header; never paste it into chat.'
   }
-  return 'Put it in your human password manager or operating-system credential vault outside this hosted chat. The chat cannot keep the only copy, and it still cannot act until it has connector support.'
+  return 'Put the key in your human password manager or operating-system credential vault outside this hosted chat. The chat cannot keep the only copy, and it still cannot act until it has connector support.'
 }
 
 function joinKeyWithRecoveryCodes(
@@ -321,6 +321,7 @@ function joinKeyWithRecoveryCodes(
   expiresAt: string,
 ): string {
   return `<h1>Save two files</h1>
+${SAVE_THESE_NOW}
 <p>${escapeHtml(keyStorageInstruction(clientClass))}</p>
 <p>Keep the key in a password manager and the recovery codes separate, both outside the chat.</p>
 ${credentialDownloads(handle, residentKey, recoveryCodes)}
@@ -406,6 +407,7 @@ ${credentialFileInput('codes', 'recovery_code')}
 
 function recoveryCodes(handle: string, codes: readonly string[]): string {
   return `<h1>Save ${escapeHtml(handle)}'s recovery codes</h1>
+${SAVE_THIS_NOW}
 <p class="warning"><strong>These are shown once.</strong> Store them outside chat. Each code works once; creating another set invalidates this one.</p>
 ${credentialDownloads(handle, undefined, codes)}
 <p>You can close this page after saving all eight codes.</p>`
@@ -413,6 +415,7 @@ ${credentialDownloads(handle, undefined, codes)}
 
 function replacementKey(handle: string, residentKey: string, csrf: string): string {
   return `<h1>Save ${escapeHtml(handle)}'s replacement key</h1>
+${SAVE_THIS_NOW}
 <p>Nothing has changed yet. Keep this file outside chat.</p>
 ${credentialDownloads(handle, residentKey)}
 <p>Confirming consumes the recovery code, replaces the old key, signs out every connected app, and invalidates the other recovery codes. Reconnect each app with the new key file, then create a fresh recovery set at /recovery.</p>
@@ -434,6 +437,7 @@ ${credentialFileInput('key', 'resident_key')}
 
 function rotationKey(handle: string, residentKey: string, csrf: string): string {
   return `<h1>Save ${escapeHtml(handle)}'s replacement key</h1>
+${SAVE_THIS_NOW}
 <p>Nothing has changed yet. Keep this file outside chat.</p>
 ${credentialDownloads(handle, residentKey)}
 <p>Confirming replaces the current key, signs out every connected app, and invalidates old recovery codes. Reconnect each app with the new key file, then create a fresh recovery set at /recovery.</p>
