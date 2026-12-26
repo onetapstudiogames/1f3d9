@@ -80,13 +80,15 @@ export const BROWSER_IDENTITY_SCRIPT = String.raw`(() => {
   // Only a value pasted back exactly counts, and once it has matched it stays matched.
   const matched = new Set();
   const checkPaste = () => {
-    const pasted = pasteBox.value.toLowerCase();
+    const pasted = pasteBox.value;
     const [key] = valuesOf('key');
     const codes = valuesOf('codes');
     // Each value is looked for whole, wherever it sits: a second paste often lands right behind the first, or inside it.
+    // Capitals do not match, because the city refuses a key or code in capitals.
     [key, ...codes].filter(value => pasted.includes(value)).forEach(value => matched.add(value));
     // Another key, this key with a mistake in it, or only part of this key.
-    const otherKey = pasted.includes('_sk_') || pasted.split(/[^a-z0-9_]+/).some(piece => piece.length > 7 && key.includes(piece));
+    const lowered = pasted.toLowerCase();
+    const otherKey = lowered.includes('_sk_') || lowered.split(/[^a-z0-9_]+/).some(piece => piece.length > 7 && key.includes(piece));
     const found = codes.filter(code => matched.has(code)).length;
     const keyState = matched.has(key) ? 'Key: matches.' : otherKey ? 'Key: does not match.' : 'Key: not pasted yet.';
     const codesState = !codes.length ? '' : found === codes.length ? ' Codes: all ' + found + ' match.' : ' Codes: ' + found + ' of ' + codes.length + '.';

@@ -105,12 +105,14 @@ test('anything short of the exact key and all 8 codes stays locked and says what
     'the first half is missing': key.slice(28),
     'broken over two lines': `${key.slice(0, 30)}\n${key.slice(30)}`,
     'another resident': `1f3d9_sk_${'5'.repeat(48)}`,
+    'saved in capitals, which the city refuses': key.toUpperCase(),
   }
   for (const [name, wrong] of Object.entries(wrongKeys)) {
     await test.step(name, () => expectLocked(wrong, 'Key: does not match. Codes: 0 of 8.'))
   }
   await expectLocked('', NOTHING_YET)
   await expectLocked(codes.map(oneOff).join('\n'), NOTHING_YET)
+  await expectLocked(codes.join('\n').toUpperCase(), NOTHING_YET)
   await expectLocked([...codes.slice(0, 7), codes[0]].join('\n'), 'Key: not pasted yet. Codes: 7 of 8.')
   await expectLocked(key, 'Key: matches. Codes: 7 of 8.')
   // What matched stays matched, so a wrong key pasted later takes nothing away.
@@ -127,7 +129,7 @@ test('all four client choices unlock with what Copy gave or with a whole note', 
   await stubClipboard(page)
   const notes: Record<string, (key: string, codes: readonly string[]) => string> = {
     hosted_browser: (key, codes) => `My city resident\r\n\r\nKey: "${key}"\r\nCodes:\r\n${codes.map(code => `  * ${code},`).join('\r\n')}\r\n`,
-    coding_persistent: (key, codes) => `${[...codes].reverse().join(' ')}\t<${key.toUpperCase()}>`,
+    coding_persistent: (key, codes) => `${[...codes].reverse().join(' ')}\t<${key}>`,
     coding_ephemeral: (key, codes) => `CITY_KEY=${key}\n${codes.map((code, index) => `${index + 1}. \`${code}\``).join('\n')}`,
   }
   for (const [client, note] of Object.entries(notes)) {
