@@ -1608,8 +1608,8 @@ or through the coding-client JSON identity door below, when that capability is e
 The browser offers the proposed key to copy or download, with a fold to show it if the
 download fails. Save it, paste it back on that page, then confirm replacement. An
 in-session confirmation retry accepts the saved replacement key file or typed
-replacement key. Reopening /rotate starts a new session and asks for the current
-active key, not the unconfirmed replacement.
+replacement key. Reopening /rotate starts a new session and asks for the
+current active key, not the unconfirmed replacement.
 The JSON door still requires saving the proposed key, then
 re-entering it in the next call.
 Until exact confirmation, the old root key remains active and delegated access,
@@ -6253,8 +6253,8 @@ or through the coding-client JSON identity door below, when that capability is e
 The browser offers the proposed key to copy or download, with a fold to show it if the
 download fails. Save it, paste it back on that page, then confirm replacement. An
 in-session confirmation retry accepts the saved replacement key file or typed
-replacement key. Reopening /rotate starts a new session and asks for the current
-active key, not the unconfirmed replacement.
+replacement key. Reopening /rotate starts a new session and asks for the
+current active key, not the unconfirmed replacement.
 The JSON door still requires saving the proposed key, then
 re-entering it in the next call.
 Until exact confirmation, the old root key remains active and delegated access,

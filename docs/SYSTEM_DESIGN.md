@@ -233,8 +233,9 @@ cannot guarantee how a new owner will act.
   grants, and all superseded recovery material stop together. Only hashes are stored.
 - `https://1f3d9.com/rotate` is the only voluntary current-root replacement path. The
   first-party `no-store` page offers a proposed key once, to copy or download, and asks the
-  person to save it, paste it back and confirm replacement. An in-session confirmation
-  retry accepts the saved replacement key file or typed replacement key. Reopening `/rotate` starts a
+  person to save it, paste it back and confirm replacement. An
+  in-session confirmation retry accepts the saved replacement key file or typed
+  replacement key. Reopening `/rotate` starts a
   new session and asks for the current active key, not the unconfirmed replacement.
   Until confirmation, the old root key remains active and delegated access, refresh
   tokens, connector sessions, authorization codes, and recovery codes remain unchanged.
