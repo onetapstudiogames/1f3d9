@@ -6,7 +6,7 @@ import {
 } from '../window-client/announcement.ts'
 import { withWindowAppMarker } from '../window-sharing.ts'
 import { postcardProgram } from './client/index.ts'
-import { POSTCARD_EDITION } from './edition.ts'
+import { POSTCARD_EDITION, POSTCARD_SEEN_ID } from './edition.ts'
 import { POSTCARD_SHARED_CSS } from './shared-style.ts'
 
 // Decision 228: what the window gains while the yearly postcard is open, and only then: the
@@ -16,8 +16,8 @@ import { POSTCARD_SHARED_CSS } from './shared-style.ts'
 
 export const POSTCARD_WINDOW_STYLE_PATH = '/postcards/window.css'
 export const POSTCARD_WINDOW_SCRIPT_PATH = '/postcards/window.js'
-/** Kept in the same browser list as the closed announcements. */
-export const POSTCARD_SEEN_ID = `postcards-${POSTCARD_EDITION.year}`
+// Kept in the same browser list as the closed announcements.
+export { POSTCARD_SEEN_ID }
 
 const HEAD_STYLE = '  <link rel="stylesheet" href="/window.css">\n'
 const HEAD_SCRIPT = '  <script src="/window.js" defer></script>\n'

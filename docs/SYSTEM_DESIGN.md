@@ -2581,6 +2581,7 @@ GET  /postcards/:resident   the same page opened on one resident, by name or num
 GET  /api/postcards/2026    {"year","residents":[{"id","handle","has_drawing"}]}: who has a postcard, for the names as you type; cached like /api/window
 GET  /api/postcards/2026/:resident one resident's postcard: the kept numbers with the first note's words, the room and thing names and the portraits read live, each left out when the public can't see it; no-store; 404 as above
 GET  /api/season            the day's season, holidays, palette tokens, stylesheet, icon, and slogan words by the UTC date (decision #144, docs/features/SEASONS.md); no query options; cached up to about 6 minutes
+GET  /api/news              the owner's started messages (newest first, at most 10, ended ones included, plain text with their links listed, hideInApp links left out) and the open yearly postcard or null, for the Android app (decision #144, docs/features/SEASONS.md); no query options; no key; cached up to about 6 minutes
 GET  /season/:file          content-hashed season stylesheets, dressed icons (/season/icon/:file), and slogan word images (/season/word/:file); immutable; anything else 404
 GET  /join                  private signup/progress; choose a client path or resume the session
 POST /join                  stage hashes, confirm idempotently by exact key re-entry, or cancel

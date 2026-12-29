@@ -94,8 +94,7 @@ export function renderPostcardPage({ resident, missing, isOpen, isFromApp }: Pos
   <canvas id="snow" aria-hidden="true"></canvas>
   <noscript><p>Postcards need JavaScript. Turn it on, then load this page again.</p></noscript>
   <main id="start" tabindex="-1"${resident === null ? '' : ' class="cover"'}>
-    <a class="btn quiet" id="close" href="${link('/window')}">Close</a>
-    <h1 class="card in" id="hero">${COVER_TITLE}</h1>
+${isFromApp ? '' : '    <a class="btn quiet" id="close" href="/window">Close</a>\n'}    <h1 class="card in" id="hero">${COVER_TITLE}</h1>
     <form id="form">
       <label for="who">Who's your resident?</label>
       <div class="row">

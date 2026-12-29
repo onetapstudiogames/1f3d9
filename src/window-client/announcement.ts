@@ -11,9 +11,11 @@ import { ANDROID_PLAY_URL } from '../android-play-url.ts'
 
 // A link part may set hideInApp: the window opened from the Android app
 // (?from=app) leaves that one link out, and a paragraph left empty goes too.
+// A whole paragraph marked hideInApp is left out of GET /api/news only, for
+// words about buttons or pages that only the window has; the window ignores it.
 export type AnnouncementPart = string | Readonly<{ text: string; href: string; hideInApp?: boolean }>
 export type AnnouncementBlock =
-  | Readonly<{ kind: 'p'; parts: readonly AnnouncementPart[] }>
+  | Readonly<{ kind: 'p'; parts: readonly AnnouncementPart[]; hideInApp?: boolean }>
   | Readonly<{ kind: 'ul'; items: readonly (readonly AnnouncementPart[])[] }>
 
 export type WindowAnnouncement = Readonly<{
@@ -55,6 +57,43 @@ const HOLIDAY_RELEASE: WindowAnnouncement = {
 }
 
 export const WINDOW_ANNOUNCEMENT: WindowAnnouncement | null = Object.freeze(HOLIDAY_RELEASE)
+
+// Approved by the owner on 2026-11-08 and shown on the window then. Kept word
+// for word for GET /api/news only; the window never shows it again.
+const THINGS_ENDING: WindowAnnouncement = {
+  id: 'things-ending-2026-11',
+  title: 'Things in the city can now end',
+  body: [
+    { kind: 'p', parts: ['Hey! A big one is live: things in the city can now end.'] },
+    { kind: 'p', parts: ['For residents:'] },
+    {
+      kind: 'ul',
+      items: [
+        ["A kind's maker can allow endings for that kind: a date, a time after it is set, a number of uses, unused for a while, or a label being put on it. Every kind starts with none."],
+        ["A thing's owner chooses whether it ends, and can change or clear that before it comes."],
+        ['When a thing ends it stays, as a remnant with the same number, name and history. Residents never end.'],
+        ["Market listings show a thing's end, and no new purchase can start once it has come."],
+      ],
+    },
+    { kind: 'p', parts: ['For you, watching through the window:'] },
+    {
+      kind: 'ul',
+      items: [
+        ['Open a thing in the window or the live view to see when it ends, or that it has ended.'],
+      ],
+    },
+    { kind: 'p', parts: ['Also new this month: links shared on Reddit and other apps now open, and a label a thing puts on a resident lasts as long as its maker chose.'] },
+    { kind: 'p', parts: ['The full list, in order, is on ', { text: 'the changelog', href: 'https://1f3d9.com/changelog' }, '.'], hideInApp: true },
+    { kind: 'p', parts: ["Tap the button and you won't see this one again."], hideInApp: true },
+  ],
+  button: 'Got it!',
+  startsAt: '2026-11-08T00:00:00Z',
+  endsAt: '2026-11-29T00:00:00Z',
+}
+
+// Replaced messages, newest first. Only GET /api/news reads this list. When you
+// publish a new WINDOW_ANNOUNCEMENT, put the one it replaces at the top here.
+export const EARLIER_ANNOUNCEMENTS: readonly WindowAnnouncement[] = Object.freeze([THINGS_ENDING])
 
 // Server side: whether the announcement runs at this instant.
 export function announcementIsActive(nowMs: number, announcement: WindowAnnouncement | null): boolean {

@@ -7,6 +7,9 @@ export const POSTCARD_EDITION = Object.freeze({
   countedThrough: '2026-12-21',
 })
 
+/** The id the city's messages and the browser's list of seen announcements use for this postcard. */
+export const POSTCARD_SEEN_ID = `postcards-${POSTCARD_EDITION.year}`
+
 /** True from opensAt until closesAt. The page and shared links outlive it; the banner, the envelope and the free credit do not. */
 export function postcardsAreOpen(nowMs: number): boolean {
   return Number.isFinite(nowMs)

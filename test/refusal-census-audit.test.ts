@@ -282,7 +282,8 @@ test('the refusal census covers every non-identity HTTP and MCP boundary', () =>
   // GET /postcards/:resident, its style and program, the names and one resident's postcard,
   // and the window banner's style and script.
   // Decision #229 adds POST /api/postcards/credit.
-  assert.equal(http.registrations.length, 225)
+  // GET /api/news (decision #144, added 2026-12-25) refuses only an unknown query option.
+  assert.equal(http.registrations.length, 226)
   assert.deepEqual(http.globals, ['onError', 'notFound'])
 
   const mcp = discoverMcpBoundaries(projectRoot)

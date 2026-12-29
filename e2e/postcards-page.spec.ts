@@ -553,7 +553,7 @@ test('a name with no postcard says so, until the next letter is typed', async ({
 test('from the Android app the address and the way back stay in the app', async ({ page }) => {
   const [first] = await everyName(page)
   await page.goto('/postcards?from=app')
-  await expect(page.getByRole('link', { name: 'Close', exact: true })).toHaveAttribute('href', '/window?from=app')
+  await expect(page.getByRole('link', { name: 'Close', exact: true })).toHaveCount(0)
   await page.getByRole('combobox', { name: "Who's your resident?" }).fill(first!.handle)
   await page.keyboard.press('Escape')
   await button(page, 'Open').click()

@@ -197,6 +197,7 @@ const EXEMPT_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "src/oauth.ts '/.well-known/oauth-protected-resource/mcp/connect'": 'sign-in discovery',
   "src/oauth.ts '/.well-known/oauth-protected-resource/mcp/app'": 'sign-in discovery',
   "src/oauth.ts '/.well-known/oauth-authorization-server'": 'sign-in discovery',
+  "src/news-routes.ts '/api/news'": 'city-written messages and postcard dates, no resident content',
   "src/oauth.ts '/oauth/authorize'": 'sign-in page',
   "src/payment-recovery-routes.ts '/api/payment-attempt/:id'": MONEY,
   "src/payment-recovery-routes.ts '/api/internal/payment-recovery'": PRIVATE,
