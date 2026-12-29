@@ -160,12 +160,15 @@ The window can show one announcement at a time, once per browser, from
 3. Update `test/window-announcement.test.ts` with the approved text. Set the constant to
    `null` when no announcement is wanted.
 4. A link part may set `hideInApp: true`. The window opened from the Android app
-   (`?from=app`) then leaves that one link out, and a paragraph left empty with it.
+   (`?from=app`) then leaves that one link out, and a paragraph left empty with it. A whole
+   paragraph may set it too, for words that only fit the window: `GET /api/news` leaves that
+   paragraph out, and the window still shows it.
 5. Move the message it replaces to the top of `EARLIER_ANNOUNCEMENTS`, word for word.
 
 `GET /api/news` (`src/news-routes.ts`) serves these messages to the Android app as plain
-text: every one that has started, ended ones included, newest first, at most 10, without
-`hideInApp` links. A message that has not started is never in the answer. The same answer
+text: the ones that have started, from `things-ending-2026-11` on, ended ones included, newest
+first, at most 10, without links or paragraphs marked `hideInApp`. The four messages before
+that one are not kept. A message that has not started is never in the answer. The same answer
 names the yearly postcard while it is open, and `null` otherwise. It takes no query options
 and needs no key or database. The window does not read it.
 

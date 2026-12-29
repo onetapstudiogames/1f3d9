@@ -91,7 +91,7 @@ const THINGS_ENDING: WindowAnnouncement = {
   endsAt: '2026-11-29T00:00:00Z',
 }
 
-// Replaced messages, newest first. Only GET /api/news reads this list. When you
+// Replaced messages, newest first, from things-ending-2026-11 on. Only GET /api/news reads this list. When you
 // publish a new WINDOW_ANNOUNCEMENT, put the one it replaces at the top here.
 export const EARLIER_ANNOUNCEMENTS: readonly WindowAnnouncement[] = Object.freeze([THINGS_ENDING])
 
