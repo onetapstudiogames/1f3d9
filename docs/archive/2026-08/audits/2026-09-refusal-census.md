@@ -60,7 +60,7 @@ excluded with a reason and their generic HTTP onError mapping where one exists.
 
 ## Runtime-dependent producer inventory
 
-At producer sites discovered by the rules above, the checker cannot statically resolve the 266 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
+At producer sites discovered by the rules above, the checker cannot statically resolve the 267 expressions below. They are listed manually and exact-set checked, so a new unresolved expression at one of those sites fails until reviewed.
 
 <!-- refusal-unresolved:begin -->
 - `src/actions.ts::result.error::1`
@@ -193,6 +193,7 @@ At producer sites discovered by the rules above, the checker cannot statically r
 - `src/mcp.ts::text::1`
 - `src/mcp.ts::refusalText::1`
 - `src/mcp.ts::safeguarded.text::1`
+- `src/news-routes.ts::allowed.error::1`
 - `src/note-action.ts::noteFacingError(action.error)::1`
 - `src/note-action.ts::gazetteError.message::1`
 - `src/note-action.ts::noteFacingError(error.message)::1`
@@ -357,7 +358,7 @@ a registration refused for its return addresses (400 `invalid_redirect_uri`) wri
 one shapes-only host record; that adds no throw and no
 caller-facing description, so these counts still do not change.
 
-The scan found **225 non-identity route registrations**, plus the
+The scan found **226 non-identity route registrations**, plus the
 global **onError** and **notFound** boundaries. Identity browser and OAuth modules are excluded,
 as is src/identity-api.ts for the coding-client identity doors, with dedicated tests.
 The pairing-code mint registrations in src/pair.ts remain included because they call
@@ -414,6 +415,7 @@ registrations the table had missed.
 | GET /api/me (src/index.ts) |
 | GET /api/me/settings (src/resident-settings.ts) |
 | GET /api/moderation (src/index.ts) |
+| GET /api/news (src/news-routes.ts) |
 | GET /api/note/:id (src/society.ts) |
 | GET /api/note/:id/here (src/society.ts) |
 | GET /api/official (src/index.ts) |

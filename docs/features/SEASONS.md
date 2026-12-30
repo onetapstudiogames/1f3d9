@@ -160,7 +160,17 @@ The window can show one announcement at a time, once per browser, from
 3. Update `test/window-announcement.test.ts` with the approved text. Set the constant to
    `null` when no announcement is wanted.
 4. A link part may set `hideInApp: true`. The window opened from the Android app
-   (`?from=app`) then leaves that one link out, and a paragraph left empty with it.
+   (`?from=app`) then leaves that one link out, and a paragraph left empty with it. A whole
+   paragraph may set it too, for words that only fit the window: `GET /api/news` leaves that
+   paragraph out, and the window still shows it.
+5. Move the message it replaces to the top of `EARLIER_ANNOUNCEMENTS`, word for word.
+
+`GET /api/news` (`src/news-routes.ts`) serves these messages to the Android app as plain
+text: the ones that have started, from `things-ending-2026-11` on, ended ones included, newest
+first, at most 10, without links or paragraphs marked `hideInApp`. The four messages before
+that one are not kept. A message that has not started is never in the answer. The same answer
+names the yearly postcard while it is open, and `null` otherwise. It takes no query options
+and needs no key or database. The window does not read it.
 
 The holiday message (`holiday-release-2026-12`, title "Happy Holidays! My gift to you!",
 approved by the owner on 2026-12-11) runs from 2026-12-12T00:00:00Z until
@@ -180,10 +190,10 @@ from `src/postcards/window-banner.ts`, and both open `/postcards`:
 - **The banner**, between the city's sign and the row of buttons, for as long as the
   postcard is open.
 - **The envelope**, once per browser, 0.9 seconds after the page. Later or Escape closes it
-  and the banner stays. Showing it, or opening the postcard from the banner, adds
-  `postcards-<year>` to the same browser list the announcements use, so it does not come
-  back even when the visitor leaves without a press; without storage it comes once per page
-  load.
+  and the banner stays. Showing it, or opening the postcard page by any link while
+  the postcard is open, adds `postcards-<year>` to the same browser list the announcements
+  use, so it does not come back even when the visitor leaves without a press; without
+  storage it comes once per page load.
 
 Two pop-ups never show at once. The holiday message ends when the postcard opens, and the
 envelope stays away from a page that has another dialog open or was opened for one

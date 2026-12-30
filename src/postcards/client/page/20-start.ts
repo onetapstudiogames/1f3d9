@@ -1,5 +1,20 @@
 // The first screen, the buttons, keys and swipes, and what happens when the page opens.
-export const POSTCARD_PAGE_PART_20_START = `  // While the postcard is open, the city's own list of names comes along for the free credit.
+import {
+  ANNOUNCEMENT_STORAGE_KEY,
+  parseSeenAnnouncementIds,
+  rememberAnnouncement,
+} from '../../../window-client/announcement.ts'
+import { POSTCARD_SEEN_ID } from '../../edition.ts'
+
+export const POSTCARD_PAGE_PART_20_START = `  // Someone on this page has their postcard, so the window never offers them the envelope.
+  if (OPEN) try {
+    const parse = ${parseSeenAnnouncementIds.toString()}
+    const remember = ${rememberAnnouncement.toString()}
+    const key = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KEY)}
+    localStorage.setItem(key, JSON.stringify(remember(parse(localStorage.getItem(key)), ${JSON.stringify(POSTCARD_SEEN_ID)})))
+  } catch {}  // Without browser storage the window may still show it once.
+
+  // While the postcard is open, the city's own list of names comes along for the free credit.
   // The postcard never waits for it.
   if (OPEN) read('/api/window?view=directory', 8000).then(({ residents }) => {
     city = residents.filter(resident => !resident.retirement_state)

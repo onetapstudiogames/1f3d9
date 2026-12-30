@@ -120,6 +120,7 @@ import { prefersHtml } from './http-accept.ts'
 import { treasuryDocument, type TreasuryPageData } from './treasury-page.ts'
 import { seasonNowMs } from './season/clock.ts'
 import { mountSeasonRoutes } from './season/routes.ts'
+import { mountNewsRoutes } from './news-routes.ts'
 import { mountPostcardAssetRoutes } from './postcards/asset-routes.ts'
 import { mountPostcardPageRoutes } from './postcards/routes.ts'
 import { mountPostcardWindowRoutes } from './postcards/window-banner.ts'
@@ -847,6 +848,7 @@ mountChangelogRoutes(app)
 mountLegalRoutes(app)
 mountAppPages(app)
 mountSeasonRoutes(app)
+mountNewsRoutes(app)
 mountPostcardAssetRoutes(app)
 mountPostcardWindowRoutes(app)
 // After every other /postcards/ route: the last one here answers for any single name.

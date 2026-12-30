@@ -92,6 +92,24 @@ test('an envelope seen elsewhere while this page waits does not come here too', 
   await expect(mail(page)).toBeVisible()
 })
 
+test('opening the postcard page by its own link means no envelope later, but only while it is open', async ({ page }) => {
+  await page.unrouteAll()
+  await page.goto('/postcards')
+  await expect(page.getByRole('link', { name: 'Close', exact: true })).toBeVisible()
+  expect(await seen(page)).toBe(JSON.stringify([POSTCARD_SEEN_ID]))
+  await page.goto('/window')
+  await expect(banner(page)).toBeVisible()
+  await page.waitForTimeout(PAST_THE_ENVELOPE_MS)
+  await expect(openDialogs(page)).toHaveCount(0)
+
+  // Once it has closed there is no envelope to spare anyone, so the page keeps nothing.
+  await page.evaluate(key => localStorage.removeItem(key), ANNOUNCEMENT_STORAGE_KEY)
+  await serverDay(page, '2027-01-02')
+  await page.goto('/postcards')
+  await expect(page.getByRole('link', { name: 'Close', exact: true })).toBeVisible()
+  expect(await seen(page)).toBeNull()
+})
+
 test('focus goes back to where it was before the envelope came', async ({ page }) => {
   await page.goto('/window')
   await page.locator('#directory-search').focus()

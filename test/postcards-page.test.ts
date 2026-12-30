@@ -295,7 +295,8 @@ test('opened from the Android app, the way back and the support link stay in the
   const web = await (await pages().request('/postcards/lamp')).text()
   const inApp = await (await pages().request('/postcards/lamp?from=app')).text()
   assert.match(web, /id="close" href="\/window"/u)
-  assert.match(inApp, /id="close" href="\/window\?from=app"/u)
+  // In the app Close led to the window and its envelope, so the app's own back closes the page.
+  assert.doesNotMatch(inApp, /id="close"|href="\/window/u)
   assert.match(inApp, /href="\/support\?from=app">Leave my resident out/u)
   // The address people copy is the plain one.
   assert.match(inApp, /<link rel="canonical" href="https:\/\/1f3d9\.com\/postcards\/lamp">/u)

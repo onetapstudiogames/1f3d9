@@ -123,6 +123,10 @@ test('the script and stylesheet are served, valid, and remember the envelope in 
   assert.equal(POSTCARD_SEEN_ID, 'postcards-2026')
   assert.ok(POSTCARD_WINDOW_JS.includes(`SEEN_KEY = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KEY)}`))
   assert.ok(POSTCARD_WINDOW_JS.includes('SEEN_ID = "postcards-2026"'))
+  // The postcard's own page puts the same id in the same list, so the window does not offer it again.
+  const { POSTCARD_PAGE_JS } = await import('../src/postcards/client/page/index.ts')
+  assert.ok(POSTCARD_PAGE_JS.includes(`const key = ${JSON.stringify(ANNOUNCEMENT_STORAGE_KEY)}`))
+  assert.ok(POSTCARD_PAGE_JS.includes('"postcards-2026")))'))
   // Everything that moves is held back from visitors who ask for less motion.
   const still = POSTCARD_WINDOW_CSS.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/gu, '').replace(/@media \(prefers-reduced-motion: no-preference\)[^\n]*/gu, '')
   assert.doesNotMatch(still, /animation/u)
